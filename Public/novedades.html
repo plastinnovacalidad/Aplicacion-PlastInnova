@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Novedades de planta - Calidad & Circuitos SMD</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/comun.css">
+  <link rel="stylesheet" href="css/novedades.css">
+</head>
+<body>
+
+  <!-- Novedades de planta (MIGRACIÓN #68, 30/11/2026, pedido por Julio):
+       hallazgos de la ronda diaria con foto, que se comparten por WhatsApp
+       desde el celular. Desde el 01/12/2026 es solo un registro (sin
+       corregida/verificada); el seguimiento va por "Pasar a SNC". Lógica en js/novedades/app.js; backend en
+       routes/novedades.js. -->
+
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <img src="/marca/logo-vertical.png" alt="Plast Innova" class="login-logo">
+      <h2><i class="fa-solid fa-binoculars"></i> Novedades de planta</h2>
+      <input type="text" id="loginUser" placeholder="Usuario" autocomplete="username">
+      <input type="password" id="loginPass" placeholder="Contraseña" autocomplete="current-password">
+      <button onclick="doLogin()">Iniciar Sesión</button>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
+
+  <div class="header" id="appHeader" style="display:none;">
+    <div class="header-brand">
+      <img src="/marca/logo-horizontal-ng.png" alt="Plast Innova" class="header-logo">
+      <div>
+        <h1><i class="fa-solid fa-binoculars"></i> Novedades de planta</h1>
+        <p>Registro de hallazgos de la ronda</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span id="userNameDisplay">Usuario</span>
+      <a href="index.html" class="btn-header" id="btnVolverPortal"><i class="fa-solid fa-arrow-left"></i> <span class="nv-ocultar-movil">Volver al Portal</span></a>
+      <button class="btn-logout" onclick="doLogout()"><span class="nv-ocultar-movil">Cerrar Sesión</span><i class="fa-solid fa-right-from-bracket nv-solo-movil"></i></button>
+    </div>
+  </div>
+
+  <div id="appMain" style="display:none;">
+    <div class="nv-app">
+
+      <!-- Pestañas (02/12/2026): la lista de siempre y el Análisis (tops). -->
+      <div class="nv-pestanas" id="nvPestanas" role="tablist" aria-label="Vistas de Novedades">
+        <button type="button" class="nv-estado-tab activo" data-pestana="lista" role="tab"><i class="fa-solid fa-list"></i> Novedades</button>
+        <button type="button" class="nv-estado-tab" data-pestana="analisis" role="tab"><i class="fa-solid fa-chart-column"></i> Análisis</button>
+      </div>
+
+      <!-- ===================== LISTA ===================== -->
+      <section id="nvVistaLista">
+        <div class="nv-barra">
+          <h2 class="nv-total" id="nvTotal">Novedades</h2>
+          <button type="button" class="nv-btn nv-btn-cta" id="nvBtnNueva"><i class="fa-solid fa-plus"></i> Nueva novedad</button>
+        </div>
+
+        <div class="nv-filtros">
+          <select id="nvFiltroArea" aria-label="Área"><option value="">Todas las áreas</option></select>
+          <select id="nvFiltroTipo" aria-label="Tipo"><option value="">Todos los tipos</option></select>
+          <input type="search" id="nvFiltroTexto" placeholder="Buscar #, texto, lugar, responsable…" autocomplete="off">
+        </div>
+
+        <div class="nv-filtro-analisis" id="nvFiltroAnalisis" hidden></div>
+
+        <div class="nv-lista" id="nvLista"></div>
+      </section>
+
+      <!-- ===================== ANÁLISIS ===================== -->
+      <section id="nvVistaAnalisis" style="display:none;">
+        <div class="nv-filtros nv-filtros-an">
+          <select id="anPeriodo" aria-label="Período">
+            <option value="semana">Esta semana</option>
+            <option value="mes" selected>Este mes</option>
+            <option value="30">Últimos 30 días</option>
+            <option value="anio">Este año</option>
+            <option value="rango">Desde / hasta…</option>
+          </select>
+          <select id="anTipo" aria-label="Tipo"><option value="">Todos los tipos</option></select>
+          <select id="anArea" aria-label="Fábrica o área"><option value="">Todas las fábricas / áreas</option></select>
+          <div class="nv-an-rango" id="anRango" hidden>
+            <label>Desde <input type="date" id="anDesde"></label>
+            <label>Hasta <input type="date" id="anHasta"></label>
+          </div>
+        </div>
+        <p class="nv-an-periodo" id="anTextoPeriodo"></p>
+        <div class="nv-an-resumen" id="anResumen"></div>
+        <div class="nv-an-grid">
+          <section class="nv-card nv-an-top" aria-labelledby="anTitAreas">
+            <h3 id="anTitAreas"><i class="fa-solid fa-industry"></i> Fábricas / áreas con más novedades</h3>
+            <p class="nv-an-ayuda">Toca una para ver sus problemas y referencias.</p>
+            <div id="anAreas"></div>
+          </section>
+          <section class="nv-card nv-an-top" aria-labelledby="anTitProblemas">
+            <h3 id="anTitProblemas"><i class="fa-solid fa-triangle-exclamation"></i> Problemas que más se repiten</h3>
+            <p class="nv-an-ayuda" id="anAyudaProblemas"></p>
+            <div id="anProblemas"></div>
+          </section>
+          <section class="nv-card nv-an-top" aria-labelledby="anTitRefs">
+            <h3 id="anTitRefs"><i class="fa-solid fa-barcode"></i> Referencias con más novedades</h3>
+            <p class="nv-an-ayuda" id="anAyudaRefs"></p>
+            <div id="anRefs"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===================== FORMULARIO ===================== -->
+      <section id="nvVistaForm" style="display:none;">
+        <div class="nv-volver">
+          <button type="button" class="nv-btn nv-btn-sec" id="nvFormVolver"><i class="fa-solid fa-arrow-left"></i> Volver</button>
+          <h2 id="nvFormTitulo">Nueva novedad</h2>
+        </div>
+
+        <div class="nv-card">
+          <div class="nv-campo">
+            <span>Fotos <small>(hasta <span id="nvMaxFotos">4</span>)</small></span>
+            <div class="nv-fotos-form" id="nvFotosForm"></div>
+            <div class="nv-fotos-botones">
+              <label class="nv-btn nv-btn-pri nv-btn-foto">
+                <i class="fa-solid fa-camera"></i> Tomar foto
+                <input type="file" id="nvCamara" accept="image/*" capture="environment" hidden>
+              </label>
+              <label class="nv-btn nv-btn-sec nv-btn-foto">
+                <i class="fa-solid fa-images"></i> Galería
+                <input type="file" id="nvGaleria" accept="image/*" multiple hidden>
+              </label>
+            </div>
+          </div>
+
+          <div class="nv-fila-2">
+            <label class="nv-campo">
+              <span>Área <em>*</em></span>
+              <select id="nvArea"><option value="">Elige el área…</option></select>
+            </label>
+            <label class="nv-campo">
+              <span>Línea / máquina / puesto</span>
+              <input type="text" id="nvLugar" maxlength="100" placeholder="Opcional, p. ej. Línea 3" autocomplete="off">
+            </label>
+          </div>
+
+          <!-- 01/12/2026 (MIGRACIÓN #71): referencia de la tabla única y lote
+               solo si se marca "Tiene lote". -->
+          <div class="nv-fila-2">
+            <div class="nv-campo nv-con-sug">
+              <label for="nvRef">Referencia</label>
+              <input type="text" id="nvRef" maxlength="100" placeholder="Opcional. Escribe para buscar" autocomplete="off" class="nv-dato">
+              <small id="nvRefDesc" class="nv-ayuda"></small>
+              <div class="nv-sug" id="nvRefSug" hidden></div>
+            </div>
+            <div class="nv-campo">
+              <label class="nv-check"><input type="checkbox" id="nvTieneLote"> Tiene lote</label>
+              <div id="nvBloqueLote" hidden>
+                <input type="text" id="nvLote" maxlength="100" placeholder="Número de lote" autocomplete="off" class="nv-dato" aria-label="Lote">
+              </div>
+            </div>
+          </div>
+
+          <div class="nv-campo">
+            <span>Tipo <em>*</em></span>
+            <div class="nv-opciones" id="nvTipos" role="radiogroup" aria-label="Tipo"></div>
+          </div>
+
+          <div class="nv-campo nv-con-sug">
+            <label for="nvDefecto">Defecto</label>
+            <input type="text" id="nvDefecto" maxlength="300" placeholder="Opcional. Busca en el catálogo o escríbelo" autocomplete="off">
+            <small id="nvDefectoInfo" class="nv-ayuda"></small>
+            <div class="nv-sug" id="nvDefectoSug" hidden></div>
+          </div>
+
+          <div class="nv-campo">
+            <span>Descripción del problema <em>*</em> <small id="nvContador">0/300</small></span>
+            <textarea id="nvDescripcion" rows="3" maxlength="300"></textarea>
+          </div>
+
+          <div class="nv-campo">
+            <label class="nv-check"><input type="checkbox" id="nvTieneCant"> Tiene cantidades</label>
+            <div class="nv-cantidades" id="nvBloqueCant" hidden>
+              <label class="nv-campo"><span>Producida</span><input type="number" id="nvProd" inputmode="numeric" min="1" class="nv-dato"></label>
+              <label class="nv-campo"><span>No conforme</span><input type="number" id="nvNc" inputmode="numeric" min="1" class="nv-dato"></label>
+              <div class="nv-campo"><span>%</span><div class="nv-pct" id="nvPct">—</div></div>
+            </div>
+          </div>
+
+          <div class="nv-campo">
+            <span>Prioridad <em>*</em></span>
+            <div class="nv-prioridades" id="nvPrioridades" role="radiogroup" aria-label="Prioridad">
+              <!-- 01/12/2026 (pedido por Julio): la prioridad es solo el color,
+                   sin texto en pantalla (aria-label queda para lectores de pantalla). -->
+              <button type="button" class="nv-prio rojo" data-prioridad="Rojo" role="radio" aria-checked="false" aria-label="Rojo"><span class="nv-punto"></span></button>
+              <button type="button" class="nv-prio amarillo" data-prioridad="Amarillo" role="radio" aria-checked="false" aria-label="Amarillo"><span class="nv-punto"></span></button>
+              <button type="button" class="nv-prio verde" data-prioridad="Verde" role="radio" aria-checked="false" aria-label="Verde"><span class="nv-punto"></span></button>
+            </div>
+          </div>
+
+          <label class="nv-campo">
+            <span>Responsable</span>
+            <input type="text" id="nvResponsable" maxlength="100" list="nvResponsables" placeholder="Opcional, p. ej. a quién se le informó" autocomplete="off">
+            <datalist id="nvResponsables"></datalist>
+          </label>
+
+          <label class="nv-campo">
+            <span>Qué se hizo de inmediato</span>
+            <textarea id="nvAccion" rows="2" maxlength="300" placeholder="Opcional. Ej: se separaron las piezas, se hará muestreo"></textarea>
+          </label>
+
+          <div class="nv-error" id="nvFormError"></div>
+          <div class="nv-acciones-form">
+            <button type="button" class="nv-btn nv-btn-pri" id="nvGuardar"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== DETALLE ===================== -->
+      <section id="nvVistaDetalle" style="display:none;">
+        <div class="nv-volver">
+          <button type="button" class="nv-btn nv-btn-sec" id="nvDetVolver"><i class="fa-solid fa-arrow-left"></i> Volver</button>
+          <h2 id="nvDetTitulo">Novedad</h2>
+        </div>
+        <div id="nvDetalle"></div>
+
+      </section>
+    </div>
+  </div>
+
+  <!-- Vista de foto grande -->
+  <div class="nv-visor" id="nvVisor" style="display:none;">
+    <button type="button" class="nv-visor-cerrar" id="nvVisorCerrar" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+    <img id="nvVisorImg" alt="Foto de la novedad">
+  </div>
+
+  <div class="nv-toast" id="nvToast"></div>
+
+  <script src="js/comun.js"></script>
+  <script src="js/novedades/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inspección de almacén - Calidad & Circuitos SMD</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/comun.css">
+  <link rel="stylesheet" href="css/inspecciones.css">
+</head>
+<body>
+
+  <!-- Inspección de almacén (MIGRACIÓN #72, 01/12/2026, pedido por Julio):
+       hallazgos por slot en los almacenes 1 a 8, con criticidad por color,
+       foto obligatoria, reincidencia por slot, firma del responsable del
+       almacén y PDF. Funciona sin señal (sw-inspecciones.js guarda la página;
+       js/inspecciones/app.js guarda los datos en el celular y los envía al
+       volver la red). Backend: routes/inspecciones.js. -->
+
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <img src="/marca/logo-vertical.png" alt="Plast Innova" class="login-logo">
+      <h2><i class="fa-solid fa-warehouse"></i> Inspección de almacén</h2>
+      <input type="text" id="loginUser" placeholder="Usuario" autocomplete="username">
+      <input type="password" id="loginPass" placeholder="Contraseña" autocomplete="current-password">
+      <button onclick="doLogin()">Iniciar Sesión</button>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
+
+  <div class="header" id="appHeader" style="display:none;">
+    <div class="header-brand">
+      <img src="/marca/logo-horizontal-ng.png" alt="Plast Innova" class="header-logo">
+      <div>
+        <h1><i class="fa-solid fa-warehouse"></i> Inspección de almacén</h1>
+        <p>Hallazgos por slot, firma del almacén e informe</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span class="cr-conexion in-conexion" id="inConexion" title="Estado de la conexión con el servidor">
+        <i class="fa-solid fa-circle"></i> <span id="inConexionTexto">En línea</span>
+      </span>
+      <span id="userNameDisplay">Usuario</span>
+      <a href="index.html" class="btn-header" id="btnVolverPortal"><i class="fa-solid fa-arrow-left"></i> Volver al Portal</a>
+      <button class="btn-logout" onclick="doLogout()">Cerrar Sesión</button>
+    </div>
+  </div>
+
+  <div id="appMain" style="display:none;">
+    <div class="in-app" id="inVista"></div>
+  </div>
+
+  <!-- Vista de foto grande -->
+  <div class="in-visor" id="inVisor" style="display:none;">
+    <button type="button" class="in-visor-cerrar" id="inVisorCerrar" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+    <img id="inVisorImg" alt="Foto del hallazgo">
+  </div>
+
+  <input type="file" id="inArchivoCamara" accept="image/*" capture="environment" hidden>
+  <input type="file" id="inArchivoGaleria" accept="image/*" multiple hidden>
+
+  <div class="in-toast" id="inToast"></div>
+
+  <script src="js/comun.js"></script>
+  <script src="js/inspecciones/app.js"></script>
+</body>
+</html>

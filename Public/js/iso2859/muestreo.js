@@ -1,7 +1,7 @@
 const Iso2859Muestreo = {
+  // MIGRACIÓN #59: solo existe la Auditoría Final. renderPrimeraPieza y
+  // renderEnProceso quedan sin uso (el servidor ya no acepta esos tipos).
   async render(idLote, tipo, idRevision, prefill = {}) {
-    if (tipo === 'Primera_Pieza') return this.renderPrimeraPieza(idLote, idRevision, prefill);
-    if (tipo === 'En_Proceso') return this.renderEnProceso(idLote, idRevision, prefill);
     return this.renderFinal(idLote, idRevision, prefill);
   },
 
@@ -157,7 +157,7 @@ const Iso2859Muestreo = {
           } else {
             alert(`Primera pieza: ${decision}`);
           }
-          Iso2859App.navigate('dashboard');
+          Iso2859App.terminarMuestreo();
         } else {
           alert('Error al guardar');
           reactivar();
@@ -279,7 +279,7 @@ const Iso2859Muestreo = {
       };
       try {
         const res = await isoFetchJSON('/api/iso2859/muestreos', { method: 'POST', body: JSON.stringify(body) });
-        if (res.ok) { alert('Muestreo guardado: ' + decision); Iso2859App.navigate('dashboard'); }
+        if (res.ok) { alert('Muestreo guardado: ' + decision); Iso2859App.terminarMuestreo(); }
         else { alert('Error al guardar'); reactivar(); }
       } catch (err) {
         alert('No se pudo guardar (revisa tu conexión). Puedes intentar de nuevo.');
@@ -293,24 +293,20 @@ const Iso2859Muestreo = {
     const resLote = await isoFetch(`/api/iso2859/lotes/${encodeURIComponent(idLote)}`);
     if (!resLote.ok) { cont.innerHTML = `<div class="card"><p style="color:#c53030;">Lote no encontrado.</p></div>`; return; }
     const lote = await resLote.json();
-    const isoRes = await isoFetchJSON('/api/iso2859/muestreos/calcular-iso', { method: 'POST', body: JSON.stringify({ cantidad_lote: lote.cantidad_total }) });
+    // MIGRACIÓN #58: se manda la referencia para que el servidor use su
+    // plan (nivel, NCA) y su tipo de inspección -- el mismo cálculo con el
+    // que después valida y guarda el muestreo.
+    const isoRes = await isoFetchJSON('/api/iso2859/muestreos/calcular-iso', { method: 'POST', body: JSON.stringify({ cantidad_lote: lote.cantidad_total, referencia: lote.referencia }) });
+    if (!isoRes.ok) { cont.innerHTML = `<div class="card"><p style="color:#c53030;">No se pudo calcular el plan de muestreo.</p></div>`; return; }
     const plan = await isoRes.json();
 
     cont.innerHTML = `
       <div class="card" style="max-width:820px; margin:0 auto; width:100%;">
-        <h2>📋 Auditoría Final ISO 2859</h2>
-        <p><strong>Lote:</strong> ${escapeHtml(idLote)} | <strong>Ref:</strong> ${escapeHtml(lote.referencia)}</p>
+        <h2><i class="fa-solid fa-flag-checkered"></i> Auditoría final ISO 2859-1</h2>
+        <p><strong>Lote:</strong> ${escapeHtml(idLote)} | <strong>Ref:</strong> ${escapeHtml(lote.referencia)} | <strong>Cantidad:</strong> ${lote.cantidad_total}${prefill.area ? ` | <strong>Área:</strong> ${escapeHtml(prefill.area)}` : ''}${lote.maquina ? ` | <strong>Máquina:</strong> ${escapeHtml(lote.maquina)}` : ''}</p>
 
-        <div class="alert alert-info">
-          <strong>ISO 2859-1</strong><br>
-          Cantidad lote (N): ${lote.cantidad_total}<br>
-          Nivel II | Letra código: <strong>${plan.letra}</strong><br>
-          Tamaño muestra (n): <strong>${plan.n}</strong><br>
-          <hr style="margin:0.5rem 0; border:none; border-top:1px solid #bee3f8;">
-          CRÍTICOS: Ac ${plan.ac.critico} | Re ${plan.re.critico}<br>
-          MAYORES: Ac ${plan.ac.mayor} | Re ${plan.re.mayor}<br>
-          MENORES: Ac ${plan.ac.menor} | Re ${plan.re.menor}
-        </div>
+        <div class="iso-plan-linea">${Iso2859Revision.textoPlan(plan)}</div>
+        ${plan.cien_por_ciento ? '<div class="alert alert-warning">El lote es más pequeño que la muestra de la tabla: se inspecciona el 100 % del lote.</div>' : ''}
 
         <form id="form-final-iso"
               data-ac-crit="${plan.ac.critico}" data-re-crit="${plan.re.critico}"
@@ -321,7 +317,7 @@ const Iso2859Muestreo = {
             <input type="text" value="${escapeHtml(usuarioActual.nombre)}" readonly>
           </div>
           <div class="form-group">
-            <label>Cantidad Muestreada</label>
+            <label>Cantidad muestreada</label>
             <input type="number" id="fi-cantidad" value="${plan.n}" readonly>
           </div>
 
@@ -353,7 +349,7 @@ const Iso2859Muestreo = {
 
           <div class="form-group">
             <label>Observaciones generales</label>
-            <textarea id="fi-obs"></textarea>
+            <textarea id="fi-obs" placeholder="Si el lote es de proveedor, escribe aquí el proveedor (y la OC o factura si la tienes)."></textarea>
           </div>
 
           <div id="fi-veredicto-preview" class="veredicto-box aceptado" style="display:none;"></div>
@@ -432,13 +428,20 @@ const Iso2859Muestreo = {
             // tal cual se calculó), pero de inmediato se le pregunta a
             // Calidad qué destino le va a dar al lote, en vez de que tenga
             // que ir aparte al Historial a buscarlo.
+            // Primero la imagen para compartir y debajo la pregunta del
+            // tratamiento (que sigue igual que antes).
+            await this.mostrarResultado(data.id_muestreo, data.decision, null, data.carpeta, data.whatsapp);
             await this.preguntarTratamientoRechazo(idLote, lote.referencia, lote.plan_actual || 'Normal');
             return;
           }
-          alert(`Auditoría final guardada. Decisión: ${data.decision}`);
-          const cambiar = confirm('¿Desea cambiar el plan de muestreo para esta referencia?');
-          if (cambiar) { this.mostrarCambioPlan(lote.referencia, lote.plan_actual || 'Normal'); return; }
-          Iso2859App.navigate('dashboard');
+          // 24/11/2026: en vez del aviso "guardada", la imagen del muestreo
+          // para descargar o compartir; "Nuevo muestreo" sigue el flujo de
+          // antes (pregunta si cambiar el plan y vuelve al formulario).
+          await this.mostrarResultado(data.id_muestreo, data.decision, () => {
+            const cambiar = confirm('¿Desea cambiar el plan de muestreo para esta referencia?');
+            if (cambiar) { this.mostrarCambioPlan(lote.referencia, lote.plan_actual || 'Normal'); return; }
+            Iso2859App.terminarMuestreo();
+          }, data.carpeta, data.whatsapp);
         } else {
           alert('Error: ' + (data.error || 'Desconocido'));
           reactivar();
@@ -448,6 +451,58 @@ const Iso2859Muestreo = {
         reactivar();
       }
     });
+  },
+
+  // Recuadro con la imagen del muestreo recién guardado (opción A del
+  // mockup, 24/11/2026). Oculta el formulario (ya no se vuelve a enviar).
+  // alContinuar: qué hace "Nuevo muestreo"; null = sin ese botón (rechazo:
+  // se sigue con la pregunta del tratamiento).
+  // carpeta: resultado de la copia en la carpeta de formatos ({ ok, ruta } o
+  // { ok: false, error }); si falló, se ofrece "Reintentar guardar en carpeta".
+  // whatsapp (02/12/2026): estado del envío de la imagen al WhatsApp de quien guardó.
+  async mostrarResultado(idMuestreo, decision, alContinuar, carpeta, whatsapp) {
+    const cont = document.getElementById('iso2859Content');
+    const form = document.getElementById('form-final-iso');
+    if (form) form.style.display = 'none';
+    const aceptado = decision !== 'Rechazado';
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.style = `max-width:820px; margin:1rem auto 0; width:100%; border:2px solid ${aceptado ? '#38a169' : '#c53030'};`;
+    card.innerHTML = `
+      <h3 style="color:${aceptado ? '#276749' : '#c53030'}; margin-bottom:0.3rem;"><i class="fa-solid ${aceptado ? 'fa-circle-check' : 'fa-circle-xmark'}"></i> Muestreo guardado: lote ${aceptado ? 'ACEPTADO' : 'RECHAZADO'}</h3>
+      <p style="color:#718096; margin-bottom:0.8rem;">Esta es la imagen del resultado.</p>
+      <div class="iso-img-wrap"><p style="color:#718096;">Generando imagen...</p></div>
+      <div class="iso-carpeta-estado"></div>
+      ${whatsapp ? `<div class="iso-carpeta-estado ${whatsapp.programado ? 'ok' : 'error'}"><i class="fa-brands fa-whatsapp"></i> ${escapeHtml(IsoImagen.textoWhatsapp(whatsapp))}</div>` : ''}
+      <div class="iso-img-botones">
+        ${IsoImagen.botonesHtml()}
+        ${alContinuar ? '<button type="button" class="btn-success" data-accion="nuevo"><i class="fa-solid fa-plus"></i> Nuevo muestreo</button>' : ''}
+      </div>
+    `;
+    cont.appendChild(card);
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (alContinuar) card.querySelector('[data-accion="nuevo"]').addEventListener('click', alContinuar);
+    const pintarCarpeta = (c) => {
+      const caja = card.querySelector('.iso-carpeta-estado');
+      if (!c) { caja.innerHTML = ''; return; }
+      caja.className = 'iso-carpeta-estado ' + (c.ok ? 'ok' : 'error');
+      caja.innerHTML = `<i class="fa-solid ${c.ok ? 'fa-folder-open' : 'fa-triangle-exclamation'}"></i> ${escapeHtml(IsoImagen.textoCarpeta(c))}`
+        + (c.ok ? '' : ' <button type="button" class="btn-warning" data-accion="reintentar"><i class="fa-solid fa-rotate-right"></i> Reintentar guardar en carpeta</button>');
+      const btn = caja.querySelector('[data-accion="reintentar"]');
+      if (btn) btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        pintarCarpeta(await IsoImagen.reintentarCarpeta(idMuestreo));
+      });
+    };
+    pintarCarpeta(carpeta);
+    try {
+      const img = await IsoImagen.obtener(idMuestreo);
+      card.querySelector('.iso-img-wrap').innerHTML = `<img src="${img.url}" alt="Imagen del muestreo ${escapeHtml(String(idMuestreo))}">`;
+      IsoImagen.conectarBotones(card, img);
+    } catch (e) {
+      card.querySelector('.iso-img-wrap').innerHTML = '<p style="color:#c53030;">El muestreo quedó guardado, pero no se pudo generar la imagen. Puedes sacarla después desde el Historial.</p>';
+      card.querySelectorAll('[data-img]').forEach(b => { b.style.display = 'none'; });
+    }
   },
 
   // Se muestra justo después de guardar una Auditoría Final que salió
@@ -483,7 +538,7 @@ const Iso2859Muestreo = {
       card.remove();
       const cambiar = confirm('¿Desea cambiar el plan de muestreo para esta referencia?');
       if (cambiar) { this.mostrarCambioPlan(referencia, planActual); return; }
-      Iso2859App.navigate('dashboard');
+      Iso2859App.terminarMuestreo();
     };
 
     const aplicarTratamiento = async (tratamiento, etiqueta) => {
@@ -494,7 +549,11 @@ const Iso2859Muestreo = {
         method: 'POST', body: JSON.stringify({ tratamiento, motivo: motivo.trim() }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok) { alert(`Lote marcado como ${etiqueta}.`); continuar(); }
+      if (res.ok) {
+        const aviso = data.carpeta && !data.carpeta.ok ? `\n\n${IsoImagen.textoCarpeta(data.carpeta)}\nPuedes volver a guardarla desde el Historial.` : '';
+        alert(`Lote marcado como ${etiqueta}.${aviso}`);
+        continuar();
+      }
       else alert('No se pudo cambiar el tratamiento: ' + (data.error || 'error desconocido'));
     };
 
@@ -718,7 +777,7 @@ const Iso2859Muestreo = {
           <textarea id="cp-justificacion" required placeholder="¿Por qué cambia el plan?"></textarea>
         </div>
         <button onclick="Iso2859Muestreo.guardarCambioPlan('${escapeHtml(referencia)}')" class="btn-primary">Guardar Cambio</button>
-        <button onclick="document.getElementById('fi-cambio-plan').style.display='none'; Iso2859App.navigate('dashboard')" class="btn-secondary">Omitir</button>
+        <button onclick="document.getElementById('fi-cambio-plan').style.display='none'; Iso2859App.terminarMuestreo()" class="btn-secondary">Omitir</button>
       </div>
     `;
   },
@@ -731,7 +790,7 @@ const Iso2859Muestreo = {
     const res = await isoFetchJSON('/api/iso2859/muestreos/cambiar-plan', {
       method: 'POST', body: JSON.stringify({ referencia, plan_nuevo: planNuevo, justificacion }),
     });
-    if (res.ok) { alert('Plan actualizado correctamente'); Iso2859App.navigate('dashboard'); }
+    if (res.ok) { alert('Plan actualizado correctamente'); Iso2859App.terminarMuestreo(); }
     else alert('Error al cambiar el plan');
   },
 };

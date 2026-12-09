@@ -78,9 +78,9 @@ async function crearLiberacion({ encabezado, productos, usuario }) {
 async function insertarProducto(db, liberacionId, orden, p) {
   const res = await db.run(
     `INSERT INTO liberaciones_productos
-       (liberacion_id, orden, referencia, descripcion_referencia, lote, cantidad, estado, descripcion)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [liberacionId, orden, p.referencia, p.descripcion_referencia, p.lote, p.cantidad, p.estado, p.descripcion]
+       (liberacion_id, orden, referencia, descripcion_referencia, maestro_id, lote, cantidad, estado, descripcion)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [liberacionId, orden, p.referencia, p.descripcion_referencia, p.maestro_id || null, p.lote, p.cantidad, p.estado, p.descripcion]
   );
   return res.lastID;
 }
@@ -108,9 +108,9 @@ async function actualizarLiberacion(id, { encabezado, productos, usuario }) {
       if (pid && porId.has(pid) && !conservados.has(pid)) {
         await db.run(
           `UPDATE liberaciones_productos
-             SET orden = ?, referencia = ?, descripcion_referencia = ?, lote = ?, cantidad = ?, estado = ?, descripcion = ?
+             SET orden = ?, referencia = ?, descripcion_referencia = ?, maestro_id = ?, lote = ?, cantidad = ?, estado = ?, descripcion = ?
            WHERE id = ? AND liberacion_id = ?`,
-          [i + 1, p.referencia, p.descripcion_referencia, p.lote, p.cantidad, p.estado, p.descripcion, pid, id]
+          [i + 1, p.referencia, p.descripcion_referencia, p.maestro_id || null, p.lote, p.cantidad, p.estado, p.descripcion, pid, id]
         );
         conservados.add(pid);
         ids.push(pid);
@@ -246,7 +246,7 @@ function listarProductos(filtros = {}) {
     params.push(t, t, t, t, t);
   }
   return getDb().all(
-    `SELECT p.id, p.liberacion_id, p.orden, p.referencia, p.descripcion_referencia, p.lote, p.cantidad, p.estado,
+    `SELECT p.id, p.liberacion_id, p.orden, p.referencia, p.descripcion_referencia, p.maestro_id, p.lote, p.cantidad, p.estado,
             p.descripcion, p.foto_archivo,
             l.consecutivo, l.tipo, l.fecha, l.turno, l.area_nombre, l.responsable_id, l.responsable_nombre, l.revision
      FROM liberaciones_productos p

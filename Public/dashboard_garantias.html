@@ -248,7 +248,7 @@
 
         // Todos los "Tipo de Circuito" que se han visto alguna vez, para
         // saber cuáles son realmente nuevos en cada refresco automático
-        // (ver init(), que corre cada 15s) — así solo esos entran
+        // (ver init(), que corre cada 60 s) — así solo esos entran
         // seleccionados por defecto, y no se pisa lo que el usuario ya
         // había desmarcado a mano en el filtro.
         let tiposCirConocidos = new Set();
@@ -291,13 +291,13 @@
             return '01';
         }
 
-        // Firma de la última respuesta del servidor: el refresco de cada 15 s
+        // Firma de la última respuesta del servidor: el refresco de cada 60 s
         // solo redibuja si los datos cambiaron de verdad.
         let firmaDatos = null;
         let initEnCurso = false;
         let intervaloRefresco = null;
 
-        // automatica = true solo en el refresco de cada 15 s (ver window.onload):
+        // automatica = true solo en el refresco automático (ver window.onload):
         // ese refresco no cuenta como actividad para la sesión.
         // Botón "Actualizar archivo CSV": el servidor escribe garantias.csv en la
         // carpeta de Estadísticas (sobrescribe el anterior).
@@ -336,7 +336,7 @@
         }
 
         async function init(automatica = false) {
-            // init() lo llama el propio tablero (al cargar y cada 15 s) y
+            // init() lo llama el propio tablero (al cargar y cada 60 s) y
             // también garantias.html al validar la sesión; se evita que dos
             // llamadas se crucen.
             if (initEnCurso) return;
@@ -357,7 +357,8 @@
                 if (res.status === 401) {
                     // La sesión se cerró por inactividad: se dejan de pedir
                     // datos y se muestra el inicio de sesión de garantias.html.
-                    if (intervaloRefresco) { clearInterval(intervaloRefresco); intervaloRefresco = null; }
+                    sesionCerrada = true;
+                    detenerRefresco();
                     try {
                         if (window.parent !== window && typeof window.parent.mostrarLogin === 'function') window.parent.mostrarLogin();
                     } catch (e) { /* sin acceso a la ventana principal */ }
@@ -423,7 +424,7 @@
             const anios = [...new Set(rawData.map(item => item.Anio))].filter(a => a).sort();
             allTipoCirs = [...new Set(rawData.map(item => item.TipoCir))].filter(tc => tc && tc !== 'No especificado' && tc !== '').sort();
 
-            // Esto corre cada 15s (ver setInterval(init, ...) más abajo) para
+            // Esto corre cada 60 s (ver setInterval(init, ...) más abajo) para
             // traer datos nuevos del servidor sin que la persona tenga que
             // recargar la página. Antes, cada vez que corría, se borraba y
             // se volvía a llenar selectedTipoCirs completo — o sea que
@@ -856,9 +857,29 @@
             }, solLabels);
         }
 
+        // Rendimiento (01/12/2026): el refresco automático pasó de 15 s a 60 s
+        // y se detiene mientras la pestaña está oculta (otra pestaña, tablet
+        // bloqueada); al volver a verse se actualiza una vez y sigue cada 60 s.
+        // Sigue mandando X-Actualizacion-Automatica (no renueva la sesión).
+        const INTERVALO_REFRESCO_MS = 60000;
+        let sesionCerrada = false;
+        function detenerRefresco() {
+            if (intervaloRefresco) { clearInterval(intervaloRefresco); intervaloRefresco = null; }
+        }
+        function iniciarRefresco() {
+            if (intervaloRefresco || sesionCerrada || document.hidden) return;
+            intervaloRefresco = setInterval(() => { if (!document.hidden) init(true); }, INTERVALO_REFRESCO_MS);
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) { detenerRefresco(); return; }
+            if (sesionCerrada) return;
+            init(true);
+            iniciarRefresco();
+        });
+
         window.onload = () => {
             init();
-            intervaloRefresco = setInterval(() => init(true), 15000);
+            iniciarRefresco();
         };
     </script>
 </body>

@@ -2,17 +2,18 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 
-const { TMP_DIR, EVIDENCIAS_DIR, CARPETAS_FOTOS } = require('../settings/paths');
-const { validarToken, requerirPermiso, requerirPermisoAlternativo, obtenerSesionActiva, tienePermiso, obtenerTokenDeCookie } = require('../middleware/auth');
+const { TMP_DIR, EVIDENCIAS_DIR, CARPETAS_FOTOS, CARPETA_PLANOS_PRODUCTO } = require('../settings/paths');
+const { validarToken, requerirPermiso, requerirPermisoAlternativo, obtenerSesionActiva, tienePermiso, obtenerTokenDeCookie, MENSAJE_DEBE_CAMBIAR } = require('../middleware/auth');
 const { upload } = require('../utils/upload');
-const { sanitizeFilename, buscarArchivoRecursivo, moverArchivo } = require('../utils/archivos');
+const { sanitizeFilename, moverArchivo } = require('../utils/archivos');
 const { ahoraISO } = require('../utils/fechas');
 const { validarOBorrar, contenidoRealValido } = require('../utils/validarArchivo');
 const { siguienteVersionAutomatica } = require('../utils/versiones');
-const { asyncHandler } = require('../middleware/errores');
+const { asyncHandler, responderError } = require('../middleware/errores');
 const { enTransaccion } = require('../db/connection');
 const metroData = require('../data/metrologia');
 const whatsappService = require('../whatsapp_bot_service');
+const whatsappUsuario = require('../utils/whatsappUsuario');
 
 const router = express.Router();
 
@@ -22,6 +23,71 @@ const router = express.Router();
 // ruta absoluta distinta, es porque `objetivo` se salió de `base` (por
 // ejemplo "/uploads/tmp-evil" con base "/uploads/tmp" pasaría un simple
 // startsWith() de texto, pero no está realmente adentro).
+// 07/12/2026: texto libre de la observación (conserva los saltos de línea).
+function textoObservacion(v, max = 2000) {
+  return String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
+}
+
+// 07/12/2026 (pedido por Julio, MIGRACIÓN #87): máquinas en las que se
+// revisa la pieza: "Máquina 1" a "Máquina 21" (se guarda el número).
+const TOTAL_MAQUINAS = 21;
+function numeroMaquina(v) {
+  const n = Number(String(v == null ? '' : v).trim());
+  return Number.isInteger(n) && n >= 1 && n <= TOTAL_MAQUINAS ? n : null;
+}
+function fechaHoyLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function fechaConsulta(v) {
+  const s = String(v == null ? '' : v).trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : fechaHoyLocal();
+}
+function estadoInspeccion(i) {
+  if (!i.total_cotas) return 'SIN MEDIDAS';
+  return i.fuera > 0 ? 'NO CONFORME' : 'CONFORME';
+}
+// 09/12/2026 (pedido por Julio, MIGRACIÓN #89): permisos de la observación.
+//   ver:    'metrologia.ver_observacion' (texto, quién y cuándo);
+//   editar: 'metrologia.editar_observacion' (además edita y ve el historial).
+// 'metrologia.gestion' tiene los dos. Sin ellos el servidor no envía el texto.
+function puedeEditarObservacion(req) {
+  return ['metrologia.editar_observacion', 'metrologia.gestion'].some(p => tienePermiso(req.usuario.rol_id, p));
+}
+function puedeVerObservacion(req) {
+  return puedeEditarObservacion(req) || tienePermiso(req.usuario.rol_id, 'metrologia.ver_observacion');
+}
+
+// Inspecciones del tablero de máquinas con sus medidas (para la ventana de
+// una máquina y para el filtro por persona). "verObs": si se incluye la
+// observación antigua de cada inspección.
+async function inspeccionesConMedidas(filas, verObs) {
+  const lista = [];
+  for (const f of filas) {
+    const medidas = await metroData.listarMedidasDeInspeccion(f.id);
+    lista.push({
+      id: f.id, referencia: f.codigo_base, lote: f.lote, responsable: f.responsable,
+      maquina: f.maquina || null, creadoEn: f.created_at, observacion: verObs ? f.observacion : null,
+      totalCotas: f.total_cotas, fuera: f.fuera, estado: estadoInspeccion(f),
+      medidas: medidas.map(m => ({
+        cota: m.cota, estandar: m.medida_estandar, tolerancia: m.tolerancia,
+        minima: m.tolerancia_minima, maxima: m.tolerancia_maxima,
+        medida: m.medida_real, estado: m.estado,
+      })),
+    });
+  }
+  return lista;
+}
+// Personas del filtro: llegan como ?personas=A&personas=B (máximo 50).
+function personasConsulta(v) {
+  const lista = (Array.isArray(v) ? v : (v == null ? [] : [v]))
+    .map(x => String(x == null ? '' : x).trim().slice(0, 200)).filter(Boolean);
+  return [...new Set(lista)].slice(0, 50);
+}
+
+// Extensiones que /moldes/ver-plano puede servir (planos e imágenes).
+const EXTENSIONES_PLANO = ['.pdf', '.png', '.jpg', '.jpeg', '.webp'];
+
 function estaDentroDe(base, objetivo) {
   const rel = path.relative(path.resolve(base), path.resolve(objetivo));
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
@@ -95,14 +161,39 @@ router.post('/moldes/referencias', validarToken, requerirPermisoAlternativo(['me
     res.status(201).json({ success: true, referencia_id: refId, codigo_base: codigo_base.trim() });
   } catch (e) {
     if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-    res.status(e.status || 500).json({ error: e.message });
+    responderError(req, res, e);
   }
 });
 
 // Mismo motivo que en GET /moldes/referencias/:codigo un poco más abajo: la
 // pantalla de administración (crear/versionar referencias) necesita poder
 // listarlas aunque quien la use no tenga 'metrologia.ver'.
-router.get('/moldes/referencias', validarToken, requerirPermisoAlternativo(['metrologia.ver', 'metrologia.gestion', 'metrologia.crear_referencia', 'metrologia.versiones']), asyncHandler(async (req, res) => {
+// 04/12/2026 (pedido por Julio): Crear referencia (planos) aparece también con
+// solo editar o eliminar cotas o ver el registro de cambios; para eso hay que
+// poder leer la lista y el detalle de las referencias de molde.
+// 07/12/2026 (reportado por Julio: 1036 y 1036H salían juntas): nombres de
+// las carpetas de producto de P:\30. Inyeccion\30.14 (1001, 1001P, 1036H…),
+// sin el círculo verde. Las pantallas agrupan las referencias con esta lista
+// (ver Public/js/referencias-por-producto.js). Solo lee nombres de carpetas;
+// se guarda 10 minutos para no recorrer la red en cada carga.
+let carpetasProductoCache = { en: 0, lista: null };
+router.get('/moldes/carpetas-producto', validarToken, requerirPermisoAlternativo(['metrologia.ver', 'metrologia.gestion', 'metrologia.crear_referencia', 'metrologia.versiones', 'metrologia.editar_cotas', 'metrologia.eliminar_cotas', 'metrologia.auditoria']), (req, res) => {
+  const ahora = Date.now();
+  if (!carpetasProductoCache.lista || ahora - carpetasProductoCache.en > 10 * 60 * 1000) {
+    try {
+      const lista = fs.readdirSync(CARPETA_PLANOS_PRODUCTO, { withFileTypes: true })
+        .filter(d => d.isDirectory())
+        .map(d => d.name.replace(/^[^\p{L}\p{N}]+/u, '').trim())
+        .filter(Boolean);
+      carpetasProductoCache = { en: ahora, lista };
+    } catch (e) {
+      return res.json({ carpetas: [], disponible: false });
+    }
+  }
+  res.json({ carpetas: carpetasProductoCache.lista, disponible: true });
+});
+
+router.get('/moldes/referencias', validarToken, requerirPermisoAlternativo(['metrologia.ver', 'metrologia.gestion', 'metrologia.crear_referencia', 'metrologia.versiones', 'metrologia.editar_cotas', 'metrologia.eliminar_cotas', 'metrologia.auditoria']), asyncHandler(async (req, res) => {
   const refs = await metroData.listarReferenciasConVersionActiva();
   res.json({ referencias: refs });
 }));
@@ -118,6 +209,7 @@ router.get('/moldes/ver-plano', (req, res) => {
   if (!token) return res.status(401).json({ error: 'Token requerido' });
   const usuario = obtenerSesionActiva(token);
   if (!usuario) return res.status(401).json({ error: 'Token inválido o sesión expirada' });
+  if (usuario.debeCambiarContrasena) return res.status(403).json({ error: MENSAJE_DEBE_CAMBIAR, debeCambiarContrasena: true });
 
   // Antes solo dejaba ver el plano a quien tuviera 'metrologia.ver' o
   // 'metrologia.gestion' — pero ahora "Crear Referencia (Planos)" también
@@ -144,21 +236,26 @@ router.get('/moldes/ver-plano', (req, res) => {
   // donde realmente pueden vivir planos: TMP_DIR (donde queda todo plano
   // recién subido) o alguna de las CARPETAS_FOTOS (planos más viejos,
   // importados desde antes de que existiera este sistema).
-  const carpetasPermitidas = [TMP_DIR, ...CARPETAS_FOTOS];
+  //
+  // Seguridad (auditoría 01/12/2026, H-04): se quitó el respaldo que buscaba
+  // el archivo por su nombre recorriendo E:\ y las demás carpetas de fotos
+  // (servía cualquier archivo con ese nombre y bloqueaba el servidor mientras
+  // recorría el disco). Ahora solo se sirve si la ruta cae dentro de una
+  // carpeta permitida, o si el archivo está directamente en TMP_DIR (sin
+  // recorrer subcarpetas). Además solo se sirven planos o imágenes.
+  // 04/12/2026: también la carpeta de red de planos de producto (30.14).
+  const carpetasPermitidas = [TMP_DIR, ...CARPETAS_FOTOS, CARPETA_PLANOS_PRODUCTO];
   const resuelta = path.resolve(ruta);
   let filePath = carpetasPermitidas.some(c => estaDentroDe(c, resuelta)) && fs.existsSync(resuelta)
     ? resuelta
     : null;
   if (!filePath) {
-    const basename = path.basename(ruta);
-    const encontrada = buscarArchivoRecursivo(basename);
-    if (encontrada && fs.existsSync(encontrada)) {
-      filePath = encontrada;
-    } else if (fs.existsSync(path.join(TMP_DIR, basename))) {
-      filePath = path.join(TMP_DIR, basename);
-    } else {
-      return res.status(404).json({ error: 'Archivo no encontrado en disco: ' + ruta });
-    }
+    const enTmp = path.join(TMP_DIR, path.basename(ruta));
+    if (fs.existsSync(enTmp)) filePath = enTmp;
+  }
+  if (!filePath) return res.status(404).json({ error: 'Archivo no encontrado' });
+  if (!EXTENSIONES_PLANO.includes(path.extname(filePath).toLowerCase())) {
+    return res.status(404).json({ error: 'Archivo no encontrado' });
   }
   res.sendFile(filePath);
 });
@@ -168,6 +265,7 @@ router.get('/moldes/ver-evidencia', (req, res) => {
   if (!token) return res.status(401).json({ error: 'Token requerido' });
   const usuario = obtenerSesionActiva(token);
   if (!usuario) return res.status(401).json({ error: 'Token inválido o sesión expirada' });
+  if (usuario.debeCambiarContrasena) return res.status(403).json({ error: MENSAJE_DEBE_CAMBIAR, debeCambiarContrasena: true });
 
   if (!tienePermiso(usuario.rol_id, 'metrologia.ver') && !tienePermiso(usuario.rol_id, 'metrologia.gestion')) {
     return res.status(403).json({ error: 'No tienes permiso' });
@@ -234,7 +332,7 @@ router.post('/moldes/referencias/:codigo/cotas', validarToken, requerirPermisoAl
 // 'metrologia.ver' (ese permiso es para inspeccionar, no para administrar).
 // Se agregan esos dos como alternativas para que no se quede sin poder ver
 // el detalle de lo que él mismo puede crear o versionar.
-router.get('/moldes/referencias/:codigo', validarToken, requerirPermisoAlternativo(['metrologia.ver', 'metrologia.gestion', 'metrologia.crear_referencia', 'metrologia.versiones']), asyncHandler(async (req, res) => {
+router.get('/moldes/referencias/:codigo', validarToken, requerirPermisoAlternativo(['metrologia.ver', 'metrologia.gestion', 'metrologia.crear_referencia', 'metrologia.versiones', 'metrologia.editar_cotas', 'metrologia.eliminar_cotas', 'metrologia.auditoria']), asyncHandler(async (req, res) => {
   const codigo = decodeURIComponent(req.params.codigo || '');
   const ref = await metroData.buscarReferenciaConCreador(codigo);
   if (!ref) return res.status(404).json({ error: 'Referencia de molde no encontrada' });
@@ -242,8 +340,25 @@ router.get('/moldes/referencias/:codigo', validarToken, requerirPermisoAlternati
   const versionActiva = await metroData.buscarVersionActiva(ref.id);
   const versiones = await metroData.listarVersiones(ref.id);
   const cotas = await metroData.listarCotas(ref.id);
-  const inspecciones = await metroData.listarInspecciones(ref.id);
+  const verObs = puedeVerObservacion(req), editarObs = puedeEditarObservacion(req);
+  // 09/12/2026 (MIGRACIÓN #89): sin permiso de ver, las observaciones
+  // antiguas de las inspecciones no se envían.
+  const inspecciones = (await metroData.listarInspecciones(ref.id))
+    .map(i => (verObs ? i : { ...i, observacion: null }));
   const seguimiento = await metroData.listarSeguimientoSinInspeccion(ref.id);
+  // 07/12/2026 (MIGRACIÓN #88): observación fija de la referencia, su
+  // historial y si esta persona la puede cambiar. 09/12/2026 (MIGRACIÓN
+  // #89): el texto solo con permiso de ver; el historial solo con permiso
+  // de editar.
+  const fija = verObs ? await metroData.obtenerObservacionFija(ref.id) : null;
+  const observacionFija = {
+    puedeVer: verObs,
+    texto: (fija && fija.observacion_fija) || null,
+    actualizadaEn: (fija && fija.observacion_fija_en) || null,
+    actualizadaPor: (fija && fija.observacion_fija_por) || null,
+    historial: editarObs ? await metroData.listarHistorialObservacionFija(ref.id) : [],
+    puedeEditar: editarObs,
+  };
 
   res.json({
     referencia: ref,
@@ -251,18 +366,29 @@ router.get('/moldes/referencias/:codigo', validarToken, requerirPermisoAlternati
     versiones,
     cotas,
     inspecciones,
-    seguimiento
+    seguimiento,
+    observacionFija
   });
 }));
 
 router.post('/moldes/referencias/:codigo/medidas', validarToken, requerirPermisoAlternativo(['metrologia.inspeccionar', 'metrologia.gestion']), upload.any(), async (req, res) => {
   const codigo = decodeURIComponent(req.params.codigo || '');
   const { fecha, responsable, lote, molde, medidas } = req.body;
+  // 07/12/2026: la observación por inspección (MIGRACIÓN #86) se reemplazó
+  // por la observación fija de la referencia (MIGRACIÓN #88). Las
+  // inspecciones nuevas ya no la guardan; las anteriores la conservan.
+  const observacion = null;
   const usuarioId = req.usuario.id;
 
   if (!fecha || !responsable) {
     if (req.files) req.files.forEach(f => { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); });
     return res.status(400).json({ error: 'Fecha y responsable son obligatorios' });
+  }
+  // 07/12/2026 (MIGRACIÓN #87): la máquina es obligatoria.
+  const maquina = numeroMaquina(req.body.maquina);
+  if (!maquina) {
+    if (req.files) req.files.forEach(f => { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); });
+    return res.status(400).json({ error: `Elige la máquina (1 a ${TOTAL_MAQUINAS}) en la que se revisó la pieza` });
   }
 
   let parsedMedidas = [];
@@ -297,7 +423,7 @@ router.post('/moldes/referencias/:codigo/medidas', validarToken, requerirPermiso
         throw error;
       }
 
-      const resInsp = await metroData.crearInspeccion(ref.id, fecha, responsable, lote, molde, usuarioId);
+      const resInsp = await metroData.crearInspeccion(ref.id, fecha, responsable, lote, molde, usuarioId, observacion, maquina);
       const inspeccionId = resInsp.lastID;
 
       const fileMap = {};
@@ -328,16 +454,20 @@ router.post('/moldes/referencias/:codigo/medidas', validarToken, requerirPermiso
           evidenciaPath = destino;
         }
 
-        await metroData.crearMedidaDetalle(inspeccionId, cotaId, medidaReal, estadoMedida, evidenciaPath);
+        await metroData.crearMedidaDetalle(inspeccionId, cotaId, medidaReal, estadoMedida, evidenciaPath, cotaInfo);
       }
 
       return inspeccionId;
     });
 
-    res.status(201).json({ success: true, inspeccion_id: inspeccionId });
+    // 02/12/2026: el PDF de la inspección se le manda por WhatsApp a quien
+    // la guardó (por detrás). El envío a los administradores sigue aparte.
+    const whatsapp = await whatsappUsuario.enviarEnSegundoPlano(req.usuario, () => archivoPdfInspeccion(inspeccionId),
+      (molde && String(molde).trim()) || codigo, `Reporte de inspección de metrología #${inspeccionId}`);
+    res.status(201).json({ success: true, inspeccion_id: inspeccionId, whatsapp });
   } catch (e) {
     if (req.files) req.files.forEach(f => { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); });
-    res.status(e.status || 500).json({ error: e.message });
+    responderError(req, res, e);
   }
 });
 
@@ -407,7 +537,7 @@ router.post('/moldes/referencias/:codigo/versiones', validarToken, requerirPermi
     res.status(201).json({ success: true, version: nuevaVersion });
   } catch (e) {
     if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-    res.status(e.status || 500).json({ error: e.message });
+    responderError(req, res, e);
   }
 });
 
@@ -464,7 +594,7 @@ router.post('/moldes/referencias/:codigo/modificar-version', validarToken, reque
     res.json({ success: true, message: `Versión ${versionActiva.version} modificada correctamente`, archivo_ruta: destinoFinal });
   } catch (e) {
     if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-    res.status(e.status || 500).json({ error: e.message });
+    responderError(req, res, e);
   }
 });
 
@@ -535,7 +665,131 @@ router.get('/moldes/inspeccion-detalle/:id', validarToken, requerirPermisoAltern
   const inspeccion = await metroData.buscarInspeccionConCreador(inspId);
   if (!inspeccion) return res.status(404).json({ error: 'Inspección no encontrada' });
   const medidas = await metroData.listarMedidasDeInspeccion(inspId);
-  res.json({ inspeccion, medidas });
+  // 07/12/2026 (MIGRACIÓN #86): historial de la observación y si esta
+  // persona la puede editar. 09/12/2026 (MIGRACIÓN #89): el texto solo con
+  // permiso de ver; el historial solo con permiso de editar.
+  const verObs = puedeVerObservacion(req), editarObs = puedeEditarObservacion(req);
+  if (!verObs) inspeccion.observacion = null;
+  const historialObservacion = editarObs ? await metroData.listarHistorialObservacion(inspId) : [];
+  res.json({ inspeccion, medidas, historialObservacion, puedeEditarObservacion: editarObs, puedeVerObservacion: verObs });
+}));
+
+// 07/12/2026 (pedido por Julio, MIGRACIÓN #87): tablero "Máquinas –
+// Metrología". Solo consulta. "fecha" es la fecha de la inspección (por
+// defecto, hoy).
+// Resumen de las 21 máquinas: cuántas inspecciones tiene cada una ese día,
+// cuántas no conformes y la última referencia revisada.
+router.get('/moldes/maquinas/dia', validarToken, requerirPermisoAlternativo(['metrologia.tablero_maquinas', 'metrologia.gestion']), asyncHandler(async (req, res) => {
+  const fecha = fechaConsulta(req.query.fecha);
+  // 07/12/2026: filtro por persona (?personas=A&personas=B): las 21
+  // máquinas se siguen mostrando, pero solo cuentan lo de esas personas.
+  const filtro = personasConsulta(req.query.personas);
+  const todas = await metroData.listarInspeccionesPorMaquinaDelDia(fecha);
+  const elegidas = new Set(filtro);
+  const filas = filtro.length ? todas.filter(f => elegidas.has(String(f.responsable || '').trim())) : todas;
+  const maquinas = [];
+  for (let n = 1; n <= TOTAL_MAQUINAS; n++) {
+    const suyas = filas.filter(f => Number(f.maquina) === n);
+    const cuenta = (e) => suyas.filter(f => estadoInspeccion(f) === e).length;
+    const noConformes = cuenta('NO CONFORME'), conformes = cuenta('CONFORME'), sinMedidas = cuenta('SIN MEDIDAS');
+    const ultima = suyas[suyas.length - 1];
+    maquinas.push({
+      numero: n,
+      nombre: `Máquina ${n}`,
+      total: suyas.length,
+      conformes, noConformes, sinMedidas,
+      estado: noConformes ? 'no_conforme' : conformes ? 'conforme' : suyas.length ? 'sin_medidas' : 'sin_inspecciones',
+      ultimaReferencia: ultima ? ultima.codigo_base : null,
+      ultimaHora: ultima ? ultima.created_at : null,
+    });
+  }
+  // Personas que inspeccionaron ese día en alguna máquina (sin filtrar),
+  // para la lista del filtro.
+  const conteo = new Map();
+  todas.forEach(f => { const n = String(f.responsable || '').trim(); if (n) conteo.set(n, (conteo.get(n) || 0) + 1); });
+  const personas = [...conteo].map(([nombre, total]) => ({ nombre, total }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  res.json({ fecha, hoy: fechaHoyLocal(), maquinas, personas, filtroPersonas: filtro });
+}));
+
+// 07/12/2026 (pedido por Julio): pestaña "Seguimiento por persona" del
+// tablero. Cuántas inspecciones hizo una persona cada día entre dos fechas
+// (máximo 62 días), y la lista de personas que inspeccionaron en ese
+// periodo. Cuenta todas sus inspecciones, tengan o no máquina. Solo consulta.
+function fechaValida(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const [a, m, d] = s.split('-').map(Number);
+  const f = new Date(a, m - 1, d);
+  return f.getFullYear() === a && f.getMonth() === m - 1 && f.getDate() === d ? s : null;
+}
+router.get('/moldes/maquinas/seguimiento', validarToken, requerirPermisoAlternativo(['metrologia.tablero_maquinas', 'metrologia.gestion']), asyncHandler(async (req, res) => {
+  const desde = fechaValida(req.query.desde), hasta = fechaValida(req.query.hasta);
+  if (!desde || !hasta || desde > hasta) return res.status(400).json({ error: 'Periodo inválido' });
+  const dias = (new Date(hasta + 'T00:00:00') - new Date(desde + 'T00:00:00')) / 86400000;
+  if (dias > 62) return res.status(400).json({ error: 'El periodo no puede pasar de 62 días' });
+  const persona = String(req.query.persona == null ? '' : req.query.persona).trim().slice(0, 200);
+  const filas = await metroData.listarInspeccionesPorRango(desde, hasta);
+  const conteo = new Map();
+  const porDia = {};
+  filas.forEach(f => {
+    const n = String(f.responsable || '').trim();
+    if (!n) return;
+    conteo.set(n, (conteo.get(n) || 0) + 1);
+    if (persona && n === persona) porDia[f.fecha] = (porDia[f.fecha] || 0) + 1;
+  });
+  const personas = [...conteo].map(([nombre, total]) => ({ nombre, total }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  res.json({ desde, hasta, hoy: fechaHoyLocal(), persona: persona || null, personas, porDia });
+}));
+
+// Inspecciones de una persona en un día, con sus medidas (al tocar un día
+// del calendario).
+router.get('/moldes/maquinas/seguimiento/inspecciones', validarToken, requerirPermisoAlternativo(['metrologia.tablero_maquinas', 'metrologia.gestion']), asyncHandler(async (req, res) => {
+  const fecha = fechaValida(req.query.fecha);
+  const persona = String(req.query.persona == null ? '' : req.query.persona).trim().slice(0, 200);
+  if (!fecha || !persona) return res.status(400).json({ error: 'Falta la fecha o la persona' });
+  const filas = await metroData.listarInspeccionesPorRango(fecha, fecha, persona);
+  res.json({ fecha, hoy: fechaHoyLocal(), persona, inspecciones: await inspeccionesConMedidas(filas, puedeVerObservacion(req)) });
+}));
+
+// Inspecciones de una máquina ese día, con sus medidas.
+router.get('/moldes/maquinas/:numero/dia', validarToken, requerirPermisoAlternativo(['metrologia.tablero_maquinas', 'metrologia.gestion']), asyncHandler(async (req, res) => {
+  const numero = numeroMaquina(req.params.numero);
+  if (!numero) return res.status(400).json({ error: 'Máquina inválida' });
+  const fecha = fechaConsulta(req.query.fecha);
+  const filtro = personasConsulta(req.query.personas);
+  const filas = await metroData.listarInspeccionesPorMaquinaDelDia(fecha, numero, filtro);
+  const inspecciones = await inspeccionesConMedidas(filas, puedeVerObservacion(req));
+  res.json({ fecha, maquina: { numero, nombre: `Máquina ${numero}` }, inspecciones });
+}));
+
+// 07/12/2026 (pedido por Julio, MIGRACIÓN #88): escribir o cambiar la
+// observación fija de una referencia. Mismo permiso que corregir la
+// observación de una inspección; motivo obligatorio; cada cambio queda
+// registrado. Un texto vacío la quita (también queda registrado).
+router.put('/moldes/referencias/:codigo/observacion-fija', validarToken, requerirPermisoAlternativo(['metrologia.editar_observacion', 'metrologia.gestion']), asyncHandler(async (req, res) => {
+  const codigo = decodeURIComponent(req.params.codigo || '');
+  const b = req.body || {};
+  const motivo = textoObservacion(b.motivo, 500);
+  if (!motivo) return res.status(400).json({ error: 'El motivo del cambio es obligatorio' });
+  const nueva = textoObservacion(b.observacion);
+  const resultado = await enTransaccion(() => metroData.editarObservacionFija(codigo, nueva, motivo, req.usuario));
+  res.json({ success: true, ...resultado });
+}));
+
+// 07/12/2026 (pedido por Julio, MIGRACIÓN #86): editar la observación de una
+// inspección ya guardada. Solo con 'metrologia.editar_observacion' (o
+// gestión); motivo obligatorio; cada cambio queda registrado.
+router.put('/moldes/inspeccion/:id/observacion', validarToken, requerirPermisoAlternativo(['metrologia.editar_observacion', 'metrologia.gestion']), asyncHandler(async (req, res) => {
+  const inspId = parseInt(req.params.id, 10);
+  if (isNaN(inspId)) return res.status(400).json({ error: 'ID inválido' });
+  const b = req.body || {};
+  const motivo = textoObservacion(b.motivo, 500);
+  if (!motivo) return res.status(400).json({ error: 'El motivo del cambio es obligatorio' });
+  const nueva = textoObservacion(b.observacion);
+  const r = await enTransaccion(() => metroData.editarObservacionInspeccion(inspId, nueva, motivo, req.usuario));
+  res.json({ success: true, ...r });
 }));
 
 // Julio pidió que, después de guardar una inspección, se pueda generar y
@@ -569,5 +823,87 @@ router.post('/moldes/inspeccion/:id/enviar-reporte', validarToken, requerirPermi
     res.status(502).json({ error: resultado.motivo || 'No se pudo enviar el reporte por WhatsApp.' });
   }
 }));
+
+// ---- WhatsApp del usuario (02/12/2026) ----
+// Arma el mismo PDF que reciben los administradores y lo devuelve en memoria
+// (el archivo temporal se borra de una).
+async function archivoPdfInspeccion(inspId) {
+  const { generarPdfInspeccionMetrologia } = require('../utils/pdfInspeccionMetrologia');
+  const inspeccion = await metroData.buscarInspeccionConCreador(inspId);
+  if (!inspeccion) throw new Error('Inspección no encontrada');
+  const medidas = await metroData.listarMedidasDeInspeccion(inspId);
+  const versionActiva = await metroData.buscarVersionActiva(inspeccion.referencia_id);
+  const planoRuta = versionActiva ? versionActiva.archivo_ruta : null;
+  const codigo = inspeccion.molde || `Molde #${inspeccion.referencia_id}`;
+  // El generador nombra su archivo temporal con inspeccion.id (solo para eso);
+  // se le da un id único para no chocar con otro envío de la misma
+  // inspección al mismo tiempo (el de administradores o el botón).
+  const unico = `${inspId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const ruta = await generarPdfInspeccionMetrologia(codigo, { ...inspeccion, id: unico }, medidas, planoRuta);
+  try {
+    const buffer = await fs.promises.readFile(ruta);
+    const nombre = `Inspeccion_${String(codigo).replace(/[^A-Za-z0-9_-]+/g, '_')}_${inspId}.pdf`;
+    return { buffer, mimetype: 'application/pdf', nombre, codigo };
+  } finally {
+    fs.unlink(ruta, () => {});
+  }
+}
+
+// Botón "Enviar a mi WhatsApp" del detalle de una inspección.
+router.post('/moldes/inspeccion/:id/whatsapp', validarToken, requerirPermisoAlternativo(['metrologia.ver', 'metrologia.inspeccionar', 'metrologia.gestion']), asyncHandler(async (req, res) => {
+  const inspId = parseInt(req.params.id, 10);
+  if (isNaN(inspId)) return res.status(400).json({ error: 'ID inválido' });
+  let archivo;
+  try { archivo = await archivoPdfInspeccion(inspId); } catch (e) {
+    if (e.message === 'Inspección no encontrada') return res.status(404).json({ error: e.message });
+    throw e;
+  }
+  const r = await whatsappUsuario.enviarAhora(req.usuario, { buffer: archivo.buffer, mimetype: archivo.mimetype, nombre: archivo.nombre }, archivo.codigo);
+  if (!r.enviado) return res.status(r.sinTelefono ? 400 : 503).json({ error: r.motivo || 'No se pudo enviar por WhatsApp' });
+  res.json({ success: true });
+}));
+
+// ======================== CAMBIAR CÓDIGO Y ELIMINAR REFERENCIA ========================
+// 07/12/2026 (pedido por Julio): solo con 'metrologia.gestion'.
+//   - Cambiar código: cotas, versiones, planos e inspecciones siguen con la
+//     referencia; la auditoría pasa al código nuevo. Motivo obligatorio.
+//   - Eliminar: hay que escribir el código para confirmar. Si tiene
+//     inspecciones, pasan a la referencia "destino" y la eliminada queda
+//     oculta (MIGRACIÓN #85). Los archivos de los planos no se borran.
+const textoCorto = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+
+router.put('/moldes/referencias/:codigo/codigo', validarToken, requerirPermiso('metrologia.gestion'), asyncHandler(async (req, res) => {
+  const codigo = decodeURIComponent(req.params.codigo || '');
+  const nuevo = textoCorto((req.body || {}).nuevo, 100);
+  const motivo = textoCorto((req.body || {}).motivo, 500);
+  if (!nuevo) return res.status(400).json({ error: 'Escribe el código nuevo' });
+  if (!motivo) return res.status(400).json({ error: 'El motivo del cambio es obligatorio' });
+  const ref = await metroData.buscarIdReferenciaPorCodigo(codigo);
+  if (!ref) return res.status(404).json({ error: 'Referencia no encontrada' });
+  const r = await enTransaccion(() => metroData.cambiarCodigoReferencia(ref.id, nuevo, motivo, req.usuario.id));
+  res.json({ success: true, ...r });
+}));
+
+router.delete('/moldes/referencias/:codigo', validarToken, requerirPermiso('metrologia.gestion'), asyncHandler(async (req, res) => {
+  const codigo = decodeURIComponent(req.params.codigo || '');
+  const b = req.body || {};
+  const motivo = textoCorto(b.motivo, 500);
+  if (String(b.confirmacion || '').trim() !== codigo) return res.status(400).json({ error: 'Para confirmar, escribe el código exacto de la referencia' });
+  if (!motivo) return res.status(400).json({ error: 'El motivo es obligatorio' });
+  const ref = await metroData.buscarIdReferenciaPorCodigo(codigo);
+  if (!ref) return res.status(404).json({ error: 'Referencia no encontrada' });
+  let destinoId = null;
+  const destinoCodigo = textoCorto(b.destino, 100);
+  if (destinoCodigo) {
+    const destino = await metroData.buscarIdReferenciaPorCodigo(destinoCodigo);
+    if (!destino) return res.status(404).json({ error: `La referencia destino "${destinoCodigo}" no existe. Elígela de la lista.` });
+    destinoId = destino.id;
+  }
+  const r = await enTransaccion(() => metroData.eliminarReferenciaSinInspecciones(ref.id, motivo, req.usuario.id, destinoId));
+  res.json({ success: true, ...r });
+}));
+
+// 07/12/2026 (pedido por Julio): se quitó la carga de cotas desde Excel
+// (rutas /moldes/carga-excel/*). Desde ahora todo se hace en la aplicación.
 
 module.exports = router;

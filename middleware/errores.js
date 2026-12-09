@@ -19,10 +19,37 @@ function asyncHandler(fn) {
 // Middleware de error de Express: se reconoce como tal porque recibe 4
 // argumentos (err, req, res, next), y debe registrarse DESPUÉS de todas las
 // rutas en app_circuitos.js.
+//
+// Seguridad (auditoría 01/12/2026, H-06): los errores 4xx (validación,
+// permisos, no encontrado, duplicado) siguen respondiendo su mensaje, porque
+// son mensajes de negocio pensados para la persona. Los 500 responden un
+// texto genérico: el detalle técnico (tablas, rutas del servidor, mensajes
+// de SQLite) queda solo en el log del servidor.
+const MENSAJE_ERROR_INTERNO = 'Error interno del servidor';
+
+function estadoDeError(err) {
+  const estado = Number(err && (err.status || err.statusCode));
+  return Number.isInteger(estado) && estado >= 400 && estado < 600 ? estado : 500;
+}
+
+// Para los catch de las rutas que responden ellas mismas el error.
+function responderError(req, res, err) {
+  const estado = estadoDeError(err);
+  if (estado >= 500) {
+    console.error('❌ Error en', req.method, req.originalUrl, ':', err);
+    // err.publico: mensaje armado a propósito para la persona (p. ej. "la
+    // carpeta destino no está disponible"), no un mensaje técnico.
+    return res.status(estado).json({ error: err && err.publico && err.message ? err.message : MENSAJE_ERROR_INTERNO });
+  }
+  return res.status(estado).json({ error: (err && err.message) || MENSAJE_ERROR_INTERNO });
+}
+
 function manejadorDeErrores(err, req, res, next) {
   console.error('❌ Error no controlado en', req.method, req.originalUrl, ':', err);
   if (res.headersSent) return next(err);
-  res.status(err.status || 500).json({ error: err.message || 'Error interno del servidor' });
+  const estado = estadoDeError(err);
+  const publico = estado < 500 || (err && err.publico);
+  res.status(estado).json({ error: publico && err && err.message ? err.message : MENSAJE_ERROR_INTERNO });
 }
 
-module.exports = { asyncHandler, manejadorDeErrores };
+module.exports = { asyncHandler, manejadorDeErrores, responderError, MENSAJE_ERROR_INTERNO };

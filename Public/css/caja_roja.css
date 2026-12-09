@@ -269,6 +269,58 @@ body { font-family: var(--cr-ui); background: var(--cr-fondo); color: var(--cr-t
 .cr-fila-total td { font-weight: 700; background: #F7F8FA; font-family: var(--cr-ui); border-bottom: none; }
 .cr-fila-total td.num { font-family: var(--cr-dato); }
 
+/* ---- Reporte semanal: variaciones, tendencia y "qué cambió" (27/11/2026) ----
+   Subir es desfavorable (rojo), bajar es mejora (verde); siempre con flecha
+   y porcentaje para que se entienda también sin color. */
+.cr-var { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-family: var(--cr-dato); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.cr-var i { font-size: 10px; margin: 0; }
+.cr-var-sube { background: #FFE9E9; color: #B00000; }
+.cr-var-baja { background: var(--cr-ok-suave); color: #00742F; }
+.cr-var-igual { background: #EEF0F4; color: #4E5666; }
+.cr-kpi-sub .cr-var { margin-right: 2px; }
+
+.cr-tend-leyenda { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: #4E5666; margin: -6px 0 10px; }
+.cr-tend-leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+.cr-tend-leyenda strong { color: var(--cr-titulo); font-family: var(--cr-dato); }
+.cr-ley { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.cr-ley-actual { background: var(--cr-azul); }
+.cr-ley-ant { background: #8FA2E0; }
+.cr-ley-prom { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed var(--cr-rojo); }
+.cr-tend-area { position: relative; height: 172px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; align-items: end; border-bottom: 1px solid var(--cr-borde); }
+.cr-tend-prom { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--cr-rojo); pointer-events: none; z-index: 1; }
+.cr-tend-col { height: 100%; min-width: 0; min-height: 44px; border: 0; background: transparent; padding: 0; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; font: inherit; }
+.cr-tend-valor { font-family: var(--cr-dato); font-size: 12px; font-weight: 600; color: #4E5666; }
+.cr-tend-barra { display: block; width: 100%; max-width: 46px; background: #C9D2EE; border-radius: 4px 4px 0 0; }
+.cr-tend-col.anterior .cr-tend-barra { background: #8FA2E0; }
+.cr-tend-col.actual .cr-tend-barra { background: var(--cr-azul); }
+.cr-tend-col.actual .cr-tend-valor { color: var(--cr-titulo); font-size: 13px; }
+.cr-tend-col:hover .cr-tend-barra { filter: brightness(.9); }
+.cr-tend-col:focus-visible { outline: 3px solid rgba(44,67,162,.35); outline-offset: 2px; border-radius: 6px; }
+.cr-tend-eje { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.cr-tend-eje span { display: flex; flex-direction: column; align-items: center; font-family: var(--cr-dato); font-size: 11px; color: #4E5666; }
+.cr-tend-eje strong { font-size: 12px; font-weight: 600; }
+.cr-tend-eje span.actual { color: var(--cr-azul); }
+
+.cr-hallazgos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cr-hallazgos li { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-top: 1px solid #EEF0F4; font-size: 14px; line-height: 1.45; color: var(--cr-texto); }
+.cr-hallazgos li:first-child { border-top: none; padding-top: 0; }
+.cr-tag { flex: none; min-width: 62px; text-align: center; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-top: 1px; }
+.cr-tag-alerta { background: #FFE9E9; color: #B00000; }
+.cr-tag-mejora { background: var(--cr-ok-suave); color: #00742F; }
+.cr-tag-dato { background: var(--cr-azul-suave); color: var(--cr-azul); }
+
+.cr-bh { grid-template-columns: 82px minmax(0, 1fr) 72px 84px; }
+.cr-bh-var { text-align: right; }
+.cr-tabla td.cr-calor { color: var(--cr-titulo); font-weight: 600; }
+.cr-tabla td.cr-calor.fuerte { color: #fff; }
+
+/* Con las columnas de comparación (27/11/2026), en tablet (horizontal y
+   vertical) se ocultan Registros y Lotes del top de referencias para que
+   la tabla quepa sin desplazarse; siguen en Consultar y en el PDF. */
+@media (max-width: 1100px) {
+  .cr-tabla-top th:nth-child(9), .cr-tabla-top td:nth-child(9),
+  .cr-tabla-top th:nth-child(10), .cr-tabla-top td:nth-child(10) { display: none; }
+}
 @media (max-width: 900px) {
   .cr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cr-rep-grid { grid-template-columns: 1fr; }
@@ -276,10 +328,14 @@ body { font-family: var(--cr-ui); background: var(--cr-fondo); color: var(--cr-t
   .cr-tabla-top th:nth-child(3), .cr-tabla-top td:nth-child(3) { display: none; }
   .cr-tabla-top .cr-col-barra { min-width: 120px; }
   .cr-tabla-top .cr-celda-barra-pista { min-width: 40px; }
+
   .cr-tabla-top td, .cr-tabla-top th { padding-left: 8px; padding-right: 8px; }
 }
 @media (max-width: 560px) {
   .cr-kpis { grid-template-columns: 1fr; }
+  .cr-tend-area, .cr-tend-eje { gap: 3px; }
+  .cr-tend-valor { font-size: 10px; }
+  .cr-bh { grid-template-columns: 70px minmax(0, 1fr) 64px 76px; gap: 6px; }
   .cr-barras-v { gap: 4px; }
   .cr-bv-dia { font-size: 11px; }
 }
@@ -320,6 +376,11 @@ body { font-family: var(--cr-ui); background: var(--cr-fondo); color: var(--cr-t
   .cr-kpi-texto { font-size: 17px; }
   .cr-rep-grid { grid-template-columns: 1.4fr 1fr; }
   .cr-barras-v { height: 170px; }
+  .cr-tend-area { height: 140px; }
+  /* Tendencia y "qué cambió" una debajo de la otra: lado a lado no cabían
+     en la primera hoja y la dejaban casi en blanco. */
+  .cr-rep-grid.cr-rep-grid-tend { grid-template-columns: 1fr; gap: 10px; margin-bottom: 10px; }
+  .cr-hallazgos li { font-size: 11px; padding: 5px 0; }
   .cr-tabla { font-size: 11px; }
   .cr-tabla td, .cr-tabla th { padding: 5px 8px; }
   .cr-tabla tr { break-inside: avoid; }
@@ -335,3 +396,35 @@ body { font-family: var(--cr-ui); background: var(--cr-fondo); color: var(--cr-t
    tablet sin poder abrir Caja roja. Esto apaga ese gesto solo en Caja roja
    (este archivo no lo usa ningún otro módulo); el scroll normal no cambia. */
 html, body { overscroll-behavior-y: contain; }
+
+/* ---- Editar registro (MIGRACIÓN #64, 26/11/2026) ---- */
+.cr-estado.edit { background: var(--cr-azul-suave); color: var(--cr-azul); cursor: help; border: 0; }
+.cr-col-acc { white-space: nowrap; }
+.cr-tabla td.cr-col-acc { padding: 4px 6px; }
+.cr-tabla td.cr-col-acc .cr-btn-icono { width: 38px; height: 40px; }
+.cr-tabla td .cr-estado.edit { display: flex; width: fit-content; margin-top: 3px; padding: 1px 8px; font-size: 11px; }
+.cr-btn-editar:hover { color: var(--cr-azul); background: var(--cr-azul-suave); }
+.cr-modal { position: fixed; inset: 0; background: rgba(17,27,67,.55); z-index: 1000; display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; }
+.cr-modal-panel { background: #fff; border-radius: 16px; width: 100%; max-width: 560px; padding: 20px 22px; box-shadow: 0 12px 40px rgba(17,27,67,.25); display: flex; flex-direction: column; gap: 14px; }
+.cr-modal-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cr-modal-cab h3 { margin: 0; font-size: 18px; color: var(--cr-titulo); display: flex; align-items: center; gap: 8px; }
+.cr-modal-cab h3 i { color: var(--cr-azul); }
+.cr-btn-cerrar:hover { color: var(--cr-titulo); background: #EEF0F4; }
+.cr-ed-info { font-size: 13px; color: var(--cr-muted); background: var(--cr-fondo); border: 1px solid var(--cr-borde); border-radius: 10px; padding: 8px 12px; }
+.cr-ed-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cr-ed-ref { font-family: var(--cr-dato); font-size: 16px; font-weight: 700; color: var(--cr-titulo); text-transform: none; letter-spacing: 0; background: var(--cr-azul-suave); border-radius: 10px; padding: 10px 12px; }
+.cr-ed-ref small { display: block; font-size: 12px; font-weight: 400; color: var(--cr-muted); margin-top: 2px; }
+.cr-ed-lista { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; text-transform: none; letter-spacing: 0; }
+.cr-ed-lista:empty { display: none; }
+.cr-ed-opcion { text-align: left; border: 1px solid var(--cr-borde); background: #fff; border-radius: 10px; padding: 10px 12px; min-height: 48px; cursor: pointer; font-family: var(--cr-dato); font-size: 15px; font-weight: 700; color: var(--cr-titulo); }
+.cr-ed-opcion small { display: block; font-size: 12px; font-weight: 400; color: var(--cr-muted); }
+.cr-ed-opcion:hover, .cr-ed-opcion:focus { border-color: var(--cr-azul); background: var(--cr-azul-suave); outline: none; }
+.cr-ed-nota { font-size: 12px; color: var(--cr-muted); text-transform: none; letter-spacing: 0; font-weight: 400; }
+.cr-modal-pie { display: flex; justify-content: flex-end; gap: 10px; }
+.cr-modal-pie .cr-btn { min-height: 48px; }
+@media (max-width: 560px) { .cr-ed-fila { grid-template-columns: 1fr; } .cr-modal { padding: 12px; } }
+
+/* ---- Tabla única de referencias (30/11/2026) ---- */
+.cr-maestro-nota { font-size: 13px; color: var(--cr-muted); display: inline-flex; align-items: center; gap: 6px; }
+.cr-estado.sinenlace { background: var(--cr-alerta-suave); color: #A35A00; border: 0; cursor: help; }
+.cr-tabla td .cr-estado.sinenlace { display: flex; width: fit-content; margin-top: 3px; padding: 1px 8px; font-size: 11px; }

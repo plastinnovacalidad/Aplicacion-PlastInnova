@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tablero de calidad - Calidad & Circuitos SMD</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/comun.css">
+  <!-- Misma base visual que Productos no conformes y Producción
+       (lotes_directo.css + pnc.css); tablero_calidad.css agrega lo propio. -->
+  <link rel="stylesheet" href="css/lotes_directo.css">
+  <link rel="stylesheet" href="css/pnc.css">
+  <link rel="stylesheet" href="css/tablero_calidad.css">
+  <script src="js/vendor/chart.4.4.7.min.js"></script>
+</head>
+<body>
+
+  <!-- Tablero de calidad (09/12/2026, pedido por Julio): cruce de Productos
+       no conformes con Producción. Pestañas: Resumen (inicio estilo Power BI,
+       09/12/2026), Por área y línea, Por color,
+       Motivos y tendencia, Ranking (09/12/2026), Garantías (09/12/2026,
+       garantías aprobadas) y Lotes (F1, F2, F3,
+       Inyección y Cableado). Solo lectura, salvo las metas de % no conforme
+       (botón "Metas", permiso tablero_calidad.metas, MIGRACIÓN #90). Lógica en js/tablero_calidad/app.js; backend en
+       routes/tableroCalidad.js y utils/tableroCalidad.js. -->
+
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <img src="/marca/logo-vertical.png" alt="Plast Innova" class="login-logo">
+      <h2><i class="fa-solid fa-chart-pie"></i> Tablero de calidad</h2>
+      <input type="text" id="loginUser" placeholder="Usuario" autocomplete="username">
+      <input type="password" id="loginPass" placeholder="Contraseña" autocomplete="current-password">
+      <button onclick="doLogin()">Iniciar Sesión</button>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
+
+  <div class="header" id="appHeader" style="display:none;">
+    <div class="header-brand">
+      <img src="/marca/logo-horizontal-ng.png" alt="Plast Innova" class="header-logo">
+      <div>
+        <h1><i class="fa-solid fa-chart-pie"></i> Tablero de calidad</h1>
+        <p>Productos no conformes frente a lo producido</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span id="userNameDisplay">Usuario</span>
+      <a href="index.html" class="btn-header" id="btnVolverPortal"><i class="fa-solid fa-arrow-left"></i> <span class="lt-ocultar-movil">Volver al Portal</span></a>
+      <button class="btn-logout" onclick="doLogout()"><span class="lt-ocultar-movil">Cerrar Sesión</span><i class="fa-solid fa-right-from-bracket lt-solo-movil"></i></button>
+    </div>
+  </div>
+
+  <div id="appMain" style="display:none;">
+    <div class="lt-app pn-app tc-app">
+
+      <div class="pn-estado">
+        <span class="lt-estado-texto" id="tcEstado"><i class="fa-solid fa-spinner fa-spin"></i> Leyendo los archivos de producción y de no conformes…</span>
+        <span class="pn-estado-botones">
+          <button type="button" class="lt-btn lt-btn-sec pn-btn-sm" id="tcBtnMetas" hidden><i class="fa-solid fa-bullseye"></i> Metas</button>
+          <button type="button" class="lt-btn lt-btn-sec pn-btn-sm" id="tcActualizar"><i class="fa-solid fa-rotate"></i> Actualizar datos</button>
+        </span>
+      </div>
+      <div class="lt-aviso" id="tcAviso" hidden></div>
+
+      <form class="lt-card pn-filtros" id="tcForm" autocomplete="off" onsubmit="return false;">
+        <div class="pn-fila">
+          <div class="pn-periodos" role="group" aria-label="Periodo">
+            <button type="button" data-periodo="mes">Mes actual</button>
+            <button type="button" data-periodo="mesAnterior">Mes anterior</button>
+            <button type="button" data-periodo="semanas4">Últimas 4 semanas</button>
+            <button type="button" data-periodo="anio">Este año</button>
+            <button type="button" data-periodo="fechas"><i class="fa-regular fa-calendar"></i> Fechas</button>
+          </div>
+        </div>
+        <div class="pn-fila pn-fechas" id="tcFechas" hidden>
+          <label class="pn-f"><span>Desde</span><input type="date" id="tcDesde"></label>
+          <label class="pn-f"><span>Hasta</span><input type="date" id="tcHasta"></label>
+        </div>
+        <div class="pn-fila">
+          <label class="pn-f"><span>Área</span><select id="tcArea"><option value="">Todas las áreas</option></select></label>
+          <label class="pn-f"><span>Color</span><select id="tcColor"><option value="">Todos los colores</option></select></label>
+          <label class="pn-f tc-buscar"><span>Referencia o lote</span><input type="search" id="tcQ" placeholder="Ej.: 1029HC, R1029001914" maxlength="60" spellcheck="false"></label>
+        </div>
+        <div class="pn-chips" id="tcChips" aria-live="polite"></div>
+      </form>
+
+      <section id="tcKpis" aria-live="polite"></section>
+
+      <div class="pn-barra-tabs">
+        <div class="pn-tabs" role="tablist">
+          <button type="button" role="tab" class="pn-tab" data-tab="resumen"><i class="fa-solid fa-gauge"></i> Resumen</button>
+          <button type="button" role="tab" class="pn-tab" data-tab="area"><i class="fa-solid fa-industry"></i> Por área y línea</button>
+          <button type="button" role="tab" class="pn-tab" data-tab="color"><i class="fa-solid fa-palette"></i> Por color</button>
+          <button type="button" role="tab" class="pn-tab" data-tab="motivos"><i class="fa-solid fa-chart-line"></i> Motivos y tendencia</button>
+          <button type="button" role="tab" class="pn-tab" data-tab="ranking"><i class="fa-solid fa-ranking-star"></i> Ranking</button>
+          <button type="button" role="tab" class="pn-tab" data-tab="garantias"><i class="fa-solid fa-shield-halved"></i> Garantías</button>
+          <button type="button" role="tab" class="pn-tab" data-tab="lotes"><i class="fa-solid fa-boxes-stacked"></i> Lotes</button>
+        </div>
+      </div>
+
+      <section id="tcPanel"></section>
+    </div>
+  </div>
+
+  <!-- Detalle de un lote -->
+  <div class="tc-modal" id="tcModal" hidden>
+    <div class="tc-modal-caja" role="dialog" aria-modal="true" aria-labelledby="tcModalTitulo">
+      <div class="tc-modal-cab">
+        <div><h2 id="tcModalTitulo">Lote</h2><p id="tcModalSub"></p></div>
+        <button type="button" class="lt-btn lt-btn-sec" id="tcCerrar"><i class="fa-solid fa-xmark"></i> Cerrar</button>
+      </div>
+      <div class="tc-modal-cuerpo" id="tcModalCuerpo"></div>
+    </div>
+  </div>
+
+  <!-- Metas de % no conforme (MIGRACIÓN #90) -->
+  <div class="tc-modal" id="tcMetas" hidden>
+    <div class="tc-modal-caja tc-metas-caja" role="dialog" aria-modal="true" aria-labelledby="tcMetasTitulo">
+      <div class="tc-modal-cab">
+        <div><h2 id="tcMetasTitulo">Metas de % no conforme</h2><p id="tcMetasSub">Deja un campo vacío para no tener meta en esa área (el tablero usa el promedio de los últimos 12 meses).</p></div>
+        <button type="button" class="lt-btn lt-btn-sec" id="tcMetasCerrar"><i class="fa-solid fa-xmark"></i> Cerrar</button>
+      </div>
+      <form class="tc-modal-cuerpo" id="tcMetasForm" autocomplete="off" novalidate>
+        <div class="tc-metas-lista" id="tcMetasLista"></div>
+        <p class="tc-metas-error" id="tcMetasError" role="alert" hidden></p>
+        <div class="tc-metas-botones">
+          <button type="button" class="lt-btn lt-btn-sec" id="tcMetasCancelar">Cancelar</button>
+          <button type="submit" class="lt-btn lt-btn-pri" id="tcMetasGuardar"><i class="fa-solid fa-floppy-disk"></i> Guardar metas</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="lt-toast" id="tcToast" role="status" aria-live="polite"></div>
+
+  <script src="js/comun.js"></script>
+  <script src="js/tablero_calidad/app.js"></script>
+</body>
+</html>

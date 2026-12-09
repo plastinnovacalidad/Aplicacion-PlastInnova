@@ -138,6 +138,23 @@ async function cargarPermisosConUsuarioActual() {
 // servidor (GET /api/me, que ya renueva la sesión). Sin movimiento no se
 // avisa nada, así que la sesión de quien se va se sigue cerrando a la hora.
 // ========================================================================
+// ========================================================================
+// Cambio obligatorio de contraseña (auditoría 01/12/2026, H-01).
+// Si la sesión tiene la marca "debe cambiar la contraseña", el servidor no
+// deja usar ningún módulo. Las páginas de módulos (todas cargan este
+// archivo) mandan entonces al portal, donde está la pantalla para cambiarla.
+// ========================================================================
+(function revisarCambioObligatorioDeContrasena() {
+  if (/(^|\/)(index\.html)?$/.test(location.pathname)) return; // el portal lo maneja él mismo
+  let tokenActual = null;
+  try { tokenActual = localStorage.getItem('token'); } catch (e) { /* sin acceso a localStorage */ }
+  if (!tokenActual) return;
+  fetch('/api/me', { headers: { 'Authorization': 'Bearer ' + tokenActual }, cache: 'no-store' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(me => { if (me && me.debeCambiarContrasena) location.href = 'index.html'; })
+    .catch(() => { /* sin conexión: la página sigue como siempre */ });
+})();
+
 (function mantenerSesionConActividad() {
   if (window.__seguimientoActividadSesion) return;
   window.__seguimientoActividadSesion = true;

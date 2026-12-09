@@ -5,6 +5,13 @@ const { enTransaccion } = require('../db/connection');
 const garData = require('../data/garantias');
 const { registrarCambio } = require('../data/auditoria');
 const { escribirCsvGarantias } = require('../utils/csvGarantias');
+const multer = require('multer');
+const { DB_PATH } = require('../settings/paths');
+const { getDb, esSqlServer } = require('../db/connection');
+const importarApp = require('../utils/importarGarantiasApp');
+// 09/12/2026: "Reporte Garantias.xlsx" en Estadísticas se actualiza solo
+// después de crear, editar, eliminar o importar garantías.
+const reporteGarantias = require('../utils/reporteGarantias');
 
 const router = express.Router();
 
@@ -105,7 +112,9 @@ router.delete('/garantias/problemas/:id', validarToken, requerirPermiso('catalog
 // con permiso solo para ver el tablero analítico (sin 'garantias.ver')
 // vería la pantalla del dashboard pero la carga de datos le fallaría con
 // "sin permiso", porque es este mismo endpoint el que la alimenta.
-router.get('/garantias', validarToken, requerirPermisoAlternativo(['garantias.ver', 'garantias.dashboard']), asyncHandler(async (req, res) => {
+// 04/12/2026: también con editar o eliminar (para corregir o borrar una
+// garantía hay que poder verla en la lista de Cargar garantías).
+router.get('/garantias', validarToken, requerirPermisoAlternativo(['garantias.ver', 'garantias.dashboard', 'garantias.editar', 'garantias.eliminar']), asyncHandler(async (req, res) => {
   const garantias = await garData.listarGarantias();
   res.json(garantias);
 }));
@@ -174,6 +183,7 @@ router.post('/garantias', validarToken, requerirPermiso('garantias.crear'), asyn
     detalle: `Garantía ${numGarantia} creada para "${cliente || nit_cliente}" (${insertedIds.length} ítem(s)).`,
     usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre
   });
+  reporteGarantias.programar();
   res.json({ success: true, count: insertedIds.length, registros: insertedIds });
 }));
 
@@ -191,6 +201,7 @@ router.put('/garantias/:id', validarToken, requerirPermiso('garantias.editar'), 
     detalle: `Garantía ${garantia ? garantia.no_garantia : id} editada. Estado: ${estado || 'sin cambio'}.`,
     usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre
   });
+  reporteGarantias.programar();
   res.json({ success: true });
 }));
 
@@ -204,7 +215,90 @@ router.delete('/garantias/:id', validarToken, requerirPermiso('garantias.elimina
     detalle: `Garantía ${garantia ? garantia.no_garantia : id} (${garantia ? garantia.cliente : ''}) eliminada.`,
     usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre
   });
+  reporteGarantias.programar();
   res.json({ success: true });
+}));
+
+// ============ IMPORTAR DESDE LA APP DE GARANTÍAS (botón) ============
+// 09/12/2026 (pedido por Julio): lo mismo que scripts/importar_garantias_app.js
+// pero desde Cargar Garantías. Se sube el respaldo-garantias-....json (se lee
+// en memoria, no se guarda). Primero /simular (no cambia nada) y después
+// /aplicar (copia de la base + carga). Solo con 'garantias.importar'.
+// La lógica es la misma de la consola: utils/importarGarantiasApp.js.
+const subirRespaldo = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 1 } });
+function recibirRespaldo(req, res, next) {
+  subirRespaldo.single('archivo')(req, res, (err) => {
+    if (err) {
+      const msg = err.code === 'LIMIT_FILE_SIZE' ? 'El archivo pasa de 25 MB.' : 'No se pudo recibir el archivo.';
+      return res.status(400).json({ error: msg });
+    }
+    next();
+  });
+}
+// Lee y valida el archivo subido. Devuelve { respaldo } o { error }.
+function leerRespaldoSubido(req) {
+  if (esSqlServer()) return { error: 'La importación solo funciona con la base SQLite.' };
+  if (!req.file || !req.file.buffer || !req.file.buffer.length) return { error: 'Elige el archivo de respaldo (.json) de la app de Garantías.' };
+  let json;
+  try { json = JSON.parse(req.file.buffer.toString('utf-8')); } catch (e) { return { error: 'El archivo no es un JSON válido.' }; }
+  let respaldo;
+  try { respaldo = importarApp.leerRespaldoJson(json); } catch (e) { return { error: e.message }; }
+  if (respaldo.info.proyecto !== importarApp.PROYECTO_APP) {
+    return { error: `El respaldo es de otro proyecto (${respaldo.info.proyecto || 'sin nombre'}); se esperaba ${importarApp.PROYECTO_APP}.` };
+  }
+  return { respaldo };
+}
+// Resumen del plan para la pantalla (sin los datos internos de cada ítem).
+async function resumenPlan(db, respaldo, resultado, archivo) {
+  let numero = await importarApp.siguienteNumeroGarantia(db);
+  return {
+    archivo,
+    respaldo: { proyecto: respaldo.info.proyecto, fecha: respaldo.info.fecha, remisiones: respaldo.remisiones.length },
+    filas: resultado.plan.map(p => ({
+      codigo: p.codigo, cliente: p.cliente, estadoApp: p.estadoApp,
+      nuevos: p.nuevos.length, yaCargados: p.yaCargados, sinRevisar: p.sinRevisar,
+      garantia: p.noGarantia || (p.nuevos.length ? `G${numero++}` : ''),
+      garantiaAprox: !p.noGarantia && p.nuevos.length > 0,
+    })),
+    totales: resultado.totales,
+    sinEnlazar: [...resultado.sinEnlazar].map(([referencia, cantidad]) => ({ referencia, cantidad })),
+    motivosSinCausal: [...resultado.motivosSinCausal].map(([motivo, cantidad]) => ({ motivo, cantidad })),
+    cambios: resultado.plan.flatMap(p => p.cambiosEstado.map(c => ({ id: c.id, referencia: c.ref, remision: p.codigo, de: c.de, a: c.a }))),
+  };
+}
+
+router.post('/garantias/importar-app/simular', validarToken, requerirPermiso('garantias.importar'), recibirRespaldo, asyncHandler(async (req, res) => {
+  const { respaldo, error } = leerRespaldoSubido(req);
+  if (error) return res.status(400).json({ error });
+  const db = getDb();
+  const resultado = await importarApp.planificar(db, respaldo);
+  res.json(await resumenPlan(db, respaldo, resultado, req.file.originalname));
+}));
+
+router.post('/garantias/importar-app/aplicar', validarToken, requerirPermiso('garantias.importar'), recibirRespaldo, asyncHandler(async (req, res) => {
+  const { respaldo, error } = leerRespaldoSubido(req);
+  if (error) return res.status(400).json({ error });
+  const actualizarEstados = String((req.body && req.body.actualizarEstados) || '') === '1';
+  const db = getDb();
+  const previo = await importarApp.planificar(db, respaldo);
+  if (!previo.totales.nuevos && !(actualizarEstados && previo.totales.cambios)) {
+    return res.json({ success: true, nadaNuevo: true, cargadas: [], estadosActualizados: 0 });
+  }
+  // Copia de la base antes de escribir (fuera de la transacción). Sin copia no se carga.
+  let copia;
+  try {
+    copia = await importarApp.copiaDeSeguridad(db, DB_PATH);
+  } catch (e) {
+    return res.status(500).json({ error: 'No se pudo hacer la copia de seguridad de la base; no se cargó nada.' });
+  }
+  // El plan se vuelve a armar dentro de la transacción: si alguien cargó
+  // algo entre la simulación y este momento, no se duplica.
+  const r = await enTransaccion(async (dbTx) => {
+    const plan = await importarApp.planificar(dbTx, respaldo);
+    return importarApp.aplicarPlan(dbTx, plan, { actualizarEstados, quienId: req.usuario.id, quienNombre: req.usuario.nombre });
+  });
+  reporteGarantias.programar();
+  res.json({ success: true, copia: require('path').basename(copia), ...r });
 }));
 
 module.exports = router;

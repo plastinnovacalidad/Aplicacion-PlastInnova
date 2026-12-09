@@ -6,6 +6,7 @@
   <title>Crear Referencia de Planos - Plast-Innova</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="css/comun.css">
+  <link rel="stylesheet" href="css/buscador-referencias.css">
   <style>
     body { font-family: 'Rubik', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #eef2f7; color: #333; min-height: 100vh; }
 
@@ -39,11 +40,54 @@
     .edit-search { display: flex; gap: 10px; margin-bottom: 20px; max-width: 600px; }
     .edit-search input { flex: 1; padding: 10px 14px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; outline: none; }
     .edit-search input:focus { border-color: var(--brand-primary); box-shadow: 0 0 0 3px rgba(44,67,162,0.1); }
-    .edit-ref-list { margin-bottom: 20px; max-height: 200px; overflow-y: auto; border: 1px solid #eee; border-radius: 8px; padding: 6px; }
+    .edit-ref-list { margin-bottom: 20px; max-height: 320px; overflow-y: auto; border: 1px solid #eee; border-radius: 8px; padding: 6px; max-width: 600px; }
+
+    /* 07/12/2026 (pedido por Julio): Editar Referencia a dos columnas — lista
+       a la izquierda (como el panel de Metrología) e información a la
+       derecha; cada una se desplaza por su cuenta. */
+    #secEditar { flex-direction: column; flex: 1; min-height: 0; }
+    .edit-layout { display: flex; gap: 20px; flex: 1; min-height: 0; }
+    .edit-lista-panel { width: 280px; flex-shrink: 0; display: flex; flex-direction: column; min-height: 0; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; background: #fafbfc; }
+    .edit-lista-panel .edit-search { max-width: none; margin-bottom: 10px; }
+    .edit-lista-panel .edit-search input { min-width: 0; }
+    .edit-lista-panel .edit-ref-list { flex: 1; min-height: 0; max-height: none; max-width: none; margin-bottom: 0; border: none; padding: 0; }
+    .edit-detalle-panel { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding-right: 4px; }
+    .edit-vacio { height: 100%; min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; color: #8a94a6; border: 2px dashed #e2e8f0; border-radius: 12px; padding: 30px; }
+    .edit-vacio i { font-size: 28px; color: #b8c1d1; }
+    .edit-vacio p { font-size: 14px; max-width: 320px; }
+    .edit-detalle-panel .edit-tabs-header { flex-wrap: wrap; }
+    /* La auditoría trae textos largos (rutas de planos): que partan la línea
+       en vez de empujar la tabla hacia los lados. */
+    #tablaAuditoriaMolde { table-layout: fixed; }
+    #tablaAuditoriaMolde td { overflow-wrap: anywhere; vertical-align: top; }
+    @media (max-width: 900px) {
+      .edit-lista-panel { width: 250px; }
+      .edit-layout { gap: 14px; }
+      .edit-detalle-panel .edit-tab-btn { padding: 10px 12px; font-size: 13px; }
+      .edit-detalle-panel .info-grid { grid-template-columns: 120px 1fr; }
+      #tablaAuditoriaMolde th:nth-child(1) { width: 88px !important; }
+      #tablaAuditoriaMolde th:nth-child(2) { width: 74px !important; }
+      #tablaAuditoriaMolde th:nth-child(4) { width: 90px !important; }
+    }
     .edit-ref-item { padding: 10px 14px; margin-bottom: 4px; border-radius: 6px; cursor: pointer; font-size: 13px; font-family: 'Segoe UI', Tahoma, Verdana, sans-serif; border: 1px solid transparent; transition: all 0.15s; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     .edit-ref-item:hover { background: #f0f3ff; border-color: #d0d8ff; }
     .edit-ref-item.active { background: var(--brand-primary-gradient); color: white; border-color: transparent; }
     .edit-ref-item .edit-ref-sub { font-size: 11px; opacity: 0.75; white-space: nowrap; }
+
+    /* 05/12/2026 (pedido por Julio): referencias agrupadas por producto, igual
+       que en Metrología (ver js/referencias-por-producto.js). */
+    .edit-grupo { margin-bottom: 6px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; overflow: hidden; }
+    .edit-grupo-btn { width: 100%; min-height: 44px; padding: 10px 12px; border: none; background: #f7f9fc; cursor: pointer; display: flex; align-items: center; gap: 10px; font-family: inherit; text-align: left; color: #2d3748; transition: background 0.15s; }
+    .edit-grupo-btn:hover { background: #f0f3ff; }
+    .edit-grupo-btn .chevron { color: #718096; font-size: 12px; width: 12px; transition: transform 0.15s; }
+    .edit-grupo.abierto .edit-grupo-btn .chevron { transform: rotate(90deg); }
+    .edit-grupo-btn .grupo-nombre { font-size: 14px; font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .edit-grupo-btn .grupo-cuenta { font-size: 11px; color: #718096; font-weight: 600; white-space: nowrap; }
+    .edit-grupo.con-activa { border-color: var(--brand-primary); }
+    .edit-grupo.con-activa .edit-grupo-btn { background: #eef1fb; }
+    .edit-grupo.con-activa .grupo-nombre { color: var(--brand-primary); }
+    .edit-grupo-piezas { display: none; padding: 6px 6px 2px; border-top: 1px solid #e2e8f0; }
+    .edit-grupo.abierto .edit-grupo-piezas { display: block; }
 
     .edit-tabs-header { display: flex; border-bottom: 2px solid #eee; margin-bottom: 20px; gap: 4px; }
     .edit-tab-btn { padding: 10px 20px; border: none; background: transparent; cursor: pointer; font-size: 14px; font-weight: 600; color: #888; border-bottom: 3px solid transparent; transition: all 0.15s; border-radius: 6px 6px 0 0; }
@@ -56,7 +100,23 @@
     .info-grid { display: grid; grid-template-columns: 160px 1fr; gap: 10px 18px; align-items: center; max-width: 700px; margin-bottom: 20px; }
     .info-grid label { font-size: 13px; font-weight: 600; color: #555; text-align: right; }
     .info-grid .readonly { padding: 10px 12px; background: #f8f9fa; border: 1px solid #eee; border-radius: 8px; font-size: 14px; color: #666; font-family: 'Segoe UI', Tahoma, Verdana, sans-serif; }
+    /* 07/12/2026: en el celular la etiqueta de 160 px más el campo no cabían
+       y el formulario se salía por la derecha: la etiqueta pasa arriba. */
+    @media (max-width: 600px) {
+      .form-grid, .info-grid, .edit-detalle-panel .info-grid { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+      .form-grid label, .info-grid label { text-align: left; margin-top: 8px; }
+      .form-actions { flex-wrap: wrap; }
+      .content-area { padding: 16px; }
+    }
     .badge-activa { background: #d4edda; color: #155724; padding: 2px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; display: inline-block; }
+    /* 07/12/2026: cambiar código / eliminar referencia. */
+    .section-box.section-peligro { border-color: #f5c6cb; background: #fff8f8; }
+    .section-box.section-peligro h4 { color: #a61b1b; }
+    .btn-peligro { background: #c53030; color: #fff; border: none; padding: 10px 24px; border-radius: 999px; cursor: pointer; font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; min-height: 44px; }
+    .btn-peligro:hover { background: #a61b1b; }
+    .btn-peligro:disabled { opacity: 0.5; cursor: not-allowed; }
+    .admin-ref-grid { grid-template-columns: 140px 1fr; }
+    @media (max-width: 900px) { .admin-ref-grid { grid-template-columns: 1fr; } .admin-ref-grid label { text-align: left; } }
     .badge-obsoleta { background: #f8d7da; color: #721c24; padding: 2px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; display: inline-block; }
 
     .section-box { border: 1px solid #e0e0e0; border-radius: 10px; padding: 20px; margin-bottom: 20px; background: #fafbfc; max-width: 700px; }
@@ -102,7 +162,10 @@
        toda la altura disponible de la caja (ver align-items:stretch arriba). */
     #planoActualBoxModif, #planoActualBoxNueva { max-width: none; min-width: 0; display: flex; flex-direction: column; }
     #planoActualBoxModif .plano-viewer, #planoActualBoxNueva .plano-viewer { flex: 1; }
-    @media (max-width: 1080px) {
+
+    /* 07/12/2026: con la lista a la izquierda, el plano y las cotas solo
+       caben lado a lado en pantallas anchas (antes el corte era 1080 px). */
+    @media (max-width: 1400px) {
       .metro-edit-layout { grid-template-columns: 1fr; }
       #planoActualBoxModif, #planoActualBoxNueva { display: block; }
       #planoActualBoxModif .plano-viewer, #planoActualBoxNueva .plano-viewer { flex: none; }
@@ -179,10 +242,19 @@
 
       <div id="secEditar" style="display:none;">
         <div class="content-title"><i class="fa-solid fa-box-archive"></i> Editar Referencia de Molde</div>
+        <!-- 07/12/2026 (pedido por Julio): lista de referencias a la
+             izquierda y la información de la elegida a la derecha, como en
+             Metrología. Cada lado se desplaza por su cuenta. -->
+        <div class="edit-layout">
+        <aside class="edit-lista-panel">
         <div class="edit-search">
           <input type="text" id="editSearchRef" placeholder="Buscar referencia..." oninput="filtrarRefsEditar()">
         </div>
         <div class="edit-ref-list" id="editRefList"></div>
+        </aside>
+
+        <section class="edit-detalle-panel" id="editDetallePanel">
+        <div class="edit-vacio" id="editVacio"><i class="fa-solid fa-hand-pointer"></i><p>Selecciona o busca una referencia para ver su información, versiones, cotas y cambios.</p></div>
 
         <div id="editFormContainer" style="display:none;">
           <div class="edit-tabs-header">
@@ -204,6 +276,42 @@
               <div class="readonly" id="infoCreadoPor">--</div>
               <label>Fecha creación</label>
               <div class="readonly" id="infoFecha">--</div>
+            </div>
+
+            <!-- 07/12/2026 (pedido por Julio): cambiar código y eliminar.
+                 Solo con metrologia.gestion (el servidor también lo exige). -->
+            <div id="adminReferencia" style="display:none;">
+              <div class="section-box">
+                <h4><i class="fa-solid fa-pen"></i> Cambiar código</h4>
+                <p class="desc">Las cotas, versiones, planos e inspecciones siguen con la referencia. La auditoría pasa al código nuevo.</p>
+                <div class="form-grid admin-ref-grid">
+                  <label>Código nuevo *</label>
+                  <input type="text" id="adminCodigoNuevo" maxlength="100" placeholder="Ej: Iny/Ref/1023 V.2">
+                  <label>Motivo *</label>
+                  <input type="text" id="adminCodigoMotivo" maxlength="500" placeholder="¿Por qué se cambia?">
+                </div>
+                <div class="form-actions" style="justify-content:flex-start;">
+                  <button class="btn-primary" id="btnCambiarCodigo" onclick="cambiarCodigoReferencia()"><i class="fa-solid fa-pen"></i> Cambiar código</button>
+                </div>
+                <div class="form-msg" id="adminCodigoMsg"></div>
+              </div>
+              <div class="section-box section-peligro">
+                <h4><i class="fa-solid fa-trash"></i> Eliminar referencia</h4>
+                <p class="desc" id="adminEliminarDesc">Solo se puede eliminar si nunca se ha inspeccionado. Se borran sus cotas y versiones; los archivos de los planos no se borran.</p>
+                <div class="form-grid admin-ref-grid" id="adminEliminarCampos">
+                  <label id="adminDestinoLabel">Pasar inspecciones a *</label>
+                  <input type="text" id="adminEliminarDestino" list="adminDestinoLista" maxlength="100" autocomplete="off" placeholder="Busca la referencia que recibe las inspecciones">
+                  <datalist id="adminDestinoLista"></datalist>
+                  <label>Motivo *</label>
+                  <input type="text" id="adminEliminarMotivo" maxlength="500" placeholder="¿Por qué se elimina?">
+                  <label>Escribe el código *</label>
+                  <input type="text" id="adminEliminarConfirma" maxlength="100" autocomplete="off" placeholder="Para confirmar">
+                </div>
+                <div class="form-actions" style="justify-content:flex-start;">
+                  <button class="btn-peligro" id="btnEliminarRef" onclick="eliminarReferenciaMolde()"><i class="fa-solid fa-trash"></i> Eliminar referencia</button>
+                </div>
+                <div class="form-msg" id="adminEliminarMsg"></div>
+              </div>
             </div>
           </div>
 
@@ -327,11 +435,15 @@
             </div>
           </div>
         </div>
+        </section>
+        </div>
       </div>
+
     </div>
   </div>
 
   <script src="js/comun.js"></script>
+  <script src="js/referencias-por-producto.js"></script>
   <script src="js/auth-comun.js"></script>
   <script>
     let token = localStorage.getItem('token');
@@ -359,13 +471,24 @@
 
       const puedeCrear = tienePermiso('metrologia.crear_referencia') || tienePermiso('metrologia.gestion');
       const puedeVersiones = tienePermiso('metrologia.versiones') || tienePermiso('metrologia.gestion');
-      if (!puedeCrear && !puedeVersiones) {
+      // 04/12/2026 (pedido por Julio): entra con cualquier permiso de planos;
+      // adentro solo sale lo que se le dio.
+      const puedeCotas = ['metrologia.editar_cotas', 'metrologia.eliminar_cotas', 'metrologia.gestion'].some(p => tienePermiso(p));
+      const puedeAuditoria = tienePermiso('metrologia.auditoria') || tienePermiso('metrologia.gestion');
+      const puedeEditarSeccion = puedeVersiones || puedeCotas || puedeAuditoria;
+      if (!puedeCrear && !puedeEditarSeccion) {
         alert('No tienes permiso para acceder a la administración de referencias de planos.');
         location.href = 'index.html';
         return;
       }
       document.getElementById('navCrear').classList.toggle('hidden', !puedeCrear);
-      document.getElementById('navEditar').classList.toggle('hidden', !puedeVersiones);
+      document.getElementById('navEditar').classList.toggle('hidden', !puedeEditarSeccion);
+      // Modificación de versión: se ve con versiones o con cotas (ahí están
+      // las cotas); el recuadro para reemplazar el plano, solo con versiones.
+      document.getElementById('editTabModif').classList.toggle('hidden', !(puedeVersiones || puedeCotas));
+      document.getElementById('editTabNueva').classList.toggle('hidden', !puedeVersiones);
+      const cajaReemplazo = document.getElementById('btnModifVer').closest('.section-box');
+      if (cajaReemplazo) cajaReemplazo.style.display = puedeVersiones ? '' : 'none';
 
       puedeVerAuditoriaMolde = tienePermiso('metrologia.auditoria') || tienePermiso('metrologia.gestion');
       puedeEditarCotasMolde = tienePermiso('metrologia.editar_cotas') || tienePermiso('metrologia.gestion');
@@ -406,7 +529,7 @@
       document.getElementById('secEditar').style.display = 'none';
       const navMap = { crear: 'navCrear', editar: 'navEditar' };
       if (navMap[sec]) document.getElementById(navMap[sec]).classList.add('active');
-      document.getElementById('sec' + sec.charAt(0).toUpperCase() + sec.slice(1)).style.display = 'block';
+      document.getElementById('sec' + sec.charAt(0).toUpperCase() + sec.slice(1)).style.display = sec === 'editar' ? 'flex' : 'block';
       if (sec === 'editar') renderEditarSection();
     }
 
@@ -446,12 +569,38 @@
 
     function limpiarCrear() {
       document.getElementById('crearCodigo').value = '';
+      if (window.limpiarAvisoMaestro) limpiarAvisoMaestro('crearCodigo');
       document.getElementById('crearVersion').value = 'V1';
       document.getElementById('crearArchivo').value = '';
       document.getElementById('crearMotivo').value = '';
-      document.getElementById('crearMsg').style.display = 'none';
+      // 07/12/2026: se limpia el mensaje con su clase (antes se ocultaba con
+      // style.display = 'none' y ya no volvía a verse ningún mensaje).
+      limpiarMensaje(document.getElementById('crearMsg'));
       document.querySelector('#tablaCotasCrear tbody').innerHTML = '';
       agregarFilaCotaCrear();
+    }
+
+    // 07/12/2026 (reportado por Julio: "Reemplazar plano no hace nada"): el
+    // plano sí se reemplazaba, pero ningún mensaje se veía. Estos dos
+    // ayudantes dejan el mensaje listo para mostrarse y marcan el botón
+    // mientras se sube el archivo.
+    function limpiarMensaje(msg) {
+      if (!msg) return;
+      msg.style.display = '';
+      msg.className = 'form-msg';
+      msg.textContent = '';
+    }
+    function botonOcupado(id, ocupado) {
+      const b = document.getElementById(id);
+      if (!b) return;
+      if (ocupado) {
+        b.dataset.htmlOriginal = b.innerHTML;
+        b.disabled = true;
+        b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Subiendo...';
+      } else {
+        b.disabled = false;
+        if (b.dataset.htmlOriginal) b.innerHTML = b.dataset.htmlOriginal;
+      }
     }
 
     async function crearReferenciaMolde() {
@@ -460,7 +609,7 @@
       const fileInput = document.getElementById('crearArchivo');
       const motivo = document.getElementById('crearMotivo').value.trim();
       const msg = document.getElementById('crearMsg');
-      msg.style.display = 'none';
+      limpiarMensaje(msg);
       if (!codigo) { alert('Ingrese un código base'); return; }
       if (fileInput.files.length === 0) { alert('Seleccione el archivo del plano'); return; }
 
@@ -479,9 +628,9 @@
         });
         const data = await res.json();
         if (res.ok) {
+          limpiarCrear();
           msg.className = 'form-msg success';
           msg.textContent = 'Referencia de molde creada exitosamente.';
-          limpiarCrear();
           await cargarReferenciasMolde();
         } else {
           msg.className = 'form-msg error';
@@ -496,9 +645,22 @@
     }
 
     // ========== EDITAR REFERENCIA ==========
+    // 07/12/2026: nombres de las carpetas de producto de P: (para agrupar;
+    // ver js/referencias-por-producto.js). Si falla, se agrupa sin ellos.
+    let carpetasProducto = [];
+    async function cargarCarpetasProducto() {
+      try {
+        const r = await fetch('/api/moldes/carpetas-producto', { headers: { 'Authorization': 'Bearer ' + token } });
+        if (r.ok) carpetasProducto = (await r.json()).carpetas || [];
+      } catch (e) { carpetasProducto = []; }
+    }
+
     async function cargarReferenciasMolde() {
       try {
-        const res = await fetch('/api/moldes/referencias', { headers: { 'Authorization': 'Bearer ' + token } });
+        const [res] = await Promise.all([
+          fetch('/api/moldes/referencias', { headers: { 'Authorization': 'Bearer ' + token } }),
+          carpetasProducto.length ? null : cargarCarpetasProducto(),
+        ]);
         const data = await res.json();
         referenciasMolde = data.referencias || [];
         if (seccionActual === 'editar') renderEditarSection();
@@ -509,8 +671,32 @@
       filtrarRefsEditar();
     }
 
+    // 05/12/2026 (pedido por Julio): "Fecha creación" legible, en hora de
+    // Colombia (ej. "11/08/2026, 6:05 a. m.") en vez del texto técnico
+    // "2026-08-11T11:05:12.322Z". Si la fecha no trae zona horaria, se
+    // muestra tal cual viene, solo con otro formato (sin mover la hora).
+    function fechaLegible(valor) {
+      if (!valor) return '--';
+      const texto = String(valor).trim();
+      const opciones = { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' };
+      if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(texto)) {
+        const d = new Date(texto);
+        if (!isNaN(d)) return d.toLocaleString('es-CO', { ...opciones, timeZone: 'America/Bogota' });
+      }
+      const m = texto.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+      if (!m) return texto;
+      if (!m[4]) return `${m[3]}/${m[2]}/${m[1]}`;
+      const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
+      return d.toLocaleString('es-CO', { ...opciones, timeZone: 'UTC' });
+    }
+
+    // 05/12/2026 (pedido por Julio): la lista se agrupa por producto, igual
+    // que en Metrología. Grupos cerrados al entrar; al buscar se abren los
+    // que tienen resultados; el de la referencia elegida queda abierto.
+    const gruposEditarAbiertos = new Set();
+
     function filtrarRefsEditar() {
-      const q = (document.getElementById('editSearchRef').value || '').toLowerCase();
+      const q = (document.getElementById('editSearchRef').value || '').toLowerCase().trim();
       const list = document.getElementById('editRefList');
       list.innerHTML = '';
       const filtradas = referenciasMolde.filter(r => r.codigo_base.toLowerCase().includes(q));
@@ -518,17 +704,45 @@
         list.innerHTML = '<div class="rec-empty" style="padding:10px;">No se encontraron referencias</div>';
         return;
       }
-      filtradas.forEach(ref => {
-        const item = document.createElement('div');
-        item.className = 'edit-ref-item' + (referenciaEditando === ref.codigo_base ? ' active' : '');
-        item.innerHTML = `<span>${escapeHtml(ref.codigo_base)}</span><span class="edit-ref-sub">${escapeHtml(ref.version_activa || 'sin versión')}</span>`;
-        item.onclick = () => seleccionarRefEditar(ref.codigo_base);
-        list.appendChild(item);
+      const buscando = !!q;
+      ReferenciasPorProducto.agrupar(filtradas, referenciasMolde, carpetasProducto).forEach(({ nombre, piezas }) => {
+        const abierto = buscando || gruposEditarAbiertos.has(nombre);
+        const caja = document.createElement('div');
+        caja.className = 'edit-grupo' + (abierto ? ' abierto' : '') + (piezas.some(r => r.codigo_base === referenciaEditando) ? ' con-activa' : '');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'edit-grupo-btn';
+        btn.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+        btn.innerHTML = `<i class="fa-solid fa-chevron-right chevron"></i><span class="grupo-nombre">${escapeHtml(nombre)}</span><span class="grupo-cuenta">${piezas.length} ${piezas.length === 1 ? 'pieza' : 'piezas'}</span>`;
+        btn.onclick = () => {
+          const abrir = !caja.classList.contains('abierto');
+          caja.classList.toggle('abierto', abrir);
+          btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+          if (!buscando) { if (abrir) gruposEditarAbiertos.add(nombre); else gruposEditarAbiertos.delete(nombre); }
+        };
+        const cont = document.createElement('div');
+        cont.className = 'edit-grupo-piezas';
+        piezas.forEach(ref => {
+          const item = document.createElement('div');
+          item.className = 'edit-ref-item' + (referenciaEditando === ref.codigo_base ? ' active' : '');
+          item.innerHTML = `<span>${escapeHtml(ref.codigo_base)}</span><span class="edit-ref-sub">${escapeHtml(ref.version_activa || 'sin versión')}</span>`;
+          item.onclick = () => seleccionarRefEditar(ref.codigo_base);
+          cont.appendChild(item);
+        });
+        caja.appendChild(btn);
+        caja.appendChild(cont);
+        list.appendChild(caja);
       });
+      if (!buscando) {
+        const activa = list.querySelector('.edit-ref-item.active');
+        if (activa) activa.scrollIntoView({ block: 'nearest' });
+      }
     }
 
     async function seleccionarRefEditar(codigoBase) {
       referenciaEditando = codigoBase;
+      const elegida = referenciasMolde.find(r => r.codigo_base === codigoBase);
+      if (elegida) gruposEditarAbiertos.add(ReferenciasPorProducto.grupoDeReferencia(elegida, referenciasMolde, carpetasProducto));
       filtrarRefsEditar();
       await cargarDatosEdicion(codigoBase);
     }
@@ -549,6 +763,7 @@
           cotas: data.cotas || [],
           seguimiento: data.seguimiento || [],
           total_cotas: (data.cotas || []).length,
+          total_inspecciones: (data.inspecciones || []).length,
         };
 
         document.getElementById('infoCodigo').textContent = datosEditando.codigo_base || codigoBase;
@@ -557,16 +772,108 @@
           : '<span class="badge-obsoleta">Sin versión activa</span>';
         document.getElementById('infoCotas').textContent = datosEditando.total_cotas;
         document.getElementById('infoCreadoPor').textContent = datosEditando.creado_por || '--';
-        document.getElementById('infoFecha').textContent = datosEditando.fecha_creacion || '--';
+        document.getElementById('infoFecha').textContent = fechaLegible(datosEditando.fecha_creacion);
 
+        renderAdminReferencia();
         renderPlanoActual();
         renderTablaCotasGestion('modif');
         renderTablaCotasGestion('nueva');
         renderAuditoriaMolde();
 
         document.getElementById('editFormContainer').style.display = 'block';
+        document.getElementById('editVacio').style.display = 'none';
         switchEditTab(preservarTab ? editTabActiva : 'info');
       } catch (e) { alert('Error cargando detalles'); }
+    }
+
+    // ========== CAMBIAR CÓDIGO / ELIMINAR (07/12/2026, pedido por Julio) ==========
+    function renderAdminReferencia() {
+      const caja = document.getElementById('adminReferencia');
+      const puede = tienePermiso('metrologia.gestion');
+      caja.style.display = puede ? '' : 'none';
+      if (!puede) return;
+      ['adminCodigoNuevo', 'adminCodigoMotivo', 'adminEliminarMotivo', 'adminEliminarConfirma'].forEach(id => { document.getElementById(id).value = ''; });
+      limpiarMensaje(document.getElementById('adminCodigoMsg'));
+      limpiarMensaje(document.getElementById('adminEliminarMsg'));
+      // 07/12/2026 (MIGRACIÓN #85): con inspecciones se elige a qué
+      // referencia pasan; la eliminada queda oculta.
+      const n = datosEditando.total_inspecciones || 0;
+      document.getElementById('adminEliminarDestino').value = '';
+      ['adminDestinoLabel', 'adminEliminarDestino'].forEach(id => { document.getElementById(id).style.display = n > 0 ? '' : 'none'; });
+      document.getElementById('adminDestinoLista').innerHTML = referenciasMolde
+        .filter(r => r.codigo_base !== datosEditando.codigo_base)
+        .map(r => `<option value="${escapeHtml(r.codigo_base)}"></option>`).join('');
+      document.getElementById('btnEliminarRef').disabled = false;
+      document.getElementById('adminEliminarDesc').textContent = n > 0
+        ? `Tiene ${n} inspección(es): elige a qué referencia pasan. Se borran sus cotas y versiones (las medidas de esas inspecciones conservan sus valores) y la referencia deja de aparecer en las listas. Los archivos de los planos no se borran.`
+        : 'Se borran sus cotas y versiones; los archivos de los planos no se borran.';
+    }
+
+    async function cambiarCodigoReferencia() {
+      if (!datosEditando) return;
+      const msg = document.getElementById('adminCodigoMsg');
+      limpiarMensaje(msg);
+      const nuevo = document.getElementById('adminCodigoNuevo').value.trim();
+      const motivo = document.getElementById('adminCodigoMotivo').value.trim();
+      if (!nuevo || !motivo) { msg.className = 'form-msg error'; msg.textContent = 'Escribe el código nuevo y el motivo.'; return; }
+      const btn = document.getElementById('btnCambiarCodigo');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/moldes/referencias/${encodeURIComponent(datosEditando.codigo_base)}/codigo`, {
+          method: 'PUT', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nuevo, motivo })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { msg.className = 'form-msg error'; msg.textContent = data.error || 'No se pudo cambiar el código'; return; }
+        referenciaEditando = data.nuevo;
+        await cargarReferenciasMolde();
+        await cargarDatosEdicion(data.nuevo, true);
+        filtrarRefsEditar();
+        const m2 = document.getElementById('adminCodigoMsg');
+        m2.className = 'form-msg success';
+        m2.textContent = `Código cambiado de "${data.anterior}" a "${data.nuevo}".${data.enlazadaMaestro ? '' : ' El código nuevo no está en el maestro: quedó sin enlazar.'}`;
+      } catch (e) {
+        msg.className = 'form-msg error'; msg.textContent = 'Error de conexión';
+      } finally { btn.disabled = false; }
+    }
+
+    async function eliminarReferenciaMolde() {
+      if (!datosEditando) return;
+      const msg = document.getElementById('adminEliminarMsg');
+      limpiarMensaje(msg);
+      const motivo = document.getElementById('adminEliminarMotivo').value.trim();
+      const confirmacion = document.getElementById('adminEliminarConfirma').value.trim();
+      const conInspecciones = (datosEditando.total_inspecciones || 0) > 0;
+      const destino = document.getElementById('adminEliminarDestino').value.trim();
+      if (conInspecciones) {
+        if (!destino) { msg.className = 'form-msg error'; msg.textContent = 'Elige a qué referencia pasan las inspecciones.'; return; }
+        if (destino === datosEditando.codigo_base) { msg.className = 'form-msg error'; msg.textContent = 'La referencia destino no puede ser la misma que se elimina.'; return; }
+        if (!referenciasMolde.some(r => r.codigo_base === destino)) { msg.className = 'form-msg error'; msg.textContent = `"${destino}" no está en la lista de referencias. Elígela de las sugerencias.`; return; }
+      }
+      if (!motivo) { msg.className = 'form-msg error'; msg.textContent = 'El motivo es obligatorio.'; return; }
+      if (confirmacion !== datosEditando.codigo_base) { msg.className = 'form-msg error'; msg.textContent = `Para confirmar, escribe exactamente: ${datosEditando.codigo_base}`; return; }
+      const btn = document.getElementById('btnEliminarRef');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/moldes/referencias/${encodeURIComponent(datosEditando.codigo_base)}`, {
+          method: 'DELETE', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ motivo, confirmacion, destino: conInspecciones ? destino : '' })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { msg.className = 'form-msg error'; msg.textContent = data.error || 'No se pudo eliminar'; btn.disabled = false; return; }
+        referenciaEditando = null;
+        datosEditando = null;
+        document.getElementById('editFormContainer').style.display = 'none';
+        const vacio = document.getElementById('editVacio');
+        vacio.style.display = '';
+        vacio.querySelector('p').textContent = data.inspecciones
+          ? `Referencia "${data.codigo}" eliminada. Sus ${data.inspecciones} inspección(es) pasaron a "${data.destino}".`
+          : `Referencia "${data.codigo}" eliminada. Selecciona otra referencia de la lista.`;
+        await cargarReferenciasMolde();
+        filtrarRefsEditar();
+      } catch (e) {
+        msg.className = 'form-msg error'; msg.textContent = 'Error de conexión'; btn.disabled = false;
+      }
     }
 
     // ========== PLANO ACTUAL (Modificación de versión / Nueva versión) ==========
@@ -720,13 +1027,14 @@
       const fileInput = document.getElementById('modifArchivo');
       const motivo = document.getElementById('modifMotivo').value.trim();
       const msg = document.getElementById('modifMsg');
-      msg.style.display = 'none';
+      limpiarMensaje(msg);
       if (fileInput.files.length === 0) { alert('Seleccione el nuevo archivo del plano'); return; }
 
       const fd = new FormData();
       fd.append('archivo', fileInput.files[0]);
       if (motivo) fd.append('motivo', motivo);
 
+      botonOcupado('btnModifVer', true);
       try {
         const res = await fetch(`/api/moldes/referencias/${encodeURIComponent(datosEditando.codigo_base)}/modificar-version`, {
           method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd
@@ -745,6 +1053,8 @@
       } catch (e) {
         msg.className = 'form-msg error';
         msg.textContent = 'Error de conexión';
+      } finally {
+        botonOcupado('btnModifVer', false);
       }
     }
 
@@ -754,7 +1064,7 @@
       const fileInput = document.getElementById('nuevaVerArchivo');
       const motivo = document.getElementById('nuevaVerMotivo').value.trim();
       const msg = document.getElementById('nuevaVerMsg');
-      msg.style.display = 'none';
+      limpiarMensaje(msg);
       if (fileInput.files.length === 0) { alert('Seleccione el archivo del plano'); return; }
       if (!motivo) { alert('El motivo del cambio es obligatorio'); return; }
 
@@ -763,6 +1073,7 @@
       fd.append('motivo', motivo);
       if (versionNum) fd.append('version', versionNum);
 
+      botonOcupado('btnNuevaVersion', true);
       try {
         const res = await fetch(`/api/moldes/referencias/${encodeURIComponent(datosEditando.codigo_base)}/versiones`, {
           method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd
@@ -783,10 +1094,30 @@
       } catch (e) {
         msg.className = 'form-msg error';
         msg.textContent = 'Error de conexión';
+      } finally {
+        botonOcupado('btnNuevaVersion', false);
       }
     }
 
     document.getElementById('loginPass').addEventListener('keypress', (e) => { if (e.key === 'Enter') doLogin(); });
+  </script>
+  <!-- 30/11/2026: sugerencias de la tabla única de referencias en el código base. -->
+  <script src="js/sugerencias-maestro.js"></script>
+  <script>enlazarSugerenciasMaestro('crearCodigo');</script>
+  <!-- 07/12/2026 (opción elegida por Julio): hasta 1024 px la lista de la izquierda se oculta y arriba va el buscador con ‹ › (js/buscador-referencias.js). En el computador no cambia nada. -->
+  <script src="js/buscador-referencias.js"></script>
+  <script>
+    BuscadorReferencias.montar({
+      id: 'crear-referencia-planos',
+      lista: '#editRefList',
+      item: '.edit-ref-item',
+      codigo: (n) => (n.querySelector('span') || n).textContent,
+      detalle: (n) => { const e = n.querySelector('.edit-ref-sub'); return e ? e.textContent : ''; },
+      grupo: (n) => { const g = n.closest('.edit-grupo'); const e = g && g.querySelector('.grupo-nombre'); return e ? e.textContent : ''; },
+      panel: '#secEditar .edit-lista-panel',
+      antesDe: '#secEditar .edit-detalle-panel',
+      busquedaLista: '#editSearchRef'
+    });
   </script>
 </body>
 </html>

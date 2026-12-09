@@ -7,10 +7,14 @@ function existeReferenciaPorCodigo(codigoBase) {
   return getDb().get('SELECT id FROM referencias WHERE codigo_base = ?', [codigoBase]);
 }
 
-function crearReferencia(codigoBase, usuarioId) {
+// 30/11/2026 (tabla única de referencias): la referencia nueva queda enlazada
+// a maestro_items si su código está ahí (sin importar mayúsculas). Si no está,
+// se crea igual, sin enlazar (decisión de Julio).
+async function crearReferencia(codigoBase, usuarioId) {
+  const m = await require('./cajaRoja').buscarEnMaestro(codigoBase);
   return getDb().run(
-    'INSERT INTO referencias (codigo_base, creado_por, created_at) VALUES (?, ?, ?)',
-    [codigoBase, usuarioId, ahoraISO()]
+    'INSERT INTO referencias (codigo_base, creado_por, created_at, maestro_id) VALUES (?, ?, ?, ?)',
+    [codigoBase, usuarioId, ahoraISO(), m ? m.id : null]
   );
 }
 
@@ -179,7 +183,10 @@ function listarVersionesPorReferencia(referenciaId) {
 }
 
 // ---- Seguimiento de cambios (con validación de integridad) ----
-async function insertarSeguimientoCambios(referenciaId, tipoCambio, cambioObj, hechoPor, motivo) {
+// opciones (opcional): { modulo, usuarioNombre } — lo usa Valores y Cableado
+// para que sus cambios queden con su propio módulo en el registro general.
+// Si no se pasa, todo queda igual que antes (módulo 'Circuitos SMD').
+async function insertarSeguimientoCambios(referenciaId, tipoCambio, cambioObj, hechoPor, motivo, opciones = {}) {
   const db = getDb();
   // DEBUG: Verificar integridad referencial antes de insertar
   const refCheck = await db.get('SELECT id, codigo_base FROM referencias WHERE id = ?', [referenciaId]);
@@ -195,10 +202,11 @@ async function insertarSeguimientoCambios(referenciaId, tipoCambio, cambioObj, h
   // data/auditoria.js), para no tener la misma información repartida en
   // varias tablas ni arriesgarse a que queden desincronizadas.
   await registrarCambio({
-    modulo: 'Circuitos SMD', entidad: 'referencias', entidadId: refCheck.codigo_base,
+    modulo: opciones.modulo || 'Circuitos SMD', entidad: 'referencias', entidadId: refCheck.codigo_base,
     accion: tipoCambio && tipoCambio.startsWith('creacion') ? 'Creación' : 'Edición',
     detalle: motivo || (typeof cambioObj === 'string' ? cambioObj : JSON.stringify(cambioObj)),
-    usuarioId: hechoPor
+    usuarioId: hechoPor,
+    usuarioNombre: opciones.usuarioNombre || null
   });
 }
 

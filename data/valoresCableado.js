@@ -108,6 +108,9 @@ async function listarProductos() {
     WHERE r.id IN (
       SELECT DISTINCT v2.referencia_id FROM versiones v2 JOIN elec_mediciones m2 ON m2.version_id = v2.id
     )
+      -- 02/12/2026 (Julio): las referencias eliminadas en Crear referencias
+      -- (borrado suave) no salen en Valores; si se restauran, vuelven.
+      AND COALESCE(r.activa, 1) = 1
     ORDER BY r.codigo_base, v.version
   `);
   const variantesPorVersion = await leerValoresVariantes(null);
@@ -162,6 +165,14 @@ async function listarProductos() {
 // Circuitos SMD, que siempre sirve la de la versión "activa" de la
 // referencia — acá puede pedirse la de una versión específica, que es la
 // que de verdad corresponde a estos valores eléctricos).
+// true si la versión es de una referencia eliminada (borrado suave).
+async function esDeReferenciaEliminada(versionId) {
+  const row = await getDb().get(
+    'SELECT COALESCE(r.activa, 1) AS activa FROM versiones v JOIN referencias r ON r.id = v.referencia_id WHERE v.id = ?',
+    [versionId]);
+  return !!row && Number(row.activa) === 0;
+}
+
 async function obtenerImagenRutaPorVersion(versionId) {
   const db = getDb();
   const row = await db.get('SELECT imagen_ruta FROM versiones WHERE id = ?', [versionId]);
@@ -366,6 +377,7 @@ async function listarFormasCableadoConocidas() {
 module.exports = {
   parseCodigoBase,
   listarProductos,
+  esDeReferenciaEliminada,
   listarFormasCableadoConocidas,
   obtenerImagenRutaPorVersion,
   actualizarImagenRutaVersion,

@@ -1,0 +1,120 @@
+/* ========================================================================
+   Buscador de referencias para tablet y celular (js/buscador-referencias.js)
+   07/12/2026 (opción "buscador arriba" elegida por Julio en los mockups):
+   hasta 1024 px la lista de la izquierda se oculta y arriba queda una barra
+   con la referencia actual y las flechas ‹ ›. En el computador no se ve.
+   Colores y tamaños del manual de marca (Plast Innova design system).
+   ======================================================================== */
+.br-barra, .br-hoja { display: none; }
+
+@media (max-width: 1024px) {
+  .br-oculto { display: none !important; }
+  .br-contenedor { flex-direction: column !important; align-items: stretch !important; }
+
+  .br-barra {
+    display: flex; align-items: center; gap: 8px; flex: none;
+    position: sticky; top: 0; z-index: 20;
+    padding: 8px; background: #FFFFFF; border: 1px solid #DFE3EA; border-radius: 16px;
+    box-shadow: 0 1px 3px rgba(17,27,67,.08);
+  }
+  .br-actual {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px;
+    min-height: 52px; padding: 6px 14px; border: 1px solid #C6CCD8; border-radius: 12px;
+    background: #FFFFFF; color: #4E5666; font-family: inherit; text-align: left; cursor: pointer;
+    transition: border-color .14s, box-shadow .14s;
+  }
+  .br-actual:hover { border-color: #2C43A2; }
+  .br-actual:focus-visible, .br-flecha:focus-visible, .br-res:focus-visible, .br-chip:focus-visible,
+  .br-filtro:focus-visible, .br-cancelar:focus-visible, .br-pie-btn:focus-visible {
+    outline: none; box-shadow: 0 0 0 3px rgba(44,67,162,.35);
+  }
+  .br-actual > i { font-size: 17px; flex: none; }
+  .br-actual-textos { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+  .br-actual-codigo {
+    font-family: 'Segoe UI', Tahoma, Verdana, sans-serif; font-size: 18px; font-weight: 700; color: #111B43;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .br-actual-sub { font-size: 13px; color: #4E5666; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .br-flecha {
+    width: 48px; height: 52px; flex: none; display: flex; align-items: center; justify-content: center;
+    border: 1px solid #DFE3EA; border-radius: 12px; background: #FFFFFF; color: #12151A; font-size: 17px; cursor: pointer;
+  }
+  .br-flecha:hover:not(:disabled) { background: #EEF1FA; color: #2C43A2; }
+  .br-flecha:active:not(:disabled) { transform: scale(.97); }
+  .br-flecha:disabled { color: #C6CCD8; cursor: default; }
+
+  /* Hoja de búsqueda: pantalla completa por encima de todo. */
+  .br-hoja:not([hidden]) {
+    display: flex; flex-direction: column; position: fixed; inset: 0; z-index: 3000;
+    background: #FFFFFF; font-family: 'Rubik', 'Segoe UI', Tahoma, sans-serif;
+  }
+  html.br-hoja-abierta, html.br-hoja-abierta body { overflow: hidden; }
+  .br-hoja-cab {
+    flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+    background: linear-gradient(135deg, #1046B1 0%, #2C43A2 100%);
+  }
+  .br-campo {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 14px;
+    border-radius: 12px; background: #FFFFFF; color: #4E5666;
+  }
+  .br-campo input {
+    flex: 1; min-width: 0; border: none; outline: none; background: transparent;
+    font-family: 'Segoe UI', Tahoma, Verdana, sans-serif; font-size: 17px; font-weight: 600; color: #12151A;
+  }
+  .br-cuenta { flex: none; font-size: 13px; color: #4E5666; }
+  .br-solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .br-cancelar {
+    flex: none; min-height: 48px; padding: 0 14px; border: none; border-radius: 999px;
+    background: rgba(255,255,255,0.16); color: #FFFFFF; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  .br-filtros { flex: none; display: flex; gap: 8px; padding: 12px 16px 4px; flex-wrap: wrap; }
+  .br-filtros[hidden] { display: none; }
+  .br-filtro {
+    min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid #DFE3EA; background: #FFFFFF;
+    color: #12151A; font-family: inherit; font-size: 14px; cursor: pointer;
+  }
+  .br-filtro.activo { background: #2C43A2; border-color: #2C43A2; color: #FFFFFF; font-weight: 600; }
+  .br-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 16px 24px; -webkit-overflow-scrolling: touch; }
+  .br-titulo {
+    margin: 14px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #4E5666;
+  }
+  .br-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .br-chip {
+    min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #DFE3EA; background: #FFFFFF;
+    font-family: 'Segoe UI', Tahoma, Verdana, sans-serif; font-size: 15px; color: #12151A; cursor: pointer;
+  }
+  .br-chip:hover { border-color: #B0BCE6; background: #EEF1FA; }
+  .br-resultados { display: flex; flex-direction: column; border: 1px solid #DFE3EA; border-radius: 16px; overflow: hidden; }
+  .br-res {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 16px;
+    border: none; border-bottom: 1px solid #DFE3EA; background: #FFFFFF; font-family: inherit; text-align: left; cursor: pointer;
+  }
+  .br-res:last-child { border-bottom: none; }
+  .br-res:hover { background: #F7F8FA; }
+  .br-res.br-res-activa { background: #EEF1FA; }
+  .br-res-textos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .br-res-codigo { font-family: 'Segoe UI', Tahoma, Verdana, sans-serif; font-size: 17px; font-weight: 600; color: #12151A; overflow-wrap: anywhere; }
+  .br-res-codigo b { color: #2C43A2; }
+  .br-res-sub { font-size: 13px; color: #4E5666; }
+  .br-res-alerta {
+    flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px;
+    background: #FFECEC; color: #B00000; font-size: 12px; font-weight: 600;
+  }
+  .br-vacio { padding: 16px 4px; font-size: 14px; color: #4E5666; }
+  .br-pie { flex: none; padding: 10px 16px 16px; border-top: 1px solid #DFE3EA; }
+  .br-pie[hidden] { display: none; }
+  .br-pie-btn {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px;
+    border: 1px solid #DFE3EA; background: #FFFFFF; color: #363D4A; font-family: inherit; font-size: 14px; cursor: pointer;
+  }
+}
+
+@media (max-width: 600px) {
+  .br-barra { padding: 6px; gap: 6px; border-radius: 12px; }
+  .br-actual { padding: 6px 10px; gap: 10px; }
+  .br-actual-codigo { font-size: 17px; }
+  .br-actual-sub { font-size: 12px; }
+  .br-flecha { width: 44px; }
+  .br-hoja-cab { padding: 10px 12px; }
+  .br-cuerpo { padding: 8px 12px 24px; }
+}

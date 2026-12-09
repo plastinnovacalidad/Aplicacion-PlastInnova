@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Muestreos ISO 2859-1 - Calidad & Circuitos SMD</title>
+  <title>Muestreo - Calidad & Circuitos SMD</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="css/comun.css">
   <script src="js/vendor/chart.4.4.7.min.js"></script>
@@ -55,7 +55,9 @@
     .card { background: white; border-radius: 16px; padding: 1.5rem; box-shadow: 0 1px 3px rgba(17,27,67,0.08); border: 1px solid #e2e8f0; }
     .card h2, .card h3 { margin-bottom: 1rem; color: #2d3748; }
 
-    .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
+    .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; }
+    /* .alert (avisos) también le pone padding/margen: en las tarjetas de indicadores no aplica. */
+    .card.metric.alert { padding: 1.5rem; margin-bottom: 0; border-radius: 16px; font-size: inherit; }
     .metric { text-align: center; }
     .metric h3 { font-size: 0.85rem; text-transform: uppercase; color: #718096; margin-bottom: 0.5rem; letter-spacing: 0.5px; }
     .big-number { font-size: 2.3rem; font-weight: 700; color: var(--brand-primary); font-family: 'Segoe UI', Tahoma, Verdana, sans-serif; }
@@ -162,6 +164,49 @@
     .timeline-item.rechazado { border-left-color: #c53030; }
     .timeline-item.ok { border-left-color: #38a169; }
 
+    /* ---- Formulario único de muestreo (MIGRACIÓN #58) ---- */
+    .iso-segmento { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 1rem; }
+    .iso-segmento button { min-height: 56px; border-radius: 12px; border: 2px solid #e2e8f0; background: white; color: #4a5568; font-size: 1rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .iso-segmento button.activo { border-color: var(--brand-primary); background: #eef2fb; color: var(--brand-primary); }
+    .iso-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .iso-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; }
+    .iso-form .form-group input, .iso-form .form-group select { min-height: 46px; font-size: 1rem; }
+    .iso-tipos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 0.5rem; }
+    .iso-tipos.uno { grid-template-columns: 1fr; }
+    .iso-tipo-btn { min-height: 86px; border-radius: 14px; border: none; background: var(--brand-primary); color: white; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 1rem; font-weight: 700; padding: 10px; }
+    .iso-tipo-btn i { font-size: 1.4rem; }
+    .iso-tipo-btn small { font-weight: 400; font-size: 0.75rem; opacity: 0.85; }
+    .iso-tipo-btn.final { background: #1f2f6e; }
+    .iso-tipo-btn:disabled { opacity: 0.5; cursor: wait; }
+    .iso-plan-linea { background: #f5f7fc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.7rem 0.9rem; font-size: 0.88rem; color: #2d3748; margin-bottom: 1rem; line-height: 1.5; }
+    .iso-plan-linea strong { color: var(--brand-primary); }
+    .iso-chip { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: 700; background: #edf2f7; color: #4a5568; }
+    .iso-chip.Reforzada { background: #fff5f5; color: #c53030; }
+    .iso-chip.Reducida { background: #f0fff4; color: #276749; }
+    .iso-chip.Normal { background: #ebf8ff; color: #2b6cb0; }
+    .iso-chip.origen-Recepcion { background: #fffaf0; color: #c05621; }
+    .iso-chip.origen-Produccion { background: #e6fffa; color: #285e61; }
+    .iso-tabla-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .iso-tabla-wrap th, .iso-tabla-wrap td { white-space: nowrap; }
+    .iso-tabla-wrap td.iso-obs { white-space: normal; min-width: 200px; }
+    .iso-tabla-wrap tbody tr.iso-clic { cursor: pointer; }
+    .iso-tabla-wrap tbody tr.iso-clic:hover td { background: #f7fafc; }
+    .iso-acciones button { padding: 6px 10px; border-radius: 6px; border: 1px solid #e2e8f0; background: white; cursor: pointer; font-size: 0.8rem; margin: 1px; }
+    .iso-img-wrap { display: flex; justify-content: center; margin-bottom: 1rem; }
+    .iso-img-wrap img { width: 100%; max-width: 400px; height: auto; border: 1px solid #e2e8f0; border-radius: 10px; }
+    .iso-carpeta-estado { text-align: center; font-size: 0.85rem; margin: -0.3rem 0 1rem; word-break: break-word; }
+    .iso-carpeta-estado.ok { color: #276749; }
+    .iso-carpeta-estado.error { color: #c05621; }
+    .iso-carpeta-estado button { margin-top: 0.5rem; min-height: 44px; }
+    .iso-img-botones { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .iso-img-botones button { min-height: 48px; min-width: 150px; }
+    .iso-auto-desc { color: #718096; font-size: 0.8rem; margin-top: 4px; min-height: 1em; }
+    @media (max-width: 820px) {
+      .iso-grid-3 { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 600px) {
+      .iso-grid-2, .iso-grid-3, .iso-tipos { grid-template-columns: 1fr; }
+    }
     @media (max-width: 768px) {
       .dashboard-grid { grid-template-columns: repeat(2, 1fr); }
       .selector-modulo { grid-template-columns: 1fr; margin-top: 2rem; }
@@ -173,7 +218,7 @@
   <div class="login-overlay" id="loginOverlay">
     <div class="login-box">
       <img src="/marca/logo-vertical.png" alt="Plast Innova" class="login-logo">
-      <h2><i class="fa-solid fa-flask"></i> Muestreos ISO 2859-1</h2>
+      <h2><i class="fa-solid fa-flask"></i> Muestreo</h2>
       <input type="text" id="loginUser" placeholder="Usuario" autocomplete="username">
       <input type="password" id="loginPass" placeholder="Contraseña" autocomplete="current-password">
       <button onclick="doLogin()">Iniciar Sesión</button>
@@ -185,8 +230,8 @@
     <div class="header-brand">
       <img src="/marca/logo-horizontal-ng.png" alt="Plast Innova" class="header-logo">
       <div>
-        <h1><i class="fa-solid fa-flask"></i> Muestreos ISO 2859-1</h1>
-        <p>Inspección por muestreo de Recepción y Producción</p>
+        <h1><i class="fa-solid fa-flask"></i> Muestreo</h1>
+        <p>Inspección por muestreo ISO 2859-1</p>
       </div>
     </div>
     <div class="header-right">
@@ -198,28 +243,9 @@
 
   <div id="appMain" style="display:none; flex-direction:column; gap:20px; flex:1;">
 
-    <div class="content-area" id="selectorModuloArea">
-      <div style="text-align:center; margin-top:1rem;">
-        <h2 style="font-size:1.6rem; color:#2d3748;">Seleccione el módulo</h2>
-        <p style="color:#718096; margin-top:6px;">Cada módulo lleva su propio flujo de inspección por muestreo.</p>
-      </div>
-      <div class="selector-modulo">
-        <div class="card-modulo recepcion" id="btnModuloRecepcion" onclick="Iso2859App.seleccionarModulo('Recepcion')">
-          <div class="icono"><i class="fa-solid fa-box"></i></div>
-          <h2>RECEPCIÓN</h2>
-          <p>Materia prima entrante<br>Auditorías finales de proveedores</p>
-        </div>
-        <div class="card-modulo produccion" id="btnModuloProduccion" onclick="Iso2859App.seleccionarModulo('Produccion')">
-          <div class="icono"><i class="fa-solid fa-gear"></i></div>
-          <h2>PRODUCCIÓN</h2>
-          <p>Primera pieza, En proceso<br>Auditoría final opcional</p>
-        </div>
-      </div>
-    </div>
-
-    <div class="content-area" id="moduloArea" style="display:none;">
+    <div class="content-area" id="moduloArea">
       <div class="iso-subnav visible" id="isoSubnav">
-        <div class="iso-subnav-titulo" id="isoSubnavTitulo"><i class="fa-solid fa-box"></i> Recepción</div>
+        <div class="iso-subnav-titulo" id="isoSubnavTitulo"><i class="fa-solid fa-clipboard-check"></i> Muestreo</div>
         <div class="iso-subnav-links" id="isoSubnavLinks"></div>
       </div>
       <div id="iso2859Content"></div>
@@ -272,7 +298,7 @@
         const tieneAlgunPermiso = ['iso2859.ver','iso2859.crear_lote','iso2859.muestrear','iso2859.cambiar_plan','iso2859.reportes','iso2859.gestion']
           .some(p => tienePermiso(p));
         if (!tieneAlgunPermiso) {
-          alert('No tienes permiso para acceder al módulo de Muestreos ISO 2859.');
+          alert('No tienes permiso para acceder al módulo de Muestreo.');
           location.href = 'index.html';
           return false;
         }

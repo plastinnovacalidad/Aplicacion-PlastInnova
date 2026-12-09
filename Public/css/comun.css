@@ -256,3 +256,55 @@
    habría hecho que esas dos páginas heredaran reglas no deseadas (colisión
    de nombre de clase). Quedan duplicados localmente en cada página, tal
    como estaban antes. */
+
+/* ---- Encabezado en el celular (01/12/2026, Julio: "en el resto de módulos
+   se ve todo junto en el encabezado") ----
+   En pantallas angostas el logo, el título, el nombre del usuario y los
+   botones no caben en una fila y se montaban. Para todas las páginas de
+   módulo (las que tienen #appHeader; el portal tiene su propia regla):
+   - se oculta el logo, el subtítulo y el nombre del usuario,
+   - queda el nombre del módulo (cortado con "…" si no cabe),
+   - "Volver al Portal" y "Cerrar sesión" quedan como botones redondos solo
+     con ícono (flecha y salida); los demás botones del encabezado también
+     quedan solo con su ícono. En computador y tablet no cambia nada. */
+/* 07/12/2026 (pendiente visto al revisar tablet): en la tablet vertical
+   (768-900 px) el título del módulo quedaba cortado ("Valore…") al lado del
+   nombre del usuario y de "Volver al portal" / "Cerrar sesión" con texto.
+   Desde 900 px hacia abajo se oculta el nombre del usuario y esos botones
+   quedan redondos solo con ícono (antes eso pasaba solo en el celular); el
+   logo y el subtítulo siguen hasta 640 px. */
+@media (max-width: 640px) {
+  #appHeader { --header-padding: 8px 12px; gap: 8px; }
+  #appHeader .header-logo,
+  #appHeader .header-brand p { display: none; }
+  #appHeader .header-brand h1 { font-size: 16px; }
+}
+@media (max-width: 900px) {
+  #appHeader { gap: 12px; }
+  #appHeader .header-brand { flex: 1 1 auto; min-width: 0; }
+  #appHeader .header-right { gap: 8px; flex-shrink: 0; }
+  #appHeader .header-right > span:not(.cr-conexion) { display: none; }
+  #appHeader .header-right > a,
+  #appHeader .header-right > button {
+    font-size: 0 !important; letter-spacing: 0; padding: 0 !important;
+    width: 44px; height: 44px; min-width: 44px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center; gap: 0;
+  }
+  #appHeader .header-right > a i,
+  #appHeader .header-right > button i { font-size: 15px; }
+  #appHeader .header-right > a span,
+  #appHeader .header-right > button span { display: none; }
+  /* Íconos fijos para Volver y Cerrar sesión (algunas páginas los tienen
+     solo con texto, p. ej. "← Volver al Portal"). */
+  #appHeader .header-right > a[href="index.html"] i,
+  #appHeader #btnVolverPortal i,
+  #appHeader .header-right > .btn-logout i { display: none; }
+  #appHeader .header-right > a[href="index.html"]::before,
+  #appHeader #btnVolverPortal::before,
+  #appHeader .header-right > .btn-logout::before {
+    font-family: "Font Awesome 6 Free", "Font Awesome 7 Free"; font-weight: 900; font-size: 15px; line-height: 1;
+  }
+  #appHeader .header-right > a[href="index.html"]::before,
+  #appHeader #btnVolverPortal::before { content: "\f060"; }
+  #appHeader .header-right > .btn-logout::before { content: "\f2f5"; }
+}

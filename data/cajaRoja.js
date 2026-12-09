@@ -97,6 +97,48 @@ function interpretarCsvMaestro(texto) {
   return { items };
 }
 
+// ------------------------------------------- tabla única (30/11/2026)
+// Paso 3 de la tabla única de referencias (pedido por Julio): las tablets de
+// Caja roja ya no leen el JSON de arriba (que solo tenía LAM, CIR, SUP e INY)
+// sino maestro_items: todas las referencias ACTIVAS del ERP (las pendientes
+// de crear en el ERP y las bases no se ofrecen). El JSON y leerMaestro() se
+// conservan porque SNC, Liberación y Muestreo todavía lo usan.
+// La "versión" que manda la tablet es la fecha del último cambio en las
+// referencias del ERP: cuando se carga un CSV que cambia algo, cambia sola
+// y las tablets vuelven a descargar.
+let maestroCentralCache = null;
+
+async function leerMaestroCentral() {
+  const db = getDb();
+  // 30/11/2026 (pedido por Julio): también se ofrecen las pendientes de crear
+  // en el ERP que estén activas (p. ej. las que se agregan a mano).
+  const marca = await db.get("SELECT MAX(actualizado_en) AS act, SUM(CASE WHEN activa = 1 THEN 1 ELSE 0 END) AS n FROM maestro_items WHERE origen IN ('ERP', 'PENDIENTE_ERP')");
+  const actualizado = marca && marca.act ? marca.act : null;
+  const clave = `${actualizado}|${marca ? marca.n : 0}`;
+  if (maestroCentralCache && maestroCentralCache.clave === clave) return maestroCentralCache;
+  const filas = await db.all("SELECT id, clave, f120_id, descripcion, origen FROM maestro_items WHERE origen IN ('ERP', 'PENDIENTE_ERP') AND activa = 1 ORDER BY clave");
+  const porClave = new Map(filas.map(f => [f.clave, f]));
+  maestroCentralCache = {
+    clave,
+    actualizado,
+    total: filas.length,
+    // Mismo formato que tenía el JSON: [ID del ERP, referencia, descripción].
+    // A las pendientes se les muestra "Pendiente de crear en el ERP" en la
+    // tablet; lo que se guarda en el registro sigue saliendo de porClave.
+    items: filas.map(f => [f.f120_id || '', f.clave, f.descripcion || (f.origen === 'PENDIENTE_ERP' ? 'Pendiente de crear en el ERP' : '')]),
+    porClave,
+  };
+  return maestroCentralCache;
+}
+
+// Busca una referencia en la tabla única (activa o no, del ERP o pendiente),
+// sin importar mayúsculas ni espacios de sobra.
+async function buscarEnMaestro(referencia) {
+  const clave = String(referencia || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  if (!clave) return null;
+  return getDb().get('SELECT id, clave, f120_id, descripcion, origen, activa FROM maestro_items WHERE clave = ?', [clave]);
+}
+
 // ---------------------------------------------------------------- registros
 const AREAS_CAJA_ROJA = ['Fábrica 1', 'Fábrica 2', 'Fábrica 3', 'Fábrica 4'];
 
@@ -105,10 +147,10 @@ const AREAS_CAJA_ROJA = ['Fábrica 1', 'Fábrica 2', 'Fábrica 3', 'Fábrica 4']
 async function insertarRegistro(r) {
   const res = await getDb().run(
     `INSERT OR IGNORE INTO caja_roja_registros
-       (uid, fecha, hora_registro, area, usuario_id, usuario_nombre, f120_id, referencia, descripcion, lote, cantidad, sin_conexion, recibido_en)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (uid, fecha, hora_registro, area, usuario_id, usuario_nombre, f120_id, referencia, descripcion, lote, cantidad, sin_conexion, recibido_en, maestro_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [r.uid, r.fecha, r.hora_registro, r.area, r.usuario_id, r.usuario_nombre, r.f120_id, r.referencia, r.descripcion,
-     r.lote, r.cantidad, r.sin_conexion ? 1 : 0, new Date().toISOString()]
+     r.lote, r.cantidad, r.sin_conexion ? 1 : 0, new Date().toISOString(), r.maestro_id || null]
   );
   return res && res.changes > 0;
 }
@@ -121,7 +163,8 @@ function listarRegistros(filtros = {}) {
   if (filtros.area) { condiciones.push('area = ?'); params.push(filtros.area); }
   if (filtros.usuarioId) { condiciones.push('usuario_id = ?'); params.push(filtros.usuarioId); }
   return getDb().all(
-    `SELECT id, uid, fecha, hora_registro, area, usuario_id, usuario_nombre, f120_id, referencia, descripcion, lote, cantidad, sin_conexion
+    `SELECT id, uid, fecha, hora_registro, area, usuario_id, usuario_nombre, f120_id, referencia, descripcion, lote, cantidad, sin_conexion,
+            editado_en, editado_por_nombre, maestro_id
      FROM caja_roja_registros
      WHERE ${condiciones.join(' AND ')}
      ORDER BY fecha DESC, hora_registro DESC, id DESC
@@ -132,6 +175,21 @@ function listarRegistros(filtros = {}) {
 
 function buscarRegistro(id) {
   return getDb().get('SELECT * FROM caja_roja_registros WHERE id = ? AND eliminado = 0', [id]);
+}
+
+// MIGRACIÓN #64 (26/11/2026): editar un registro ya cargado. Solo cambia
+// fecha, área, referencia (con su ID y descripción), lote y cantidad; quien
+// lo registró sigue siendo el mismo.
+async function actualizarRegistro(id, campos, usuarioId, usuarioNombre) {
+  const res = await getDb().run(
+    `UPDATE caja_roja_registros
+     SET fecha = ?, area = ?, f120_id = ?, referencia = ?, descripcion = ?, lote = ?, cantidad = ?, maestro_id = ?,
+         editado_en = ?, editado_por = ?, editado_por_nombre = ?
+     WHERE id = ? AND eliminado = 0`,
+    [campos.fecha, campos.area, campos.f120_id, campos.referencia, campos.descripcion, campos.lote, campos.cantidad, campos.maestro_id || null,
+     new Date().toISOString(), usuarioId || null, usuarioNombre || null, id]
+  );
+  return res && res.changes > 0;
 }
 
 async function eliminarRegistro(id, usuarioId, usuarioNombre) {
@@ -154,10 +212,10 @@ async function resumenRegistros({ desde, hasta, area }) {
   const where = 'WHERE ' + condiciones.join(' AND ');
 
   const totales = await db.get(
-    `SELECT COUNT(*) AS registros, COALESCE(SUM(cantidad), 0) AS piezas, COUNT(DISTINCT referencia) AS referencias, COUNT(DISTINCT lote) AS lotes
+    `SELECT COUNT(*) AS registros, COALESCE(SUM(cantidad), 0) AS piezas, COUNT(DISTINCT referencia) AS referencias, COUNT(DISTINCT NULLIF(lote, '')) AS lotes
      FROM caja_roja_registros ${where}`, params);
   const porReferencia = await db.all(
-    `SELECT referencia, MAX(descripcion) AS descripcion, SUM(cantidad) AS piezas, COUNT(*) AS registros, COUNT(DISTINCT lote) AS lotes
+    `SELECT referencia, MAX(descripcion) AS descripcion, SUM(cantidad) AS piezas, COUNT(*) AS registros, COUNT(DISTINCT NULLIF(lote, '')) AS lotes
      FROM caja_roja_registros ${where}
      GROUP BY referencia
      ORDER BY piezas DESC, referencia`, params);
@@ -184,8 +242,29 @@ async function resumenRegistros({ desde, hasta, area }) {
   };
 }
 
+// Reporte semanal (27/11/2026, pedido por Julio): piezas y registros por
+// día de un rango, para armar la tendencia de las últimas 8 semanas. Solo
+// lectura; consulta simple que sirve igual en SQLite y en SQL Server.
+async function piezasPorFecha({ desde, hasta, area }) {
+  const condiciones = ['eliminado = 0', 'fecha >= ?', 'fecha <= ?'];
+  const params = [desde, hasta];
+  if (area) { condiciones.push('area = ?'); params.push(area); }
+  const filas = await getDb().all(
+    `SELECT fecha, SUM(cantidad) AS piezas, COUNT(*) AS registros
+     FROM caja_roja_registros
+     WHERE ${condiciones.join(' AND ')}
+     GROUP BY fecha
+     ORDER BY fecha`, params);
+  return filas.map(r => ({
+    fecha: r.fecha instanceof Date ? r.fecha.toISOString().slice(0, 10) : String(r.fecha).slice(0, 10),
+    piezas: Number(r.piezas) || 0,
+    registros: Number(r.registros) || 0,
+  }));
+}
+
 module.exports = {
   resumenRegistros,
+  piezasPorFecha,
   PREFIJOS_MAESTRO,
   AREAS_CAJA_ROJA,
   leerMaestro,
@@ -194,5 +273,8 @@ module.exports = {
   insertarRegistro,
   listarRegistros,
   buscarRegistro,
+  leerMaestroCentral,
+  buscarEnMaestro,
+  actualizarRegistro,
   eliminarRegistro,
 };

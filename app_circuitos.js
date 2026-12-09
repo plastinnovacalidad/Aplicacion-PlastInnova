@@ -14,7 +14,6 @@ const { getDb, motorBd } = require('./db/connection');
 const { manejadorDeErrores } = require('./middleware/errores');
 const { limpiarObsoletas } = require('./utils/archivos');
 const { cerrarLotesInactivos } = require('./data/iso2859');
-const { sincronizarProduccion } = require('./scripts/sincronizar_produccion');
 const { iniciarServidor, vigilarVencimiento } = require('./utils/servidorHttps');
 
 const app = express();
@@ -82,13 +81,38 @@ app.use('/api', require('./routes/whatsapp'));
 app.use('/api', require('./routes/metrologia'));
 app.use('/api', require('./routes/iso2859'));
 app.use('/api', require('./routes/auditoria'));
-app.use('/api', require('./routes/calidad'));
+// 24/11/2026: se quitó el módulo Calidad General (routes/calidad.js y
+// Public/calidad.html). data/calidad.js se conserva: lo usa el bot de
+// WhatsApp para los resúmenes y reportes periódicos.
 app.use('/api', require('./routes/valoresCableado'));
-app.use('/api', require('./routes/produccion'));
-app.use('/api', require('./routes/reportes'));
-app.use('/api', require('./routes/problemas'));
+// 04/12/2026: se quitó Producción por Fábrica (routes/produccion.js,
+// Public/produccion.html y la sincronización con Excel/PowerShell) con sus
+// tablas (MIGRACIÓN #79). Lo reemplaza Productos no conformes (routes/pnc.js).
+// 24/11/2026: se quitó el módulo Reportes (Comunicados, Problemas y
+// Trazabilidad de soluciones) con sus tablas (MIGRACIÓN #63).
 app.use('/api', require('./routes/cajaRoja'));
 app.use('/api', require('./routes/liberaciones'));
+app.use('/api', require('./routes/snc'));
+app.use('/api', require('./routes/novedades'));
+app.use('/api', require('./routes/inspecciones'));
+app.use('/api', require('./routes/formatos'));
+// MIGRACIÓN #76 (03/12/2026): Reporte informativo.
+app.use('/api', require('./routes/informativo'));
+// 03/12/2026: Consulta de lotes. Lee directamente los libros de producción
+// de la NAS (sin Excel). La versión que usaba Lotes General.xlsx + Excel
+// (routes/lotes.js) se retiró por decisión de Julio y ya no se carga.
+app.use('/api', require('./routes/lotesDirecto'));
+// 03/12/2026: Inventario de almacenes (Almacén 3 y 15, lectura directa).
+app.use('/api', require('./routes/inventario'));
+// 04/12/2026: Productos no conformes (PNC): 8 archivos de calidad, lectura directa.
+app.use('/api', require('./routes/pnc'));
+// 05/12/2026: Producción (9 libros de rendimiento, lectura directa; no es el
+// módulo anterior "Producción por Fábrica", que se eliminó en la MIGRACIÓN #79).
+app.use('/api', require('./routes/produccion'));
+// 09/12/2026: Tablero de calidad (cruce de PNC y Producción, solo lectura).
+app.use('/api', require('./routes/tableroCalidad'));
+// MIGRACIÓN #65 (27/11/2026): tabla única de referencias.
+app.use('/api', require('./routes/maestro'));
 
 // Cualquier /api/... que no coincidió con ninguna ruta de arriba (ej. una URL
 // mal escrita) responde con JSON en vez de la página HTML de error por
@@ -153,11 +177,24 @@ inicializarBaseDatos().then(() => {
   // Limpieza de uploads/obsoletas: una vez al arrancar y luego cada 24 horas,
   // para que la carpeta no crezca sin límite con fotos y planos que ya
   // fueron reemplazados por una versión nueva hace mucho tiempo.
-  const ejecutarLimpiezaObsoletas = () => {
-    const borrados = limpiarObsoletas(DIAS_RETENCION_OBSOLETAS);
-    if (borrados > 0) console.log(`🧹 Limpieza de obsoletas: ${borrados} archivo(s) con más de ${DIAS_RETENCION_OBSOLETAS} días eliminado(s).`);
+  // Rendimiento (01/12/2026): la limpieza es asíncrona y la primera corrida
+  // se hace un minuto después de arrancar (con el servidor ya atendiendo),
+  // no durante el arranque. Sigue repitiéndose cada 24 horas, sin cruzarse
+  // dos corridas.
+  let limpiezaObsoletasEnCurso = false;
+  const ejecutarLimpiezaObsoletas = async () => {
+    if (limpiezaObsoletasEnCurso) return;
+    limpiezaObsoletasEnCurso = true;
+    try {
+      const borrados = await limpiarObsoletas(DIAS_RETENCION_OBSOLETAS);
+      if (borrados > 0) console.log(`🧹 Limpieza de obsoletas: ${borrados} archivo(s) con más de ${DIAS_RETENCION_OBSOLETAS} días eliminado(s).`);
+    } catch (e) {
+      console.error('⚠️ Error en la limpieza de obsoletas:', e.message);
+    } finally {
+      limpiezaObsoletasEnCurso = false;
+    }
   };
-  ejecutarLimpiezaObsoletas();
+  setTimeout(ejecutarLimpiezaObsoletas, 60 * 1000);
   setInterval(ejecutarLimpiezaObsoletas, 24 * 60 * 60 * 1000);
 
   // Cierre automático de lotes de Muestreos ISO 2859-1 que llevan
@@ -176,31 +213,11 @@ inicializarBaseDatos().then(() => {
   ejecutarCierreLotesInactivosIso();
   setInterval(ejecutarCierreLotesInactivosIso, 24 * 60 * 60 * 1000);
 
-  // Producción por Fábrica (rechazos + lotes): refresca Calidad.xlsx y
-  // Lotes.xlsx en Excel (Power Query hacia la NAS) y sincroniza el resultado
-  // hacia rechazos_produccion / lotes_produccion — una vez al arrancar y
-  // luego cada 6 horas. Un fallo en un ciclo (Excel no abrió, no había
-  // sesión de Windows iniciada, etc.) queda en el log y se reintenta solo en
-  // el siguiente ciclo, sin tumbar el servidor (ver scripts/sincronizar_produccion.js).
-  // esAutomatico=true: este ciclo SÍ cuenta para el contador de fallos consecutivos
-  // y puede disparar alertas de WhatsApp.
-  //
-  // 03/11/2026 (pedido por Julio): por ahora no se está usando, y leer esas
-  // hojas de Excel al arrancar hacía que el servidor tardara en responder.
-  // Queda APAGADA salvo que el .env tenga SINCRONIZAR_EXCEL_AUTOMATICO=1.
-  // El botón de "refrescar" de Producción (POST /api/produccion/refrescar)
-  // sigue funcionando para sincronizar a mano cuando haga falta.
-  if (process.env.SINCRONIZAR_EXCEL_AUTOMATICO !== '1') {
-    console.log('⏸️  Sincronización automática con Excel (Calidad/Lotes/Producción) apagada. Para activarla: SINCRONIZAR_EXCEL_AUTOMATICO=1 en el .env.');
-    return;
-  }
-  const ejecutarSincronizacionProduccion = async () => {
-    try {
-      await sincronizarProduccion(false, true);
-    } catch (e) {
-      console.error('⚠️ Error en la sincronización de Producción (rechazos/lotes):', e.message);
-    }
-  };
-  ejecutarSincronizacionProduccion();
-  setInterval(ejecutarSincronizacionProduccion, 6 * 60 * 60 * 1000);
+  // 09/12/2026: "Reporte Garantias.xlsx" (todas las garantías, para
+  // Estadísticas). Se revisa al arrancar y cada hora; además se actualiza
+  // al guardar garantías (ver utils/reporteGarantias.js).
+  require('./utils/reporteGarantias').iniciar();
+
+  // 04/12/2026: aquí estaba el ciclo de sincronización con Excel de
+  // Producción por Fábrica (cada 6 horas); se quitó con el módulo (MIGRACIÓN #79).
 });

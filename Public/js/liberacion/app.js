@@ -2,8 +2,8 @@
 // Liberación de producto (MIGRACIÓN #56, 23/11/2026, pedido por Julio).
 //
 // Pestaña Registrar: encabezado (responsable = usuario de la sesión, fecha,
-// turno, área) + productos con foto, referencia (sugerida desde el maestro
-// de Caja roja), lote, cantidad, estado y descripción corta. Al guardar se
+// turno, área) + productos con foto, referencia (sugerida desde la tabla
+// única de referencias del ERP), lote, cantidad, estado y descripción corta. Al guardar se
 // mandan primero los datos y después cada foto por separado, tal cual se
 // tomó (sin achicarla), para que el PDF las lleve con toda su calidad.
 //
@@ -27,9 +27,6 @@ let usuarioActual = null;
 
   // ---------------------------------------------------------------- estado
   let catalogos = { areas: [], turnos: ['Mañana', 'Tarde', 'Noche'], tipos: ['Liberación', 'Rechazo'], estados: ['Liberado', 'Rechazado'], maxProductos: 20, maxDescripcion: 150 };
-  let maestroItems = [];          // [[id, ref, desc]]
-  let maestroMapa = new Map();    // ref -> desc
-  let maestroVersion = null;
 
   let form = null;                // ver formularioVacio()
   let sucio = false;              // hay cambios sin guardar
@@ -140,40 +137,35 @@ let usuarioActual = null;
   }
 
   // --------------------------------------------------------------- maestro
-  function usarMaestro(datos) {
-    maestroItems = Array.isArray(datos.items) ? datos.items : [];
-    maestroMapa = new Map(maestroItems.map(it => [it[1], it[2]]));
-    maestroVersion = datos.actualizado || null;
+  // 30/11/2026 (tabla única de referencias): ya no se descargan las ~20.000
+  // referencias a la tablet; se buscan en el servidor mientras se escribe
+  // (/api/maestro/items, solo las activas del ERP), igual que en SNC. Se
+  // borra la copia vieja que se guardaba en el navegador para liberar espacio.
+  try { localStorage.removeItem(K_MAESTRO); } catch (e) { /* nada */ }
+  const claveRef = (t) => String(t || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  const refCache = new Map(); // clave -> { descripcion } o null (no está en el ERP)
+  const LIMITE_SUG = 8;
+  // 30/11/2026: se ofrecen las del ERP y las pendientes de crear en el ERP.
+  const descRef = (f) => f.descripcion || (f.origen === 'PENDIENTE_ERP' ? 'Pendiente de crear en el ERP' : '');
+
+  async function buscarReferencias(q, limite) {
+    const params = new URLSearchParams({ q, origen: 'USABLES', estado: 'activas', limite: limite || LIMITE_SUG });
+    const { res, data } = await api('/api/maestro/items?' + params);
+    if (!res.ok || !data || !Array.isArray(data.filas)) throw new Error('sin respuesta');
+    for (const f of data.filas) refCache.set(claveRef(f.referencia), { descripcion: descRef(f) });
+    return data.filas;
   }
-  async function cargarMaestro() {
+
+  // ¿Está la referencia en el ERP? null = no está; undefined = no se pudo saber.
+  async function consultarReferencia(ref) {
+    const k = claveRef(ref);
+    if (!k) return null;
+    if (refCache.has(k)) return refCache.get(k);
     try {
-      const guardado = JSON.parse(localStorage.getItem(K_MAESTRO) || 'null');
-      if (guardado && Array.isArray(guardado.items)) usarMaestro(guardado);
-    } catch (e) { /* sin copia local */ }
-    try {
-      const q = maestroVersion ? '?version=' + encodeURIComponent(maestroVersion) : '';
-      const { res, data } = await api('/api/liberaciones/maestro' + q);
-      if (!res.ok || !data || data.sinCambios) return;
-      usarMaestro(data);
-      try { localStorage.setItem(K_MAESTRO, JSON.stringify(data)); } catch (e) { /* sin espacio: se usa solo en memoria */ }
-    } catch (e) { /* sin maestro: la referencia se escribe a mano */ }
-  }
-  function buscarEnMaestro(texto) {
-    const q = texto.trim().toUpperCase();
-    if (q.length < 2) return [];
-    const resultados = [];
-    for (const it of maestroItems) {
-      const ref = it[1];
-      let puntos;
-      if (ref.startsWith(q)) puntos = 0;
-      else if (ref.includes('/' + q)) puntos = 1;
-      else if (ref.includes(q)) puntos = 2;
-      else continue;
-      resultados.push([puntos, it]);
-      if (resultados.length > 400) break;
-    }
-    resultados.sort((a, b) => a[0] - b[0] || a[1][1].localeCompare(b[1][1]));
-    return resultados.slice(0, 8).map(r => r[1]);
+      const filas = await buscarReferencias(k, 50);
+      if (!filas.some(f => claveRef(f.referencia) === k)) refCache.set(k, null);
+      return refCache.get(k);
+    } catch (e) { return undefined; } // sin conexión
   }
 
   // ------------------------------------------------------------ formulario
@@ -294,15 +286,22 @@ let usuarioActual = null;
     const cont = $('lbProductos');
     cont.innerHTML = form.productos.map(htmlProducto).join('');
     cargarImagenesPendientes(cont);
+    // Descripción de las referencias ya escritas (al editar o al reordenar).
+    cont.querySelectorAll('.lb-producto').forEach(t => {
+      const p = form.productos.find(x => x.clave === Number(t.getAttribute('data-clave')));
+      if (p && p.referencia) actualizarDescRef(t, p);
+    });
     $('lbContadorProductos').textContent = `${form.productos.length} de ${catalogos.maxProductos}`;
     $('lbAgregar').disabled = form.productos.length >= catalogos.maxProductos;
   }
 
-  function descripcionReferencia(ref) {
-    const r = String(ref || '').trim().toUpperCase();
-    if (!r) return { texto: '', fuera: false };
-    if (maestroMapa.has(r)) return { texto: maestroMapa.get(r) || '', fuera: false };
-    return { texto: maestroItems.length ? 'No está en el maestro (se guarda igual)' : '', fuera: true };
+  // Texto debajo de la referencia con lo que ya se sabe (sin consultar).
+  function descripcionReferencia(ref, conSugerencias) {
+    const r = claveRef(ref);
+    if (!r || !refCache.has(r)) return { texto: '', fuera: false };
+    const info = refCache.get(r);
+    if (info) return { texto: info.descripcion || 'Referencia del ERP', fuera: false };
+    return { texto: conSugerencias ? 'Elige una referencia de la lista' : 'No está en la lista de referencias (se guardará sin enlazar)', fuera: true };
   }
 
   function productoDe(el) {
@@ -313,15 +312,25 @@ let usuarioActual = null;
   }
 
   // ----------------------------------------------------------- sugerencias
+  // Se espera a que deje de escribir un momento antes de buscar.
   function mostrarSugerencias(tarjeta, p) {
-    const caja = tarjeta.querySelector('.lb-sugerencias');
-    const lista = buscarEnMaestro(p.referencia);
-    if (!lista.length || maestroMapa.has(p.referencia.trim().toUpperCase())) { caja.style.display = 'none'; caja.innerHTML = ''; return; }
-    // Mientras hay sugerencias no se muestra "No está en el maestro".
-    const desc = tarjeta.querySelector('.lb-ref-desc');
-    if (desc.classList.contains('fuera')) desc.textContent = '';
-    caja.innerHTML = lista.map(it => `<button type="button" class="lb-sug" data-ref="${esc(it[1])}"><b>${esc(it[1])}</b><small>${esc(it[2])}</small></button>`).join('');
-    caja.style.display = 'block';
+    clearTimeout(tarjeta._esperaSug);
+    const q = claveRef(p.referencia);
+    if (q.length < 2) { ocultarSugerencias(tarjeta); actualizarDescRef(tarjeta, p); return; }
+    tarjeta._esperaSug = setTimeout(async () => {
+      let filas;
+      try { filas = await buscarReferencias(q, LIMITE_SUG); } catch (e) { ocultarSugerencias(tarjeta); actualizarDescRef(tarjeta, p); return; }
+      if (claveRef(p.referencia) !== q || !tarjeta.isConnected) return; // ya cambió el texto
+      const exacta = filas.some(f => claveRef(f.referencia) === q);
+      // La búsqueda trae todo lo que contiene el texto: si trajo menos del
+      // límite y ninguna es igual, la referencia no está en el ERP.
+      if (!exacta && filas.length < LIMITE_SUG) refCache.set(q, null);
+      const caja = tarjeta.querySelector('.lb-sugerencias');
+      if (!filas.length || exacta) { ocultarSugerencias(tarjeta); actualizarDescRef(tarjeta, p); return; }
+      caja.innerHTML = filas.map(f => `<button type="button" class="lb-sug" data-ref="${esc(claveRef(f.referencia))}"><b>${esc(claveRef(f.referencia))}</b><small>${esc(descRef(f))}</small></button>`).join('');
+      caja.style.display = 'block';
+      actualizarDescRef(tarjeta, p, true);
+    }, 250);
   }
   function ocultarSugerencias(tarjeta) {
     const caja = tarjeta && tarjeta.querySelector('.lb-sugerencias');
@@ -338,11 +347,22 @@ let usuarioActual = null;
     const lote = tarjeta.querySelector('[data-campo="lote"]');
     if (lote && !lote.value) lote.focus();
   }
-  function actualizarDescRef(tarjeta, p) {
-    const d = descripcionReferencia(p.referencia);
+  function pintarDescRef(tarjeta, d) {
     const el = tarjeta.querySelector('.lb-ref-desc');
+    if (!el) return;
     el.textContent = d.texto;
     el.classList.toggle('fuera', d.fuera);
+  }
+  // Pinta lo que se sabe y, si la referencia no se ha consultado, pregunta al
+  // servidor (una sola vez por referencia).
+  async function actualizarDescRef(tarjeta, p, conSugerencias) {
+    const ref = claveRef(p.referencia);
+    pintarDescRef(tarjeta, descripcionReferencia(ref, conSugerencias));
+    if (!ref || refCache.has(ref) || conSugerencias) return;
+    const info = await consultarReferencia(ref);
+    if (claveRef(p.referencia) !== ref || !tarjeta.isConnected) return; // ya cambió
+    if (info === undefined) pintarDescRef(tarjeta, { texto: 'Sin conexión: no se pudo revisar la referencia', fuera: true });
+    else pintarDescRef(tarjeta, descripcionReferencia(ref, false));
   }
 
   // ------------------------------------------------------------ eventos form
@@ -394,7 +414,7 @@ let usuarioActual = null;
       sucio = true;
       r.p[campo] = e.target.value;
       marcarValido(e.target.closest('.lb-campo'));
-      if (campo === 'referencia') { actualizarDescRef(r.tarjeta, r.p); mostrarSugerencias(r.tarjeta, r.p); }
+      if (campo === 'referencia') { pintarDescRef(r.tarjeta, { texto: '', fuera: false }); mostrarSugerencias(r.tarjeta, r.p); }
       if (campo === 'descripcion') {
         const c = r.tarjeta.querySelector('.lb-contador-desc');
         c.textContent = `${e.target.value.length}/${catalogos.maxDescripcion}`;
@@ -405,7 +425,7 @@ let usuarioActual = null;
       if (e.target.getAttribute('data-campo') === 'referencia') {
         const r = productoDe(e.target);
         setTimeout(() => ocultarSugerencias(r && r.tarjeta), 180);
-        if (r && r.p) { r.p.referencia = r.p.referencia.trim().toUpperCase(); e.target.value = r.p.referencia; actualizarDescRef(r.tarjeta, r.p); }
+        if (r && r.p) { clearTimeout(r.tarjeta._esperaSug); r.p.referencia = r.p.referencia.trim().toUpperCase(); e.target.value = r.p.referencia; actualizarDescRef(r.tarjeta, r.p, false); }
       }
       if (e.target.getAttribute('data-campo') === 'lote') {
         const r = productoDe(e.target);
@@ -547,7 +567,8 @@ let usuarioActual = null;
     mostrarResultado({ icono: 'subiendo', titulo: `${consecutivo} guardado`, texto: 'Guardando el PDF en la carpeta de formatos…', progreso: 1 });
     try {
       const { res, data } = await api(`/api/liberaciones/${id}/archivar`, { method: 'POST' });
-      return res.ok ? { ok: true } : { ok: false, error: (data && data.error) || 'No se pudo guardar el PDF en la carpeta.' };
+      const whatsapp = data && data.whatsapp;
+      return res.ok ? { ok: true, whatsapp } : { ok: false, whatsapp, error: (data && data.error) || 'No se pudo guardar el PDF en la carpeta.' };
     } catch (e) {
       return { ok: false, error: e.message || 'Sin conexión con el servidor.' };
     }
@@ -558,6 +579,9 @@ let usuarioActual = null;
     const archivo = fallidas.length ? { ok: false, pendiente: true } : await archivarPdf(id, consecutivo);
     ultimoGuardado = { id, consecutivo, tipo, fallidas, edicion, archivoOk: archivo.ok };
     const carpeta = tipo === 'Rechazo' ? 'Rechazos' : 'Liberaciones';
+    // 02/12/2026: el bot manda el PDF al WhatsApp de quien guardó.
+    const w = archivo.whatsapp;
+    const textoWa = w && w.programado ? ' El PDF se envía a tu WhatsApp.' : (w && w.motivo ? ` WhatsApp: ${w.motivo}` : '');
     if (fallidas.length) {
       mostrarResultado({
         icono: 'aviso', titulo: `${consecutivo} guardado, faltan fotos`,
@@ -567,13 +591,13 @@ let usuarioActual = null;
     } else if (!archivo.ok) {
       mostrarResultado({
         icono: 'aviso', titulo: `${consecutivo} guardado, falta la carpeta`,
-        texto: `Los datos y las fotos quedaron guardados, pero el PDF no se pudo copiar a la carpeta ${carpeta}: ${archivo.error}`,
+        texto: `Los datos y las fotos quedaron guardados, pero el PDF no se pudo copiar a la carpeta ${carpeta}: ${archivo.error}${textoWa}`,
         botones: true, reintentar: true,
       });
     } else {
       mostrarResultado({
         icono: 'ok', titulo: edicion ? `${consecutivo} actualizado` : `${consecutivo} guardado`,
-        texto: `El PDF quedó en la carpeta de formatos, en ${carpeta}${edicion ? ' (se reemplazó el anterior)' : ''}.`, botones: true,
+        texto: `El PDF quedó en la carpeta de formatos, en ${carpeta}${edicion ? ' (se reemplazó el anterior)' : ''}.${textoWa}`, botones: true,
       });
     }
   }
@@ -665,6 +689,24 @@ let usuarioActual = null;
     }
   }
 
+  // "Enviar a mi WhatsApp" (02/12/2026): el bot de la app manda el PDF al
+  // teléfono del usuario (Gestión -> Usuarios).
+  async function enviarWhatsapp(id, boton) {
+    const html = boton.innerHTML;
+    boton.disabled = true;
+    boton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Enviando…';
+    try {
+      const { res, data } = await api(`/api/liberaciones/${id}/whatsapp`, { method: 'POST' });
+      if (res.status === 401) { sesionVencida(); return; }
+      toast(res.ok ? 'PDF enviado a tu WhatsApp' : (data && data.error) || 'No se pudo enviar por WhatsApp', res.ok ? 'ok' : 'error');
+    } catch (e) {
+      toast(e.message || 'Sin conexión con el servidor', 'error');
+    } finally {
+      boton.disabled = false;
+      boton.innerHTML = html;
+    }
+  }
+
   // ---------------------------------------------------------------- visor
   let zoom = null; // null = ajustado a la pantalla
   async function abrirVisor(titulo, obtenerUrl) {
@@ -753,7 +795,7 @@ let usuarioActual = null;
           ? `<img data-src="/api/liberaciones/${p.liberacion_id}/productos/${p.id}/foto?mini=1" alt="Foto de ${esc(p.referencia)}">`
           : '<i class="fa-regular fa-image" title="Sin foto"></i>'}</div>
         <div class="lb-ref-principal">
-          <div class="lb-ref-codigo">${esc(p.referencia)}</div>
+          <div class="lb-ref-codigo">${esc(p.referencia)}${p.maestro_id ? '' : ' <span class="lb-sinenlace" title="La referencia no está en las referencias del ERP">Sin enlazar</span>'}</div>
           ${p.descripcion_referencia ? `<div class="lb-ref-sub">${esc(p.descripcion_referencia)}</div>` : ''}
           ${p.descripcion ? `<div class="lb-ref-problema">${esc(p.descripcion)}</div>` : ''}
         </div>
@@ -829,7 +871,7 @@ let usuarioActual = null;
           ? `<button type="button" class="lb-det-foto" data-pid="${p.id}" data-i="${i}" aria-label="Ver foto del producto ${i + 1} en grande"><img data-src="/api/liberaciones/${d.id}/productos/${p.id}/foto?mini=1" alt="Foto del producto ${i + 1}"></button>`
           : '<div class="lb-det-foto sin">Sin foto</div>'}
         <div class="lb-det-fila">
-          <span class="lb-det-ref" title="${esc(p.referencia)}">${i + 1}. ${esc(p.referencia)}</span>
+          <span class="lb-det-ref" title="${esc(p.referencia)}">${i + 1}. ${esc(p.referencia)}${p.maestro_id ? '' : ' <span class="lb-sinenlace" title="La referencia no está en las referencias del ERP">Sin enlazar</span>'}</span>
           <span class="lb-estado" data-estado="${esc(p.estado)}">${esc(p.estado)}</span>
         </div>
         ${p.descripcion_referencia ? `<div class="lb-det-sub">${esc(p.descripcion_referencia)}</div>` : ''}
@@ -923,6 +965,7 @@ let usuarioActual = null;
     $('lbDetCerrar').addEventListener('click', cerrarDetalle);
     $('lbDetalle').addEventListener('click', (e) => { if (e.target === $('lbDetalle')) cerrarDetalle(); });
     $('lbDetPdf').addEventListener('click', () => { if (detalleActual) abrirPdf(detalleActual.id); });
+    $('lbDetWhatsapp').addEventListener('click', () => { if (detalleActual) enviarWhatsapp(detalleActual.id, $('lbDetWhatsapp')); });
     $('lbDetEditar').addEventListener('click', editarDesdeDetalle);
     $('lbDetEliminar').addEventListener('click', eliminarDesdeDetalle);
     $('lbDetProductos').addEventListener('click', (e) => {
@@ -934,6 +977,7 @@ let usuarioActual = null;
     });
 
     $('lbResPdf').addEventListener('click', () => { if (ultimoGuardado) abrirPdf(ultimoGuardado.id); });
+    $('lbResWhatsapp').addEventListener('click', () => { if (ultimoGuardado) enviarWhatsapp(ultimoGuardado.id, $('lbResWhatsapp')); });
     $('lbResNueva').addEventListener('click', () => {
       if ($('lbResNueva').dataset.modo === 'reintentar') { reintentarFotos(); return; }
       $('lbResultado').style.display = 'none';
@@ -990,13 +1034,6 @@ let usuarioActual = null;
       e.returnValue = '';
     });
 
-    cargarMaestro().then(() => {
-      // Ya con el maestro, se actualizan las descripciones de lo que esté escrito.
-      document.querySelectorAll('#lbProductos .lb-producto').forEach(t => {
-        const p = form.productos.find(x => x.clave === Number(t.getAttribute('data-clave')));
-        if (p) actualizarDescRef(t, p);
-      });
-    });
   }
 
   // ------------------------------------------------------------ sesión

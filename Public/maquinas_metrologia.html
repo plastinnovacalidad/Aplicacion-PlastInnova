@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Máquinas – Metrología - Calidad & Circuitos SMD</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/comun.css">
+  <!-- Misma base visual que los módulos de consulta (lotes_directo.css);
+       maquinas_metrologia.css solo agrega lo propio de este tablero. -->
+  <link rel="stylesheet" href="css/lotes_directo.css">
+  <link rel="stylesheet" href="css/maquinas_metrologia.css">
+</head>
+<body>
+
+  <!-- Máquinas – Metrología (07/12/2026, pedido por Julio): las 21 máquinas
+       con cuántas inspecciones de metrología tienen en el día y si fueron
+       conformes. La máquina se elige al registrar la inspección en
+       Metrología (MIGRACIÓN #87). Orden pedido: columna izquierda de la 1 a
+       la 11 de arriba hacia abajo; columna derecha de la 12 a la 21 de abajo
+       hacia arriba. Solo consulta. Lógica en js/maquinas_metrologia/app.js;
+       backend en routes/metrologia.js (/moldes/maquinas/...). -->
+
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <img src="/marca/logo-vertical.png" alt="Plast Innova" class="login-logo">
+      <h2><i class="fa-solid fa-gears"></i> Máquinas – Metrología</h2>
+      <input type="text" id="loginUser" placeholder="Usuario" autocomplete="username">
+      <input type="password" id="loginPass" placeholder="Contraseña" autocomplete="current-password">
+      <button onclick="doLogin()">Iniciar Sesión</button>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
+
+  <div class="header" id="appHeader" style="display:none;">
+    <div class="header-brand">
+      <img src="/marca/logo-horizontal-ng.png" alt="Plast Innova" class="header-logo">
+      <div>
+        <h1><i class="fa-solid fa-gears"></i> Máquinas – Metrología</h1>
+        <p>Inspecciones del día en cada máquina</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span id="userNameDisplay">Usuario</span>
+      <a href="index.html" class="btn-header" id="btnVolverPortal"><i class="fa-solid fa-arrow-left"></i> <span class="lt-ocultar-movil">Volver al Portal</span></a>
+      <button class="btn-logout" onclick="doLogout()"><span class="lt-ocultar-movil">Cerrar Sesión</span><i class="fa-solid fa-right-from-bracket lt-solo-movil"></i></button>
+    </div>
+  </div>
+
+  <div id="appMain" style="display:none;">
+    <div class="lt-app mm-app">
+
+      <!-- 07/12/2026: pestañas. "Seguimiento por persona": cuántas
+           inspecciones hizo una persona cada día de la semana o el mes. -->
+      <div class="mm-tabs" role="tablist" aria-label="Vistas">
+        <button type="button" role="tab" class="mm-tab activa" id="mmTabMaquinas" aria-selected="true" aria-controls="mmVistaMaquinas"><i class="fa-solid fa-gears"></i> Máquinas</button>
+        <button type="button" role="tab" class="mm-tab" id="mmTabSeguimiento" aria-selected="false" aria-controls="mmVistaSeguimiento"><i class="fa-solid fa-calendar-days"></i> Seguimiento por persona</button>
+      </div>
+
+      <div id="mmVistaMaquinas" role="tabpanel" aria-labelledby="mmTabMaquinas">
+      <div class="lt-card mm-barra">
+        <div class="mm-dia">
+          <label for="mmFecha">Día</label>
+          <input type="date" id="mmFecha">
+          <button type="button" class="lt-btn lt-btn-sec" id="mmHoy"><i class="fa-regular fa-calendar"></i> Hoy</button>
+          <button type="button" class="lt-btn lt-btn-sec" id="mmActualizar" aria-label="Actualizar"><i class="fa-solid fa-rotate"></i> <span class="lt-ocultar-movil">Actualizar</span></button>
+          <!-- 07/12/2026: filtro por persona (una o varias). Las 21 máquinas
+               se siguen viendo, pero solo cuentan lo de esas personas. -->
+          <div class="mm-personas">
+            <button type="button" class="lt-btn lt-btn-sec" id="mmPersonasBtn" aria-expanded="false" aria-controls="mmPersonasPanel"><i class="fa-solid fa-user-check"></i> <span id="mmPersonasTxt">Personas</span> <i class="fa-solid fa-chevron-down mm-flecha"></i></button>
+            <div class="mm-personas-panel" id="mmPersonasPanel" hidden>
+              <p class="mm-personas-tit">Quién hizo la inspección</p>
+              <div class="mm-personas-lista" id="mmPersonasLista"></div>
+              <div class="mm-personas-pie">
+                <button type="button" class="lt-btn lt-btn-sec" id="mmPersonasLimpiar">Quitar filtro</button>
+                <button type="button" class="lt-btn lt-btn-pri" id="mmPersonasListo">Listo</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="mm-resumen" id="mmResumen" aria-live="polite"><i class="fa-solid fa-spinner fa-spin"></i> Cargando…</p>
+      </div>
+
+      <div class="mm-filtro" id="mmFiltro" hidden>
+        <span class="mm-filtro-txt">Solo inspecciones de:</span>
+        <span class="mm-chips" id="mmChips"></span>
+        <button type="button" class="lt-btn lt-btn-sec mm-quitar" id="mmQuitarFiltro"><i class="fa-solid fa-xmark"></i> Quitar filtro</button>
+      </div>
+
+      <div class="mm-planta" id="mmPlanta" aria-label="Máquinas"></div>
+      </div>
+
+      <div id="mmVistaSeguimiento" role="tabpanel" aria-labelledby="mmTabSeguimiento" hidden>
+        <div class="lt-card mm-barra sg-barra">
+          <div class="mm-dia">
+            <label for="sgPersona">Persona</label>
+            <select id="sgPersona"><option value="">Elige una persona</option></select>
+            <div class="sg-seg" role="group" aria-label="Periodo">
+              <button type="button" data-periodo="semana">Semana</button>
+              <button type="button" data-periodo="mes" class="activo">Mes</button>
+            </div>
+            <div class="sg-nav">
+              <button type="button" class="lt-btn lt-btn-sec" id="sgAnterior" aria-label="Periodo anterior"><i class="fa-solid fa-chevron-left"></i></button>
+              <span class="sg-periodo" id="sgPeriodo"></span>
+              <button type="button" class="lt-btn lt-btn-sec" id="sgSiguiente" aria-label="Periodo siguiente"><i class="fa-solid fa-chevron-right"></i></button>
+              <button type="button" class="lt-btn lt-btn-sec" id="sgHoy">Hoy</button>
+            </div>
+          </div>
+          <p class="mm-resumen" id="sgResumen" aria-live="polite"></p>
+        </div>
+        <div class="lt-card sg-cal-card">
+          <div class="sg-cal" id="sgCalendario"></div>
+          <p class="sg-nota">Días hábiles: lunes a sábado. En ámbar, los días hábiles sin inspecciones. Toca un día para ver sus inspecciones.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Inspecciones de una máquina -->
+  <div class="mm-modal" id="mmModal" hidden>
+    <div class="mm-modal-caja" role="dialog" aria-modal="true" aria-labelledby="mmModalTitulo">
+      <div class="mm-modal-cab">
+        <div>
+          <h2 id="mmModalTitulo">Máquina</h2>
+          <p id="mmModalSub"></p>
+        </div>
+        <button type="button" class="lt-btn lt-btn-sec" id="mmCerrar"><i class="fa-solid fa-xmark"></i> Cerrar</button>
+      </div>
+      <div class="mm-modal-cuerpo" id="mmModalCuerpo"></div>
+    </div>
+  </div>
+
+  <div class="lt-toast" id="mmToast" role="status" aria-live="polite"></div>
+
+  <script src="js/comun.js"></script>
+  <script src="js/maquinas_metrologia/app.js"></script>
+</body>
+</html>

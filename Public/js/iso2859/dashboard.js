@@ -1,134 +1,91 @@
+// ========================================================================
+// Dashboard (MIGRACIÓN #59): un solo tipo de muestreo, la Auditoría Final.
+// Indicadores de hoy y de los últimos 7 días, tendencia de 14 días,
+// defectos por área y las últimas auditorías (con "Nueva auditoría" para
+// volver a auditar un lote que sigue en proceso).
+// ========================================================================
 const Iso2859Dashboard = {
   async render() {
-    if (Iso2859App.modulo === 'Recepcion') return this.renderRecepcion();
-    return this.renderProduccion();
-  },
-
-  async renderRecepcion() {
     const cont = document.getElementById('iso2859Content');
+    cont.innerHTML = '<p style="color:#718096;">Cargando...</p>';
     try {
-      const [resumen, tendencias, defectos] = await Promise.all([
-        isoFetch('/api/iso2859/lotes/dashboard/resumen?modulo=Recepcion').then(r => r.json()),
-        isoFetch('/api/iso2859/lotes/dashboard/tendencias').then(r => r.json()),
-        isoFetch('/api/iso2859/lotes/dashboard/defectos-area').then(r => r.json()),
+      const [d, defectos] = await Promise.all([
+        isoFetch('/api/iso2859/lotes/dashboard/general').then(r => r.json()),
+        isoFetch('/api/iso2859/lotes/dashboard/defectos-area').then(r => r.json()).catch(() => []),
       ]);
+      const puedeAuditar = tienePermiso('iso2859.muestrear') || tienePermiso('iso2859.crear_lote') || tienePermiso('iso2859.gestion');
+      const recientes = Array.isArray(d.recientes) ? d.recientes : [];
+      const pctRechazo = d.semana.auditorias ? Math.round(d.semana.rechazadas * 100 / d.semana.auditorias) : 0;
 
       cont.innerHTML = `
         <div class="dashboard-grid">
-          <div class="card metric"><h3>Lotes Hoy</h3><div class="big-number">${resumen.total_hoy || 0}</div></div>
-          <div class="card metric alert"><h3>Rechazados</h3><div class="big-number">${resumen.rechazados || 0}</div></div>
-          <div class="card metric warning"><h3>Con Obs.</h3><div class="big-number">${resumen.con_obs || 0}</div></div>
-          <div class="card metric info"><h3>Pendientes</h3><div class="big-number">${resumen.pendientes || 0}</div></div>
+          <div class="card metric"><h3>Auditorías hoy</h3><div class="big-number">${d.hoy.auditorias}</div></div>
+          <div class="card metric alert"><h3>Rechazadas hoy</h3><div class="big-number">${d.hoy.rechazadas}</div></div>
+          <div class="card metric info"><h3>Auditorías 7 días</h3><div class="big-number">${d.semana.auditorias}</div></div>
+          <div class="card metric warning"><h3>Rechazo 7 días</h3><div class="big-number">${pctRechazo} %</div></div>
         </div>
         <div class="card">
-          <h3>📈 Tendencias (7 días)</h3>
-          <canvas id="chart-tendencias-iso" height="80"></canvas>
+          <h3><i class="fa-solid fa-chart-line"></i> Auditorías por día (14 días)</h3>
+          ${d.tendencia && d.tendencia.length ? '<canvas id="chart-tendencias-iso" height="80"></canvas>' : '<p style="color:#718096;">Todavía no hay auditorías.</p>'}
         </div>
         <div class="card">
-          <h3>🔥 Defectos por Área (30 días)</h3>
-          <div id="defectos-chart-container-iso" style="height:220px;">
-            ${defectos && defectos.length > 0 ? '' : '<p style="color:#718096;">Sin datos de defectos.</p>'}
+          <h3><i class="fa-solid fa-chart-column"></i> Defectos por área (30 días)</h3>
+          <div id="defectos-chart-container-iso" style="${defectos && defectos.length > 0 ? 'height:220px;' : ''}">
+            ${defectos && defectos.length > 0 ? '<canvas id="chart-defectos-iso"></canvas>' : '<p style="color:#718096;">Sin datos de defectos.</p>'}
           </div>
+        </div>
+        <div class="card">
+          <h3><i class="fa-solid fa-list"></i> Últimas auditorías</h3>
+          <div class="iso-tabla-wrap"><table>
+            <thead><tr><th>Fecha</th><th>Lote</th><th>Referencia</th><th>Cantidad</th><th>Muestra</th><th>No conformes</th><th>Inspector</th><th>Decisión</th>${puedeAuditar ? '<th></th>' : ''}</tr></thead>
+            <tbody>
+              ${recientes.length ? recientes.map((m, i) => `
+                <tr>
+                  <td>${escapeHtml(String(m.fecha_hora || '').replace('T', ' ').slice(0, 16))}</td>
+                  <td><strong>${escapeHtml(m.id_lote)}</strong></td>
+                  <td>${escapeHtml(m.referencia)}</td>
+                  <td>${m.cantidad_lote ?? ''}</td>
+                  <td>${m.cantidad_muestreada ?? ''}</td>
+                  <td>${m.no_conformes ?? 0}</td>
+                  <td>${escapeHtml(m.analista || '')}</td>
+                  <td><span class="badge badge-${(m.decision || '').toLowerCase().replace(/_/g, '')}">${escapeHtml((m.decision || '').replace(/_/g, ' '))}</span></td>
+                  ${puedeAuditar ? `<td class="iso-acciones"><button type="button" data-i="${i}" title="Auditar de nuevo este lote con la cantidad que lleve ahora"><i class="fa-solid fa-rotate-right"></i> Nueva auditoría</button></td>` : ''}
+                </tr>`).join('') : `<tr><td colspan="9" style="text-align:center; color:#718096;">Sin auditorías registradas.</td></tr>`}
+            </tbody>
+          </table></div>
         </div>
       `;
 
-      if (tendencias && tendencias.length > 0 && window.Chart) {
+      cont.querySelectorAll('button[data-i]').forEach(b => b.addEventListener('click', () => {
+        Iso2859Revision.verLoteExistente(recientes[Number(b.dataset.i)].id_lote);
+      }));
+
+      if (d.tendencia && d.tendencia.length && window.Chart) {
         new Chart(document.getElementById('chart-tendencias-iso'), {
           type: 'line',
           data: {
-            labels: tendencias.map(t => t.fecha ? t.fecha.slice(5) : ''),
+            labels: d.tendencia.map(t => t.fecha ? t.fecha.slice(5) : ''),
             datasets: [
-              { label: 'Total', data: tendencias.map(t => t.total), borderColor: '#1B4FC4', fill: false },
-              { label: 'Rechazados', data: tendencias.map(t => t.rechazados), borderColor: '#c53030', fill: false },
-              { label: 'Aceptados', data: tendencias.map(t => t.aceptados), borderColor: '#38a169', fill: false },
+              { label: 'Total', data: d.tendencia.map(t => t.total), borderColor: '#1B4FC4', fill: false },
+              { label: 'Rechazadas', data: d.tendencia.map(t => t.rechazadas), borderColor: '#c53030', fill: false },
+              { label: 'Aceptadas', data: d.tendencia.map(t => t.aceptadas), borderColor: '#38a169', fill: false },
             ],
           },
-          options: { responsive: true, scales: { y: { beginAtZero: true } } },
+          options: { responsive: true, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } },
         });
       }
 
       if (defectos && defectos.length > 0 && window.Chart) {
         const agrupado = {};
-        defectos.forEach(d => { agrupado[d.area] = (agrupado[d.area] || 0) + d.cantidad; });
-        new Chart(document.getElementById('defectos-chart-container-iso'), {
+        defectos.forEach(x => { agrupado[x.area] = (agrupado[x.area] || 0) + x.cantidad; });
+        new Chart(document.getElementById('chart-defectos-iso'), {
           type: 'bar',
           data: { labels: Object.keys(agrupado), datasets: [{ label: 'Defectos', data: Object.values(agrupado), backgroundColor: '#c53030' }] },
-          options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } },
+          options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } },
         });
       }
     } catch (err) {
-      console.error('Error dashboard Recepción:', err);
-      cont.innerHTML = `<div class="card"><p style="color:#c53030;">Error cargando el dashboard.</p></div>`;
-    }
-  },
-
-  async renderProduccion() {
-    const cont = document.getElementById('iso2859Content');
-    try {
-      const [activos, bitacora, alertas] = await Promise.all([
-        isoFetch('/api/iso2859/lotes/dashboard/lotes-activos').then(r => r.json()),
-        isoFetch('/api/iso2859/lotes/dashboard/bitacora').then(r => r.json()),
-        isoFetch('/api/iso2859/lotes/dashboard/resumen?modulo=Produccion').then(r => r.json()),
-      ]);
-
-      cont.innerHTML = `
-        <div class="dashboard-grid">
-          <div class="card metric"><h3>Lotes Activos</h3><div class="big-number">${activos ? activos.length : 0}</div></div>
-          <div class="card metric alert"><h3>Alertas (7 días)</h3><div class="big-number">${alertas && alertas.alertas_hoy ? alertas.alertas_hoy.length : 0}</div></div>
-          <div class="card metric info"><h3>Muestreos Recientes</h3><div class="big-number">${bitacora ? bitacora.length : 0}</div></div>
-        </div>
-
-        <div class="card">
-          <h3>📦 Lotes de Producción</h3>
-          <div class="grid-cards">
-            ${activos && activos.length > 0 ? activos.map(l => {
-              let ind = 'indicador-ok';
-              const alertasCount = l.alertas || 0;
-              const estado = l.estado_final || 'Pendiente';
-              if (alertasCount >= 2) ind = 'indicador-revision';
-              else if (alertasCount >= 1) ind = 'indicador-alerta';
-              else if (estado === 'Rechazado') ind = 'indicador-revision';
-              else if (estado === 'Cerrado_sin_auditoria') ind = 'indicador-alerta';
-              return `
-                <div class="card-item" onclick="Iso2859Revision.verLoteExistente('${escapeHtml(l.id_lote)}')">
-                  <h4><span class="indicador-lote ${ind}"></span>${escapeHtml(l.id_lote)}</h4>
-                  <p>Ref: ${escapeHtml(l.referencia)} | Máquina: ${escapeHtml(l.maquina || '-')}</p>
-                  <p>${l.total_muestreos || 0} muestreos | ${alertasCount} alertas</p>
-                  <p>Estado: <span class="badge badge-${estado.toLowerCase().replace(/_/g, '')}">${estado.replace(/_/g, ' ')}</span></p>
-                  <p style="font-size:0.8rem; color:#718096;">Última: ${l.ultima_actividad ? l.ultima_actividad.replace(' ', 'T').split('T')[1].slice(0, 5) : '-'}</p>
-                </div>
-              `;
-            }).join('') : '<p style="padding:1rem; color:#718096;">No hay lotes de producción registrados.</p>'}
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>📋 Bitácora de Muestreos</h3>
-          <table>
-            <thead><tr><th>Fecha</th><th>Lote</th><th>Tipo</th><th>Área</th><th>Inspector</th><th>Decisión</th></tr></thead>
-            <tbody>
-              ${bitacora && bitacora.length > 0 ? bitacora.map(m => {
-                const fecha = m.fecha_hora ? (() => {
-                  const partes = m.fecha_hora.replace(' ', 'T').split('T');
-                  return partes[0] + ' ' + (partes[1] ? partes[1].slice(0, 5) : '');
-                })() : '-';
-                return `
-                  <tr>
-                    <td>${fecha}</td>
-                    <td>${escapeHtml(m.id_lote)}</td>
-                    <td>${m.tipo ? m.tipo.replace(/_/g, ' ') : '-'}</td>
-                    <td>${escapeHtml(m.area || '-')}</td>
-                    <td>${escapeHtml(m.analista)}</td>
-                    <td><span class="badge badge-${m.decision ? m.decision.toLowerCase().replace(/_/g, '') : 'pendiente'}">${m.decision || 'Pendiente'}</span></td>
-                  </tr>
-                `;
-              }).join('') : '<tr><td colspan="6" style="text-align:center; color:#718096;">Sin muestreos registrados.</td></tr>'}
-            </tbody>
-          </table>
-        </div>
-      `;
-    } catch (err) {
-      console.error('Error dashboard Producción:', err);
+      console.error('Error dashboard ISO:', err);
       cont.innerHTML = `<div class="card"><p style="color:#c53030;">Error cargando el dashboard.</p></div>`;
     }
   },

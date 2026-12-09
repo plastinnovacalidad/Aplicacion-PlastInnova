@@ -1,0 +1,4633 @@
+{
+ "version": 65,
+ "generado": "2026-11-27",
+ "fuente": "Revisión de referencias con Julio (Excel de revisión, dudas y pendientes)",
+ "pendientes": [
+  {
+   "referencia": "0111I/RO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007APN/AM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007APN/AZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007APN/RO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007APN/VE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007BA/AZRO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007BAP/AMRO/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007BAP/AMRO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007BAP/AZRO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007IAP/AZ/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007IAP/AZ/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007IE/AM/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007IE/AM/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007IE/AZ/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007IE/AZ/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007IE/RO/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1007IE/RO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1014/AM/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1014/AM/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1014/AZ/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1014/AZ/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1014/BL/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1014/BL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1014/RO/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1014/RO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1014/VE/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1014/VE/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1015CH",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1015FIZ/PC/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1015FIZ/PC/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016ISTDR/AM/RO/BL/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016ISTDR/AM/RO/BL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016ISTDR/BL/BL/BL/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016ISTDR/RORO/RORO/RORO/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016ISTDR/RORO/RORO/RORO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016ISTIZ/AM/RO/BL/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016ISTIZ/AM/RO/BL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016ISTIZ/BL/BL/BL/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016ISTIZ/RORO/RORO/RORO/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016ISTIZ/RORO/RORO/RORO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016STDR/AM/RO/BL/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016STDR/AM/RO/BL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016STDR/AM/RO/BL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016STDR/AMAM/AMAM/BL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016STDR/AMAM/AZ/VE/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016STDR/VE/VE/VE/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016STDR/VE/VE/VE/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016STIZ/AM/RO/BL/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016STIZ/AM/RO/BL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016STIZ/AM/RO/BL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016STIZ/AMAM/AMAM/BL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016STIZ/AMAM/AZ/VE/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016STIZ/VE/VE/VE/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1016STIZ/VE/VE/VE/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017APN/AM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017APN/AZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017APN/BL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017APN/RO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017APN/VE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BA/AMBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BA/ROAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BA/ROAZ/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BA/ROBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BAP/AMBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BAP/ROAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BAP/ROAZ/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BAP/ROBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BC/AMBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BC/ROAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BC/ROAZ/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BC/ROBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BE/AMBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BE/ROAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BE/ROAZ/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1017BE/ROBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1018AP/AMAM/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1018AP/RORO/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1018C/RORO/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1019IA/RS/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1022/RO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1022/RS/RS/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1022STIZ/RS/RS/BL/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1022STRDR/PC/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1024/AMAM/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1028C/AMAM/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1028M/PC/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1029HC/PC/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1029HM/PC/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1030APN/AM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1030APN/AMAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1030APN/AZ/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1030APN/BL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1030APN/RO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1030APN/RORO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1030APN/VE/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1030IAPN/AM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1030IAPN/AMAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1030IAPN/AZ/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1030IAPN/BL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1030IAPN/RO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1030IAPN/RORO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1030IAPN/VE/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035H/BLAH/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035H/BLAH/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035H/BLVE/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035H/RSBL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035I/AH/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035I/AM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035I/AMAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035I/AZ/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035I/BL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035I/BLAH/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035I/BLVE/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035I/MO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035I/RO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035I/RORO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035I/RS/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035I/RSBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035I/VE/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035IH/AM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035IH/AZ/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035IH/BL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1035IH/VE/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036/RS/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/AHAM/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/AHBL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/AHRO/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/AMBL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/AMRO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/AZAM/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/AZBL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/AZRO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/BLAH/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/BLAM/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/BLAZ/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/BLRO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/BLVE/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/BLVE/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/ROAM/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/ROBL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/RSBL/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/RSBL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/VEAM/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/VEBL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036H/VERO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/AH/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/AHAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/AHBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/AHRO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/AM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/AMAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/AMBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/AMRO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/AZ/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/AZAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/AZBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/AZRO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/BL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/BLAH/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/BLAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/BLAZ/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/BLRO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/BLVE/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/MO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/RO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/ROAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/ROBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/RORO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/RS/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/RSBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/VE/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/VEAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/VEBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1036I/VERO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1037C/AMAM/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1039APN/AM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1039APN/AMAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1039APN/AZ/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1039APN/BL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1039APN/RO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1039APN/RORO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1039APN/VE/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1039C/AMBL/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1045/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1048/VE/VE/BL/MULTI",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1048L/AM/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1048L/AM/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1048L/RO/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1048L/RO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1051C/AMAM/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1052IDR/MO/MO/AM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1052L/AM/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1052L/AMAM/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1052L/AMAM/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1052L/AMAM/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1052L/AMAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1052L/BL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1052L/RO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1053AP/RORO/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1053V/AMAM/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1055A/AMAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1055A/BL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1055A/RORO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1055AP/AMAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1055AP/BL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1055AP/RORO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1055AS/AMAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1055AS/BL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1055AS/RORO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1055HAS/AMAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1055HAS/BL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1055HAS/RORO/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1055HBCPV/AMAH/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1055HV/RO/AM/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1055V/RO/AM/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1058HV/AMAM/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1059HCV/AH/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1060HBAP/AMAH/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1060HBAP/ROAH/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1063/RORO/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1063BI/AMMO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1063BI/AMRS/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1063BI/AMVE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1063BI/ROMO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1063IBI/ROAM/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1074BC/AMAH/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1075BC/BLAM/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1075C/FU/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1075CBI/AMAH/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1075CBI/AMAM/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1075CBI/AMBL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1075CBI/AMFU/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "1075CBI/BLAZ/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "1075CBI/ROAH/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "2012P",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "2021P41MM",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "2021PA41MM",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "2021R (NUEVO)",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "2024P24MM",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "4001/AMAM",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "4001S/BL/BLMUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "4003 O-RING",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "4003S/AM/BL/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "4003S/AZ/MUL",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "AP0111",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "AP1076",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "ARM/CH1015",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "AROS GROTE 302",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "CIR/1007BC/ROVE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1018/RS/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1018C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1021/BL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1032/AM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1035/FUC/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1035/MO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1035H/AH/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1035H/AM/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1035H/AZ/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1035H/RO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1035H/VE/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1036H/VEAM/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1036H/VERO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1043/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1047/BLA/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1048L/RS/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1055/AMAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1055H/AM/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1060/AM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1060/BL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1060/RO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1061/RS/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1063/AM/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1063/AMAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1064/VE/MU",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1069I/BLA/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1074/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075/AMBLA/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075/AMVE/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075/ANAZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075/FUE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075/MOAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075/ROAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075/ROAMUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075/ROAZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075/ROMO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALI/AH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALI/AM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALI/AZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALI/BL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALI/MO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALI/RO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALI/RS/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALI/VE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/AMAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/AMAZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/AMBL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/AMRS/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/AMVE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/BLAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/BLAZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/BLMO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/BLRS/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/BLVE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/ROAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/ROAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/ROAZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/ROBL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/ROMO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/RORS/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075ALIB/ROVE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075C/AMFUC/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075C/AMRO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1075C/ROAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1077/AMAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1077/ROAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1078/AZU/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1078/BLA/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/5025C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/EXT01",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/EXT02",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/EXT03",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/EXT04",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/PER/4002",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "COM/PER/4002-10",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/PER/4002-12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/PER/4002-4",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/PER/4002-6",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/PER/4002-8",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/S0111",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/S1001",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/S1002",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/S1017",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/S1035",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/S1036",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "COM/SOP/4002",
+   "modulos": [
+    "Moldes",
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CRO/2001P41",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CRO/2016VIG",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CRO/AP/1002",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CRO/AP/1036",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CRO/AP/1056",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CRO/AP1007S",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CRO/AP1017S",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CRO/AP1023",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CRO/AS1059",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CRO/BAS1025",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CRO/SOP/1059ST",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "DRI-MT7201-SOT89",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "EXT 1025 GRANDE",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "EXT1055",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "INY/1017/REP/RO",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/2008PD41",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/AP/1041",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/AS/1024",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/AS1024",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1025",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1048/RO",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1054/RO",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1055",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1058",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1059",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/4003/CRI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/BASE/1043",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/EMP/1015",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/EMP/1029",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/EMP/1034",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/EMP/1055",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/EMP/1058",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/EMP/1059",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/HAL/1039H",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/HAL/1040H",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/HAL/1058",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REF/1023 V.2",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REF/1074A",
+   "modulos": [
+    "Moldes",
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/REF/1074B",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/REF/B1074",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1023 V.2",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1027H/BL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/TAP/4001/IMA",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/VAM1015",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/VAM1055",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/VAM1058",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/VAM1060",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/VRO1015",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/VRO1055",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/VRO1058",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/VRO1060",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/0111C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/0111I/RO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/0301C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/0301C/BL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/0301C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/0302/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/0302C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/10005C/RO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1001C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1001C/AZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1001C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1002C/AH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1002C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1002C/AZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1002C/BL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1002C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1002C/VE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1005C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1005C/AZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1005C/BL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1005C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1009C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1009IC//VE/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1014C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1015IC/BL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1015IC/RORO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1016STDR/AM/RO/BL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1016STIZ/AM/RO/BL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1019/RO/12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1021C/BL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1022/ROJO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1022STDR/RORO/RO",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1025/VER/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1030/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1030/RO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1032C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035C/AH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035C/AZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035C/BL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035C/BL/MUL9",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035H/AH/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035H/AMAM/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035H/AZ/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035H/BL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035H/RORO/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035H/VE/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035HC/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035HC/BLA/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1035HC/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1036C/AH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1036C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1036C/AZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1036C/BL/MULTI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1036C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1036C/ROSADA/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1036C/VE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1036HC/AH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1036HC/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1036HC/AZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1036HC/BL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1036HC/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1040C/BLAN/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1040C/BLRO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1040DR/RORO/RORO/RORO/MULQ",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1043C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1044/AM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1044/BL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1044/RO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1045C/BL/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1048IIZ/RORO/RORO/RO24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1048LC/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1052C/RS/24",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1052LC/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1054C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1055HBC/AMAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1055HBCPV/AMAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1056C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1056C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1059C/ROSADA/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1060HBC/ROAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1062C/RO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1062C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1063C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1063C/AMBLA/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1063C/AMMO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1063C/AMVE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1063C/ROAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1063C/ROAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1063C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1069C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1069C/AZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1069C/BL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1069C/MO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1069C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1069IC/MO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1074/AM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1074C/AMAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075/AM//MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075AB/AHAM",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075C/AMAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075C/AMVE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075C/ROAZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075C/ROVE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/AMAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/AMAZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/AMBL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/AMMO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/AMRS/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/AMVE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/BLAZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/BLMO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/BLRS/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/BLVE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/ROAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/ROAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/ROAMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/ROAZ/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/ROBL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/ROMO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/RORS/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1075SB/ROVE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1076C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1076C/BLA/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1077/ROAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1077BC/ROAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1077C/AH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1077C/AMAH//MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1077C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1077C/AMRO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1077C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1077C/VE/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1078C/AMAM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/1078C/BL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/4001/AM/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/4001/BL/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/4001C/BLAH/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/4001C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/CON/4002-10",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/CON/4002-12",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/CON/4002-4",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/CON/4002-6",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/CON/4002-8",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/CON/4002BI-10",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/CON/4002BI-4",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/CON/4002BI-6",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM/CON/4002BI-8",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LAM1002C/RORO/MUL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LED-2835-AM-MO-SMD",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LED-2835-RO-AM-SMD",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "LED-5W-ROAB-SMD",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "MAT-CRO-ACINIT",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "MAT-CRO-CLONI",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "MET/REF/A1074",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "MET/REF/B1074",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "MIC-12F508-SMD",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "O'RING 4003",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "REG-BCR421UW6",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "SOCKET",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "SOCKETS",
+   "modulos": [
+    "Garantías"
+   ]
+  },
+  {
+   "referencia": "SUP/1001/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1001/AZ/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1001/BL/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1001/RO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1001/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1001P/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1002/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1003/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1005/AZ/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1005/BL/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1005/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1007/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1007B/AB/BL/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1007B/RO/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1007B/RO/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1007B/RO/BL/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1007B/RO/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1007I/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1010/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1010I/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1012/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1012/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1012/AZ/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1012/BL/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1012/RO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1015/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1015I/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1015L/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1017/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1017I/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1019/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1019I/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1020/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1021/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1021I/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1022/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1022I/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1023/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1024/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1026H/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1027H/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1029/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1036/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1036H/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1044/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1044I/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1055B/AM/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1055B/AM/RO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1055B/AM/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1055B/RO/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063B/AM/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063B/AM/RS/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063B/AM/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063B/RO/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063B/RO/AM/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063B/RO/MO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063B/RO/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063BI/AM/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063BI/AM/MO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063BI/AM/RO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063BI/AM/RS/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063BI/AM/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063BI/RO/AM/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063BI/RO/MO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1063BI/RO/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1064I/FU/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1068/AM/AM/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1068/AM/RO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1068/RO/AM/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1073/AB/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1073/RO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075/AM/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075/AZ/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075/BL/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075/MO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075/RO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075/RS/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075AL/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075AL/AM/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075AL/AZ/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075AL/BL/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075AL/MO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075AL/RO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075AL/RS/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075AL/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/AH/RS/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/AM/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/AM/AZ/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/AM/BL/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/AM/MO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/AM/RO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/AM/RS/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/AM/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/BL/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/BL/AZ/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/BL/MO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/BL/RS/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/RO/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/RO/AZ/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/RO/BL/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/RO/MO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/RO/RS/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075ALB/RO/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/AH/RS/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/AM/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/AM/AZ/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/AM/BL/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/AM/MO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/AM/RS/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/AM/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/BL/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/BL/AZ/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/BL/MO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/BL/RS/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/RO/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/RO/AZ/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/RO/BL/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/RO/MO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/RO/RS/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1075B/RO/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1077B/AM/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1077B/AM/MO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1077B/AM/RO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1077B/AM/RS/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1077B/AM/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/1077B/RO/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/111/AH/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/111/AM/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/111/AZ/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/111/BL/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/111/RO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/111/VE/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/301/AM/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  },
+  {
+   "referencia": "SUP/301/RO/MUL",
+   "modulos": [
+    "Circuitos SMD"
+   ]
+  }
+ ],
+ "bases": [
+  {
+   "referencia": "4001/BL",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CAB/20",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1005",
+   "modulos": [
+    "Moldes",
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1007",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "CIR/1012",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1020",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1021",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1023",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "CIR/1025H",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "CIR/1026",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1027H",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "CIR/1028",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1029",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1031",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1034",
+   "modulos": [
+    "Moldes",
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "CIR/1076",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "CIR/1078",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "CIR/4003",
+   "modulos": [
+    "Muestreo"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1015",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1015L",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1020",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1021",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1022",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1024",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1030",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1031",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1032",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/BAS/1039",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/PAC/4001",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/0111",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1001",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1001P",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1002",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1003",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1005",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1007",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1008",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1009",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1010",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1012",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1015",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1015L",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1017",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1018",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1019",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1020",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1021",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1022",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1023",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1024",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1025",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1025H",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1026",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1026H",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1027",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1027H",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1028",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1028H",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1029",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1029H",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1030",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1031",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1032",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1033",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1033H",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1034",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1034H",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1037",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1039",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1040",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1042",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1043",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1053",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1055",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1058",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1059",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1069",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1070",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1071",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1072",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1073",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1074",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1075",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1076",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1077",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/1078",
+   "modulos": [
+    "Moldes"
+   ]
+  },
+  {
+   "referencia": "INY/REP/4001",
+   "modulos": [
+    "Moldes"
+   ]
+  }
+ ]
+}

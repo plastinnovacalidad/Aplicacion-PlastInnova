@@ -105,6 +105,43 @@
     .suggestions-list { position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #cbd5e0; border-radius: 0 0 6px 6px; max-height: 200px; overflow-y: auto; z-index: 999999; display: none; box-shadow: 0 6px 20px rgba(0,0,0,0.25); }
     .suggestion-item { padding: 9px 12px; font-size: 13px; cursor: pointer; border-bottom: 1px solid #edf2f7; }
     .suggestion-item:hover, .suggestion-item.selected { background: #ebf8ff; color: var(--brand-primary-dark); font-weight: 600; }
+    /* 30/11/2026: la sugerencia de referencia trae la descripción del ERP; la lista se abre más ancha que la casilla. */
+    .item-ref + .suggestions-list { right: auto; min-width: 300px; }
+    .suggestion-item small { display: block; font-size: 12px; color: #4a5568; font-weight: 400; }
+    /* 09/12/2026: ventana "Importar desde app de Garantías". */
+    .btn-importar { background: #fff; color: var(--brand-primary, #2C43A2); border: 2px solid var(--brand-primary, #2C43A2); padding: 12px 20px; border-radius: 8px; cursor: pointer; font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; }
+    .btn-importar:hover { background: #EEF1FA; }
+    .imp-archivo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .imp-archivo label.btn-secondary { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+    .imp-archivo input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .imp-archivo span { font-size: 14px; color: #4a5568; overflow-wrap: anywhere; }
+    .imp-ayuda { margin: 0; font-size: 13px; color: #718096; }
+    .imp-resumen { font-size: 14px; color: #2d3748; display: flex; flex-direction: column; gap: 8px; }
+    .imp-cifras { display: flex; gap: 8px; flex-wrap: wrap; }
+    .imp-cifra { background: #EEF0F4; border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+    .imp-cifra.nuevo { background: #E0F2E8; color: #00703A; }
+    .imp-cifra.pend { background: #FDEEDB; color: #8A4500; }
+    .imp-aviso { background: #FDEEDB; border: 1px solid #F3C98F; color: #8A4500; border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+    .imp-tabla-wrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 8px; max-height: 45vh; }
+    .imp-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .imp-tabla th { position: sticky; top: 0; background: #f7fafc; text-align: left; padding: 8px; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+    .imp-tabla td { padding: 7px 8px; border-bottom: 1px solid #edf2f7; }
+    .imp-tabla td.num { text-align: right; }
+    .imp-tabla td.nuevo { color: #00703A; font-weight: 700; }
+    .imp-tabla td.pend { color: #8A4500; font-weight: 700; }
+    .imp-nota { margin: 0; font-size: 13px; color: #4a5568; }
+    .imp-cambios { background: #FFF8E1; border: 1px solid #F2D27A; border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+    .imp-cambios p { margin: 0 0 6px; }
+    .imp-cambios ul { margin: 0 0 8px 18px; padding: 0; }
+    .imp-check { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-weight: 600; cursor: pointer; }
+    .imp-check input { width: 20px; height: 20px; }
+    .imp-msg { border-radius: 8px; padding: 10px 12px; font-size: 14px; background: #EEF1FA; color: #233685; }
+    .imp-msg[hidden] { display: none; }
+    .imp-msg.ok { background: #E0F2E8; color: #00703A; }
+    .imp-msg.error { background: #FFECEC; color: #B00000; }
+    .imp-msg.aviso { background: #FDEEDB; color: #8A4500; }
+    .imp-msg ul { margin: 6px 0 6px 18px; padding: 0; }
+    #modalImportarApp .btn-primary:disabled { opacity: .5; cursor: default; }
   </style>
 </head>
 <body>
@@ -145,6 +182,8 @@
         </select>
       </div>
       <div style="display: flex; gap: 10px;">
+        <!-- 09/12/2026: importar desde la app de Garantías (permiso garantias.importar). -->
+        <button type="button" class="btn-importar" id="btnImportarApp" style="display:none;"><i class="fa-solid fa-file-import"></i> Importar desde app de Garantías</button>
         <button type="button" class="btn-primary" id="btnNuevaEntrada" onclick="abrirModalNueva()" style="padding: 14px 28px; font-size: 16px; font-weight: 700;">+ Nueva Entrada de Mercancía por Devolución</button>
       </div>
     </div>
@@ -363,7 +402,35 @@
     </div>
   </div>
 
+  <!-- 09/12/2026: Importar desde app de Garantías (js/garantias/importar-app.js) -->
+  <div class="modal-overlay" id="modalImportarApp">
+    <div class="modal-content" style="max-width: 900px;" role="dialog" aria-modal="true" aria-labelledby="impTitulo">
+      <div class="format-header">
+        <div class="format-brand">
+          <h2>PLAST INNOVA</h2>
+          <span id="impTitulo">Importar desde app de Garantías</span>
+        </div>
+        <button type="button" class="modal-close" id="impCerrar" aria-label="Cerrar" style="background:none; border:none; color:#1a365d; font-size:24px; cursor:pointer;">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="imp-ayuda">Elige el respaldo (respaldo-garantias-....json) que genera la app de Garantías. Primero se muestra qué se cargaría; nada se guarda hasta que pulses Cargar. Solo se cargan los ítems que Calidad ya revisó en esa app.</p>
+        <div class="imp-archivo">
+          <label class="btn-secondary" for="impArchivo"><i class="fa-solid fa-folder-open"></i> Elegir respaldo</label>
+          <input type="file" id="impArchivo" accept=".json,application/json">
+          <span id="impArchivoNombre">Ningún archivo elegido</span>
+        </div>
+        <div id="impResultado"></div>
+        <div class="imp-msg" id="impMsg" hidden></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" id="impCancelar">Cerrar</button>
+        <button type="button" class="btn-primary" id="impCargar" disabled>Nada para cargar</button>
+      </div>
+    </div>
+  </div>
+
   <script src="js/comun.js"></script>
+  <script src="js/garantias/importar-app.js"></script>
   <script>
     let token = localStorage.getItem('token');
     let usuarioActual = null;
@@ -395,6 +462,24 @@
 
       document.getElementById('quien_aprobo_rechazo').value = usuarioActual.nombre || usuarioActual.usuario || '';
       setDefaultDatesGarantias();
+
+      // Solo lo permitido: el botón de nueva entrada con 'garantias.crear';
+      // la lista con ver, editar o eliminar (para editar o eliminar hay que
+      // ver la garantía).
+      document.getElementById('btnNuevaEntrada').style.display = tienePermiso('garantias.crear') ? '' : 'none';
+      if (window.mostrarBotonImportarApp) window.mostrarBotonImportarApp();
+      const veLista = ['garantias.ver', 'garantias.editar', 'garantias.eliminar'].some(p => tienePermiso(p));
+      if (!veLista) {
+        document.querySelector('.search-box').style.display = 'none';
+        document.querySelector('.table-container').style.display = 'none';
+        const aviso = document.createElement('p');
+        aviso.style.cssText = 'margin: 8px 0 0; color: #4E5666; font-size: 14px;';
+        aviso.textContent = tienePermiso('garantias.crear')
+          ? 'Con tus permisos puedes registrar garantías nuevas. La lista de garantías no está habilitada para tu rol.'
+          : 'Con tus permisos puedes importar garantías desde la app de Garantías. La lista de garantías no está habilitada para tu rol.';
+        document.querySelector('.controls-bar').after(aviso);
+        return;
+      }
       await cargarGarantias();
     }
 
@@ -418,7 +503,9 @@
           document.getElementById('userNameDisplay').textContent = `${data.nombre || data.usuario} (${data.rol_nombre || data.rol || 'Usuario'})`;
 
           await cargarMisPermisos();
-          if (!tienePermiso('garantias.ver')) {
+          // 04/12/2026 (pedido por Julio): entra con cualquier permiso de
+          // garantías; adentro solo sale lo que se le dio (ver init()).
+          if (!['garantias.ver', 'garantias.crear', 'garantias.editar', 'garantias.eliminar', 'garantias.importar'].some(p => tienePermiso(p))) {
             alert('No tienes permiso para cargar/gestionar garantías.');
             location.href = 'index.html';
             return false;
@@ -783,17 +870,43 @@
       document.getElementById('fecha_reporte').focus();
     }
 
-    async function buscarRefFila(input) {
+    // Rendimiento (02/12/2026, pedido por Julio): antes se buscaba en cada
+    // letra y una respuesta vieja podía llegar después de la nueva y pintar
+    // la lista de algo que ya no estaba escrito. Ahora se espera 250 ms desde
+    // la última tecla, solo se pinta la respuesta de lo último escrito y lo
+    // ya buscado queda en memoria mientras la página está abierta.
+    const REF_ESPERA_MS = 250;
+    const refCacheBusquedas = new Map();
+    function buscarRefFila(input) {
       const q = input.value.trim();
       const sugDiv = input.nextElementSibling;
       refSelectedIndex = -1;
+      clearTimeout(input._refTimer);
+      input._refSeq = (input._refSeq || 0) + 1;
       if (!q || q.length < 2) {
         sugDiv.style.display = 'none';
         return;
       }
-      try {
-        const res = await fetch(`/api/referencias-pt/buscar?q=${encodeURIComponent(q)}`, { headers: { 'Authorization': 'Bearer ' + token } });
-        const refs = await res.json();
+      const seq = input._refSeq;
+      if (refCacheBusquedas.has(q)) { pintarSugerenciasRef(input, sugDiv, refCacheBusquedas.get(q)); return; }
+      input._refTimer = setTimeout(async () => {
+        try {
+          const res = await fetch(`/api/referencias-pt/buscar?q=${encodeURIComponent(q)}`, { headers: { 'Authorization': 'Bearer ' + token } });
+          const refs = await res.json();
+          if (!res.ok || !Array.isArray(refs)) throw new Error('sin resultados');
+          if (refCacheBusquedas.size > 300) refCacheBusquedas.clear();
+          refCacheBusquedas.set(q, refs);
+          if (seq !== input._refSeq) return; // ya se escribió otra cosa
+          pintarSugerenciasRef(input, sugDiv, refs);
+        } catch (e) {
+          if (seq === input._refSeq) sugDiv.style.display = 'none';
+        }
+      }, REF_ESPERA_MS);
+    }
+
+    function pintarSugerenciasRef(input, sugDiv, refs) {
+      refSelectedIndex = -1;
+      {
         sugDiv.innerHTML = '';
         if (refs.length === 0) {
           sugDiv.style.display = 'none';
@@ -802,7 +915,9 @@
         refs.forEach((r) => {
           const item = document.createElement('div');
           item.className = 'suggestion-item';
-          item.innerHTML = `<strong>${escapeHtml(r.referencia || '')}</strong> (Línea: ${escapeHtml(r.linea_base || '')})`;
+          // 30/11/2026: las sugerencias salen de la tabla única de referencias.
+          const descRef = r.descripcion || (r.origen === 'PENDIENTE_ERP' ? 'Pendiente de crear en el ERP' : '');
+          item.innerHTML = `<strong>${escapeHtml(r.referencia || '')}</strong>${descRef ? '<small>' + escapeHtml(descRef) + '</small>' : ''}`;
           item.onclick = () => {
             input.value = r.referencia;
             sugDiv.style.display = 'none';
@@ -812,8 +927,6 @@
           sugDiv.appendChild(item);
         });
         sugDiv.style.display = 'block';
-      } catch (e) {
-        sugDiv.style.display = 'none';
       }
     }
 

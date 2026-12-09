@@ -1,14 +1,16 @@
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
-const { validarToken, requerirPermiso } = require('../middleware/auth');
-const { asyncHandler } = require('../middleware/errores');
+const { validarToken, requerirPermiso, tienePermiso } = require('../middleware/auth');
+const { asyncHandler, responderError } = require('../middleware/errores');
 const { buscarArchivoRecursivo, moverArchivo } = require('../utils/archivos');
 const { aplicarMarcaDeAgua } = require('../utils/logo');
 const { upload } = require('../utils/upload');
+const { contenidoImagenValido } = require('../utils/validarArchivo');
 const { CARPETA_FOTOS_CABLEADO, CARPETAS_FOTOS, OBSOLETAS_DIR } = require('../settings/paths');
 const valoresData = require('../data/valoresCableado');
 const refData = require('../data/referencias');
+const { registrarCambio } = require('../data/auditoria');
 
 const router = express.Router();
 
@@ -95,11 +97,70 @@ function esNombreArchivoSeguro(nombre) {
 // Referencias de Circuitos SMD — es el mismo catálogo, no se duplica esa
 // pantalla aquí (decisión de Julio).
 const puedeVer = requerirPermiso('valores_cableado.ver');
+// 02/12/2026 (Julio): una referencia eliminada en Crear referencias (borrado
+// suave) no "existe" en Valores: ni en la lista, ni su ficha, ni su foto, ni
+// se le pueden editar los valores. Al restaurarla vuelve todo como estaba.
+const REF_ELIMINADA = 'Esta referencia está eliminada.';
 const puedeGestionar = requerirPermiso('valores_cableado.gestion');
+
+// ==================== PERMISOS POR SECCIÓN (MIGRACIÓN #78) ====================
+// 03/12/2026, pedido por Julio: cada parte de la ficha tiene su permiso.
+// 'valores_cableado.ver' solo deja entrar y ver la lista; quien tiene
+// 'valores_cableado.gestion' ve todo. Lo que no se puede ver NO se manda
+// (no basta con ocultarlo en la pantalla).
+const PERMISO_SECCION = {
+  especificaciones: 'valores_cableado.especificaciones',
+  fotoCircuito: 'valores_cableado.foto_circuito',
+  fotoCableado: 'valores_cableado.foto_cableado',
+  revision: 'valores_cableado.revision',
+  minimo: 'valores_cableado.prueba_minimo',
+  maximo: 'valores_cableado.prueba_maximo',
+  observaciones: 'valores_cableado.observaciones',
+};
+function seccionesDe(u) {
+  const todo = tienePermiso(u.rol_id, 'valores_cableado.gestion');
+  const s = {};
+  for (const [k, codigo] of Object.entries(PERMISO_SECCION)) s[k] = todo || tienePermiso(u.rol_id, codigo);
+  return s;
+}
+const requerirSeccion = (seccion) => (req, res, next) => {
+  if (!seccionesDe(req.usuario)[seccion]) return res.status(403).json({ error: 'No tienes permiso para ver esta parte de la ficha' });
+  next();
+};
+// Campos de cada cuadro: los de la variante principal y los de las demás
+// variantes ("<variante>_<prueba>_<funcion>_<medida>", ver data/valoresCableado.js).
+const CAMPOS_PRUEBA = {
+  revision: ['voltaje_revision', 'amperaje_medias', 'amperaje_altas', 'potencia_medias', 'potencia_altas'],
+  minimo: ['voltaje_min', 'amperaje_min_medias', 'amperaje_min_altas', 'potencia_min_medias', 'potencia_min_altas'],
+  maximo: ['voltaje_max', 'amperaje_max', 'potencia_max'],
+};
+const PREFIJO_PRUEBA = { revision: 'rev_', minimo: 'min_', maximo: 'max_' };
+const CAMPOS_ESPECIFICACIONES = ['cortar_puntas', 'posicion_punto', 'empujar_cables', 'referencia_cable'];
+function filtrarProducto(p, s) {
+  const r = { ...p };
+  if (!s.especificaciones) CAMPOS_ESPECIFICACIONES.forEach(c => delete r[c]);
+  for (const prueba of ['revision', 'minimo', 'maximo']) {
+    if (s[prueba]) continue;
+    CAMPOS_PRUEBA[prueba].forEach(c => delete r[c]);
+    for (const k of Object.keys(r)) {
+      const m = k.match(/^(color2|stop|direccional)_(.+)$/);
+      if (m && m[2].startsWith(PREFIJO_PRUEBA[prueba])) delete r[k];
+    }
+  }
+  // La foto del circuito solo se marca (sirve para elegir la versión por
+  // defecto); la imagen la protege su propia ruta. La forma de cableado se
+  // quita si no puede ver esa foto.
+  if (!s.fotoCableado) {
+    delete r.forma_cableado;
+    r.imagenes = (r.imagenes || []).filter(i => i.tipo !== 'cableado');
+  }
+  return r;
+}
 
 router.get('/valores-cableado/productos', validarToken, puedeVer, asyncHandler(async (req, res) => {
   const productos = await valoresData.listarProductos();
-  res.json({ count: productos.length, data: productos });
+  const s = seccionesDe(req.usuario);
+  res.json({ count: productos.length, data: productos.map(p => filtrarProducto(p, s)), secciones: s });
 }));
 
 // Valores de "forma_cableado" ya usados en otras referencias — llena el
@@ -113,9 +174,10 @@ router.get('/valores-cableado/formas-cableado', validarToken, puedeGestionar, as
 // Foto de circuito de una versión puntual, con la misma marca de agua
 // (nombre de quien la ve) que ya usa Circuitos SMD en /api/fotos/* — son
 // las mismas fotos protegidas, así que se sirven con la misma protección.
-router.get('/valores-cableado/foto-circuito/:version_id', validarToken, puedeVer, asyncHandler(async (req, res) => {
+router.get('/valores-cableado/foto-circuito/:version_id', validarToken, puedeVer, requerirSeccion('fotoCircuito'), asyncHandler(async (req, res) => {
   const versionId = parseInt(req.params.version_id, 10);
   if (isNaN(versionId)) return res.status(400).json({ error: 'ID de versión inválido' });
+  if (await valoresData.esDeReferenciaEliminada(versionId)) return res.status(404).json({ error: REF_ELIMINADA });
 
   let filePath = await valoresData.obtenerImagenRutaPorVersion(versionId);
   if (!filePath) return res.status(404).json({ error: 'Esta versión no tiene foto de circuito' });
@@ -141,7 +203,7 @@ router.get('/valores-cableado/foto-circuito/:version_id', validarToken, puedeVer
 // fotos conocidas (por si el archivo quedó movido). El respaldo con el link
 // de Drive viejo se quitó el 03/11/2026 (MIGRACIÓN #52): las 93 formas ya
 // tienen su archivo en la carpeta de P:.
-router.get('/valores-cableado/foto-cableado/:forma_cableado', validarToken, puedeVer, asyncHandler(async (req, res) => {
+router.get('/valores-cableado/foto-cableado/:forma_cableado', validarToken, puedeVer, requerirSeccion('fotoCableado'), asyncHandler(async (req, res) => {
   const formaCableado = decodeURIComponent(req.params.forma_cableado || '');
   if (!formaCableado) return res.status(400).json({ error: 'forma_cableado requerido' });
   if (!esNombreArchivoSeguro(formaCableado)) return res.status(400).json({ error: 'forma_cableado inválido' });
@@ -176,6 +238,12 @@ router.post('/valores-cableado/fotos-cableado/:forma_cableado', validarToken, pu
     return res.status(400).json({ error: 'forma_cableado inválido' });
   }
   if (!req.file) return res.status(400).json({ error: 'Debe subir una imagen' });
+  // Auditoría 01/12/2026 (H-11): se revisa el contenido real del archivo (no
+  // solo el tipo que dice el navegador) antes de tocar la carpeta de fotos.
+  if (!(await contenidoImagenValido(req.file.path))) {
+    if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+    return res.status(400).json({ error: 'El archivo no es una imagen válida (el contenido no coincide con una imagen, aunque el nombre o la extensión digan lo contrario)' });
+  }
 
   try {
     if (!fs.existsSync(CARPETA_FOTOS_CABLEADO)) fs.mkdirSync(CARPETA_FOTOS_CABLEADO, { recursive: true });
@@ -186,7 +254,8 @@ router.post('/valores-cableado/fotos-cableado/:forma_cableado', validarToken, pu
     // real del archivo que suba Julio.
     const destinoFinal = path.join(CARPETA_FOTOS_CABLEADO, formaCableado);
 
-    if (fs.existsSync(destinoFinal)) {
+    const reemplazo = fs.existsSync(destinoFinal);
+    if (reemplazo) {
       const fechaSufijo = new Date().toISOString().slice(0, 10).replace(/-/g, '');
       const ext = path.extname(destinoFinal);
       const nombreBase = path.basename(destinoFinal, ext);
@@ -194,10 +263,20 @@ router.post('/valores-cableado/fotos-cableado/:forma_cableado', validarToken, pu
     }
 
     moverArchivo(req.file.path, destinoFinal);
+    // Queda en el registro general de cambios (Gestión) quién subió o
+    // reemplazó la foto y cuándo; la anterior queda en uploads/obsoletas.
+    await registrarCambio({
+      modulo: 'Valores y Cableado', entidad: 'fotos_cableado', entidadId: formaCableado,
+      accion: reemplazo ? 'Edición' : 'Creación',
+      detalle: reemplazo
+        ? `Foto de cableado ${formaCableado} reemplazada (la anterior se movió a obsoletas)`
+        : `Foto de cableado ${formaCableado} subida`,
+      usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre
+    });
     res.json({ success: true, forma_cableado: formaCableado, ruta: destinoFinal });
   } catch (error) {
     if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-    res.status(500).json({ error: error.message });
+    responderError(req, res, error);
   }
 }));
 
@@ -208,6 +287,7 @@ router.post('/valores-cableado/fotos-cableado/:forma_cableado', validarToken, pu
 router.get('/valores-cableado/producto/:version_id', validarToken, puedeGestionar, asyncHandler(async (req, res) => {
   const versionId = parseInt(req.params.version_id, 10);
   if (isNaN(versionId)) return res.status(400).json({ error: 'ID de versión inválido' });
+  if (await valoresData.esDeReferenciaEliminada(versionId)) return res.status(404).json({ error: REF_ELIMINADA });
 
   const datos = await valoresData.obtenerFichaVersion(versionId);
   if (!datos) return res.status(404).json({ error: 'Esa versión no existe' });
@@ -225,6 +305,7 @@ router.put('/valores-cableado/productos/:version_id', validarToken, puedeGestion
 
   const version = await valoresData.existeVersion(versionId);
   if (!version) return res.status(404).json({ error: 'Esa versión no existe — créala primero desde Circuitos SMD' });
+  if (await valoresData.esDeReferenciaEliminada(versionId)) return res.status(409).json({ error: REF_ELIMINADA + ' Restáurala en Crear referencias para editar sus valores.' });
 
   // Se compara ANTES de guardar (contra lo que ya había en la base de
   // datos) para poder dejar en el historial exactamente qué cambió — Julio
@@ -237,11 +318,12 @@ router.put('/valores-cableado/productos/:version_id', validarToken, puedeGestion
   await valoresData.guardarFichaVersion(versionId, req.body || {});
 
   if (cambios.length > 0) {
-    const mensaje = cambios.map(c => `${c.etiqueta}: ${c.antes} → ${c.despues}`).join('; ');
+    const mensaje = `${version.version} · ` + cambios.map(c => `${c.etiqueta}: ${c.antes} → ${c.despues}`).join('; ');
     await refData.insertarSeguimientoCambios(
       version.referencia_id, 'valores_editados',
       { accion: 'Valores y cableado editados', version: version.version, cambios },
-      req.usuario.id, mensaje
+      req.usuario.id, mensaje,
+      { modulo: 'Valores y Cableado', usuarioNombre: req.usuario.nombre }
     );
   }
 

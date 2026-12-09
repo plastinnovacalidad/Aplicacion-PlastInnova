@@ -1,6 +1,6 @@
 const express = require('express');
-const { validarToken, requerirPermiso, recargarPermisos } = require('../middleware/auth');
-const { asyncHandler } = require('../middleware/errores');
+const { validarToken, requerirPermiso, recargarPermisos, tienePermiso } = require('../middleware/auth');
+const { asyncHandler, responderError } = require('../middleware/errores');
 const { enTransaccion } = require('../db/connection');
 const rolesData = require('../data/roles');
 const { registrarCambio } = require('../data/auditoria');
@@ -9,6 +9,17 @@ const { PERMISOS_SENSIBLES } = require('../settings/permisosSensibles');
 
 const router = express.Router();
 
+// Seguridad (auditoría 01/12/2026, H-09): al crear o editar un rol nadie
+// puede agregar permisos que no tiene. Los roles de sistema (admin,
+// inspector, operario) solo los puede editar quien tenga todos sus permisos,
+// y no se les puede cambiar el nombre (db/init.js los busca por nombre).
+async function codigosDePermisos(ids) {
+  const porId = new Map((await rolesData.listarPermisos()).map(p => [String(p.id), p.codigo]));
+  return ids.map(id => porId.get(String(id))).filter(Boolean);
+}
+const faltantes = (actor, codigos) => codigos.filter(c => !tienePermiso(actor.rol_id, c));
+const MENSAJE_PERMISO_SUPERIOR = 'No puedes dar permisos que tú no tienes.';
+
 // ======================== ROLES Y PERMISOS ========================
 
 router.get('/permisos', validarToken, requerirPermiso('roles.gestionar'), asyncHandler(async (req, res) => {
@@ -16,8 +27,13 @@ router.get('/permisos', validarToken, requerirPermiso('roles.gestionar'), asyncH
   res.json({ permisos });
 }));
 
+// Todas las pantallas leen aquí los permisos de la persona (js/comun.js busca
+// su propio rol en la lista). Auditoría 01/12/2026 (H-15): la lista completa
+// solo la ve quien administra roles o usuarios (Gestión la necesita para
+// asignar roles); los demás reciben únicamente su propio rol.
 router.get('/roles', validarToken, asyncHandler(async (req, res) => {
-  const roles = await rolesData.listarRoles();
+  const gestiona = tienePermiso(req.usuario.rol_id, 'roles.gestionar') || tienePermiso(req.usuario.rol_id, 'usuarios.gestionar');
+  const roles = (await rolesData.listarRoles()).filter(r => gestiona || String(r.id) === String(req.usuario.rol_id));
   for (const rol of roles) {
     rol.permisos = await rolesData.listarPermisosDeRol(rol.id);
   }
@@ -29,6 +45,9 @@ router.post('/roles', validarToken, requerirPermiso('roles.gestionar'), async (r
   if (!nombre) return res.status(400).json({ error: 'Nombre del rol requerido' });
 
   try {
+    if (Array.isArray(permisos) && faltantes(req.usuario, await codigosDePermisos(permisos)).length) {
+      return res.status(403).json({ error: MENSAJE_PERMISO_SUPERIOR });
+    }
     // Crear el rol y asignarle sus permisos es una sola operación desde el
     // punto de vista de quien lo usa: si falla a mitad de la lista de
     // permisos, no debe quedar un rol nuevo con solo algunos de ellos.
@@ -62,7 +81,7 @@ router.post('/roles', validarToken, requerirPermiso('roles.gestionar'), async (r
     res.status(201).json({ success: true, id: rolId });
   } catch (e) {
     if (e.message.includes('UNIQUE')) return res.status(409).json({ error: 'Ya existe un rol con ese nombre' });
-    res.status(500).json({ error: e.message });
+    responderError(req, res, e);
   }
 });
 
@@ -79,6 +98,20 @@ router.put('/roles/:id', validarToken, requerirPermiso('roles.gestionar'), async
     // Se guarda ANTES de tocar nada, para poder avisar solo cuando un
     // permiso sensible se GANA (no cuando se quita, ni cuando ya lo tenía).
     const codigosAntes = (await rolesData.listarPermisosDeRol(rolId)).map(p => p.codigo);
+
+    // Auditoría 01/12/2026 (H-09): ver codigosDePermisos arriba.
+    const codigosNuevos = Array.isArray(permisos) ? await codigosDePermisos(permisos) : codigosAntes;
+    if (faltantes(req.usuario, codigosNuevos.filter(c => !codigosAntes.includes(c))).length) {
+      return res.status(403).json({ error: MENSAJE_PERMISO_SUPERIOR });
+    }
+    if (Number(rol.es_sistema) === 1) {
+      if (faltantes(req.usuario, [...new Set([...codigosAntes, ...codigosNuevos])]).length) {
+        return res.status(403).json({ error: 'No puedes modificar un rol de sistema que tiene permisos que tú no tienes.' });
+      }
+      if (nombre && nombre !== rol.nombre) {
+        return res.status(403).json({ error: 'No se puede cambiar el nombre de un rol de sistema.' });
+      }
+    }
 
     // Igual que al crear: cambiar los permisos de un rol implica borrar
     // todos los que tenía y volver a insertar la lista nueva completa; si
@@ -116,7 +149,7 @@ router.put('/roles/:id', validarToken, requerirPermiso('roles.gestionar'), async
     res.json({ success: true });
   } catch (e) {
     if (e.message.includes('UNIQUE')) return res.status(409).json({ error: 'Ya existe un rol con ese nombre' });
-    res.status(500).json({ error: e.message });
+    responderError(req, res, e);
   }
 });
 

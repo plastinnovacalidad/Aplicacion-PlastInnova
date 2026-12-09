@@ -6,6 +6,8 @@
   <title>Gestión de Roles y Usuarios - Circuitos SMD</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="css/comun.css">
+  <link rel="stylesheet" href="css/maestro.css">
+  <link rel="stylesheet" href="css/editor-roles.css">
   <style>
     body { font-family: 'Rubik', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #eef2f7; color: #333; min-height: 100vh; }
 
@@ -30,6 +32,23 @@
     .btn-delete:hover { opacity: 0.85; }
     .btn-create { background: var(--brand-primary-gradient); color: white; padding: 8px 18px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; align-self: flex-start; margin-bottom: 15px; }
     .btn-create:hover { opacity: 0.9; }
+
+    /* Referencias ISO (MIGRACIÓN #58) */
+    .ref-filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .ref-filtros input, .ref-filtros select, .ref-acciones select { padding: 9px 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; font-family: inherit; min-height: 40px; background: white; }
+    .ref-filtros input { flex: 1 1 220px; }
+    .ref-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: #f5f7fc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; color: #444; }
+    .ref-acciones .btn-edit { padding: 9px 14px; font-size: 13px; min-height: 40px; }
+    .ref-tabla-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .ref-tabla-wrap .admin-table td, .ref-tabla-wrap .admin-table th { white-space: nowrap; }
+    .ref-tabla-wrap .admin-table td.ref-desc { white-space: normal; min-width: 180px; max-width: 320px; color: #718096; font-size: 12px; }
+    .ref-tabla-wrap input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; }
+    .ref-pie { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; font-size: 13px; color: #718096; flex-wrap: wrap; }
+    .ref-pie button { min-height: 38px; }
+    .chip-tipo { padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: 700; }
+    .chip-tipo.Normal { background: #ebf8ff; color: #2b6cb0; }
+    .chip-tipo.Reforzada { background: #fff5f5; color: #c53030; }
+    .chip-tipo.Reducida { background: #f0fff4; color: #38a169; }
 
     .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 3000; justify-content: center; align-items: center; }
     .modal-overlay.active { display: flex; }
@@ -82,6 +101,7 @@
       <button class="tab-btn active" id="navRoles" onclick="switchSection('roles')"><i class="fa-solid fa-users"></i> Roles</button>
       <button class="tab-btn" id="navUsuarios" onclick="switchSection('usuarios')"><i class="fa-solid fa-user"></i> Usuarios</button>
       <button class="tab-btn" id="navCatalogos" onclick="switchSection('catalogos')"><i class="fa-solid fa-clipboard-list"></i> Catálogos</button>
+      <button class="tab-btn hidden" id="navMaestro" onclick="switchSection('maestro')"><i class="fa-solid fa-barcode"></i> Referencias</button>
       <button class="tab-btn" id="navAuditoria" onclick="switchSection('auditoria')"><i class="fa-solid fa-clock-rotate-left"></i> Registro de Cambios</button>
     </div>
 
@@ -107,8 +127,15 @@
           <button class="tab-btn" id="navCatProblemas" onclick="switchCatalogo('problemas')"><i class="fa-solid fa-clipboard-list"></i> Causales de Garantías</button>
           <button class="tab-btn" id="navCatAreas" onclick="switchCatalogo('areas')"><i class="fa-solid fa-location-dot"></i> Áreas de Inspección</button>
           <button class="tab-btn" id="navCatPlanes" onclick="switchCatalogo('planes')"><i class="fa-solid fa-ruler-combined"></i> Planes de Muestreo</button>
+          <button class="tab-btn" id="navCatReferencias" onclick="switchCatalogo('referencias')"><i class="fa-solid fa-barcode"></i> Referencias ISO</button>
         </div>
         <div id="catalogoContainer"><div class="rec-empty">Cargando...</div></div>
+      </div>
+
+      <!-- MIGRACIÓN #65 (27/11/2026): tabla única de referencias (ver js/gestion/maestro.js). -->
+      <div id="secMaestro" style="display:none;">
+        <div class="content-title"><i class="fa-solid fa-barcode"></i> Referencias (tabla única)</div>
+        <div id="maestroContainer"><div class="rec-empty">Cargando...</div></div>
       </div>
 
       <div id="secAuditoria" style="display:none;">
@@ -177,6 +204,28 @@
     </div>
   </div>
 
+  <!-- Editor de permisos de un rol (04/12/2026): reemplaza la ventana de
+       casillas con códigos. Ver js/gestion/editor-roles.js y
+       js/gestion/permisos-explicados.js. -->
+  <div class="er-overlay" id="editorRolOverlay" role="dialog" aria-modal="true" aria-labelledby="erTitulo">
+    <div class="er-top">
+      <button type="button" class="er-volver" onclick="cerrarEditorRol()"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>Roles</button>
+      <h2 id="erTitulo" style="position:absolute;left:-9999px">Editar rol</h2>
+      <div class="er-campo"><label for="erNombre">Nombre del rol</label><input type="text" id="erNombre" maxlength="80"></div>
+      <div class="er-campo" style="flex-grow:2"><label for="erDesc">Para quién es</label><input type="text" id="erDesc" maxlength="200" placeholder="Ej.: Operarios que registran caja roja"></div>
+      <div class="er-acciones">
+        <button type="button" class="er-btn secundario" onclick="cerrarEditorRol()">Cancelar</button>
+        <button type="button" class="er-btn primario" id="erGuardar" onclick="guardarEditorRol()">Guardar rol</button>
+      </div>
+    </div>
+    <div class="er-resumen" id="erResumen"></div>
+    <div class="er-error" id="erError" role="alert"></div>
+    <div class="er-cuerpo">
+      <nav class="er-nav" id="erNav" aria-label="Módulos"></nav>
+      <div class="er-main" id="erMain"></div>
+    </div>
+  </div>
+
   <script src="js/comun.js"></script>
   <script src="js/auth-comun.js"></script>
   <script>
@@ -190,7 +239,8 @@
     let catalogoActual = 'defectos';
     let catalogoCache = [];
     let filtrosAuditoria = [];
-    const adminCodes = ['roles.gestionar', 'usuarios.gestionar', 'configuracion.logo', 'gestion.ver', 'portal.volver', 'catalogos.gestionar', 'auditoria.ver'];
+    // 04/12/2026: sin 'configuracion.logo' ni 'gestion.ver' (retirados, MIGRACIÓN #80).
+    const adminCodes = ['roles.gestionar', 'usuarios.gestionar', 'portal.volver', 'catalogos.gestionar', 'auditoria.ver'];
 
     // Grupos de permisos por módulo, en el mismo orden en que se muestran al
     // crear/editar un rol y en las etiquetas de la tabla de roles. Antes
@@ -201,30 +251,62 @@
     // que nunca quede escondido.
     const GRUPOS_PERMISOS = [
       { id: 'Smd', titulo: 'Circuitos SMD', corto: 'SMD', icono: 'fa-bolt', color: '#2b6cb0', fondo: '#ebf8ff',
-        incluye: c => c.startsWith('referencias.') || c.startsWith('versiones.') || c.startsWith('observaciones.') || c.startsWith('recomendaciones.'),
+        incluye: c => c.startsWith('referencias.') || c.startsWith('versiones.'),
         prioridad: ['referencias.ver', 'versiones.crear'] },
+      // 03/12/2026: observaciones y recomendaciones son de la referencia y se
+      // usan igual en Circuitos SMD y en Valores y Cableado, así que van en
+      // su propio grupo para que se vea que el permiso sirve en los dos.
+      { id: 'ObsRec', titulo: 'Observaciones y recomendaciones (compartido: Circuitos SMD y Valores y Cableado)', corto: 'Obs. y rec.', icono: 'fa-comments', color: '#0F766E', fondo: '#F0FDFA',
+        incluye: c => c.startsWith('observaciones.') || c.startsWith('recomendaciones.'),
+        prioridad: ['observaciones.ver', 'recomendaciones.ver'] },
       { id: 'ValoresCableado', titulo: 'Valores y Cableado', corto: 'Valores y Cableado', icono: 'fa-plug', color: '#6b46c1', fondo: '#faf5ff',
         incluye: c => c.startsWith('valores_cableado.'),
         prioridad: ['valores_cableado.ver'] },
       { id: 'Garantias', titulo: 'Garantías', corto: 'Garantías', icono: 'fa-clipboard-list', color: '#dd6b20', fondo: '#fffaf0',
         incluye: c => c.startsWith('garantias.'),
         prioridad: ['garantias.ver', 'garantias.crear'] },
-      { id: 'Calidad', titulo: 'Calidad General', corto: 'Calidad', icono: 'fa-award', color: '#b7791f', fondo: '#fffaf0',
-        incluye: c => c.startsWith('calidad.'),
-        prioridad: ['calidad.ver'] },
+      // 04/12/2026: se quitó el grupo 'Producción por Fábrica' (calidad.ver, MIGRACIÓN #79).
       { id: 'CajaRoja', titulo: 'Caja roja', corto: 'Caja roja', icono: 'fa-box', color: '#b00000', fondo: '#fff5f5',
         incluye: c => c.startsWith('caja_roja.'),
         prioridad: ['caja_roja.registrar', 'caja_roja.ver'] },
       { id: 'Liberacion', titulo: 'Liberación de producto', corto: 'Liberación', icono: 'fa-clipboard-check', color: '#00742f', fondo: '#f0fff4',
         incluye: c => c.startsWith('liberacion.'),
         prioridad: ['liberacion.registrar', 'liberacion.ver'] },
-      { id: 'Reportes', titulo: 'Reportes, Problemas y Seguimiento de Producción', corto: 'Reportes', icono: 'fa-triangle-exclamation', color: '#c53030', fondo: '#fff5f5',
-        incluye: c => c.startsWith('reportes.') || c.startsWith('problemas.') || c.startsWith('produccion.'),
-        prioridad: ['problemas.ver', 'problemas.crear', 'reportes.ver', 'reportes.crear'] },
+      { id: 'Snc', titulo: 'Salidas no conformes', corto: 'SNC', icono: 'fa-triangle-exclamation', color: '#9B1C1C', fondo: '#fff5f5',
+        incluye: c => c.startsWith('snc.'),
+        prioridad: ['snc.registrar', 'snc.ver'] },
+      { id: 'Novedades', titulo: 'Novedades de planta', corto: 'Novedades', icono: 'fa-binoculars', color: '#C2620A', fondo: '#FFF7ED',
+        incluye: c => c.startsWith('novedades.'),
+        prioridad: ['novedades.reportar'] },
+      { id: 'Inspecciones', titulo: 'Inspección de almacén', corto: 'Inspección', icono: 'fa-warehouse', color: '#155E75', fondo: '#ECFEFF',
+        incluye: c => c.startsWith('inspecciones.'),
+        prioridad: ['inspecciones.registrar', 'inspecciones.ver'] },
+      { id: 'Formatos', titulo: 'Formularios digitales', corto: 'Formularios', icono: 'fa-file-signature', color: '#2C43A2', fondo: '#EEF1FA',
+        incluye: c => c.startsWith('formatos.'),
+        prioridad: ['formatos.registrar', 'formatos.ver'] },
+      { id: 'Informativo', titulo: 'Reporte informativo', corto: 'Informativo', icono: 'fa-bullhorn', color: '#2C43A2', fondo: '#EEF1FA',
+        incluye: c => c.startsWith('informativo.'),
+        prioridad: ['informativo.crear', 'informativo.ver'] },
+      { id: 'Lotes', titulo: 'Consulta de lotes', corto: 'Lotes', icono: 'fa-boxes-stacked', color: '#1046B1', fondo: '#EEF1FA',
+        incluye: c => c.startsWith('lotes.'),
+        prioridad: ['lotes.consultar', 'lotes.actualizar'] },
+      { id: 'Inventario', titulo: 'Inventario de almacenes', corto: 'Inventario', icono: 'fa-cubes', color: '#2C43A2', fondo: '#EEF1FA',
+        incluye: c => c.startsWith('inventario.'),
+        prioridad: ['inventario.consultar', 'inventario.actualizar'] },
+      { id: 'Pnc', titulo: 'Productos no conformes', corto: 'PNC', icono: 'fa-ban', color: '#B42318', fondo: '#FEF3F2',
+        incluye: c => c.startsWith('pnc.'),
+        prioridad: ['pnc.consultar', 'pnc.actualizar'] },
+      { id: 'ProduccionPlanta', titulo: 'Producción', corto: 'Producción', icono: 'fa-industry', color: '#A35208', fondo: '#FDEEDB',
+        incluye: c => c.startsWith('produccion.'),
+        prioridad: ['produccion.consultar', 'produccion.actualizar'] },
+      // 24/11/2026: se quitó el grupo 'Reportes' (módulo eliminado, MIGRACIÓN #63).
+      { id: 'Maestro', titulo: 'Referencias (tabla única)', corto: 'Referencias', icono: 'fa-barcode', color: '#2C43A2', fondo: '#EEF1FA',
+        incluye: c => c.startsWith('maestro.'),
+        prioridad: ['maestro.cargar'] },
       { id: 'Metrologia', titulo: 'Metrología y Planos de Molde', corto: 'Metrología', icono: 'fa-ruler-combined', color: '#3182ce', fondo: '#ebf8ff',
         incluye: c => c.startsWith('metrologia.'),
         prioridad: ['metrologia.ver', 'metrologia.versiones'] },
-      { id: 'Iso2859', titulo: 'Muestreos ISO 2859-1', corto: 'Muestreos ISO', icono: 'fa-flask', color: '#2c7a7b', fondo: '#e6fffa',
+      { id: 'Iso2859', titulo: 'Muestreo', corto: 'Muestreo', icono: 'fa-flask', color: '#2c7a7b', fondo: '#e6fffa',
         incluye: c => c.startsWith('iso2859.'),
         prioridad: ['iso2859.ver', 'iso2859.muestrear'] },
       { id: 'Whatsapp', titulo: 'WhatsApp Bot', corto: 'WhatsApp', icono: 'fa-comment-dots', color: '#38a169', fondo: '#f0fff4',
@@ -232,7 +314,7 @@
         prioridad: ['whatsapp.bot.ver', 'whatsapp.bot.gestionar'] },
       { id: 'Admin', titulo: 'Administración y Sistema', corto: 'Admin', icono: 'fa-gear', color: '#7b341e', fondo: '#fff5f5',
         incluye: c => adminCodes.includes(c),
-        prioridad: ['gestion.ver', 'usuarios.gestionar'] },
+        prioridad: ['portal.volver', 'usuarios.gestionar'] },
     ];
     const GRUPO_OTROS = { id: 'Otros', titulo: 'Otros permisos', corto: 'Otros', icono: 'fa-layer-group', color: '#4a5568', fondo: '#edf2f7', incluye: () => true, prioridad: [] };
 
@@ -247,7 +329,7 @@
         usuarioActual = me;
       } catch (e) {}
       await cargarMisPermisos();
-      if (usuarioActual.rol !== 'admin' && !tienePermiso('roles.gestionar') && !tienePermiso('usuarios.gestionar') && !tienePermiso('catalogos.gestionar') && !tienePermiso('auditoria.ver')) {
+      if (usuarioActual.rol !== 'admin' && !tienePermiso('roles.gestionar') && !tienePermiso('usuarios.gestionar') && !tienePermiso('catalogos.gestionar') && !tienePermiso('auditoria.ver') && !tienePermiso('maestro.cargar')) {
         localStorage.removeItem('token');
         const err = document.getElementById('loginError');
         if (err) {
@@ -270,13 +352,15 @@
       else document.getElementById('navCatalogos').classList.add('hidden');
       if (tienePermiso('auditoria.ver')) document.getElementById('navAuditoria').classList.remove('hidden');
       else document.getElementById('navAuditoria').classList.add('hidden');
+      // MIGRACIÓN #65: pestaña Referencias (tabla única).
+      document.getElementById('navMaestro').classList.toggle('hidden', !(tienePermiso('maestro.cargar') || tienePermiso('catalogos.gestionar')));
 
       const btnVolver = document.getElementById('btnVolverPortal');
       if (btnVolver) {
         btnVolver.style.display = tienePermiso('portal.volver') ? 'inline-flex' : 'none';
       }
 
-      const primeraSeccion = tienePermiso('roles.gestionar') ? 'roles' : (tienePermiso('usuarios.gestionar') ? 'usuarios' : (tienePermiso('catalogos.gestionar') ? 'catalogos' : 'auditoria'));
+      const primeraSeccion = tienePermiso('roles.gestionar') ? 'roles' : (tienePermiso('usuarios.gestionar') ? 'usuarios' : (tienePermiso('catalogos.gestionar') ? 'catalogos' : (tienePermiso('auditoria.ver') ? 'auditoria' : 'maestro')));
       switchSection(primeraSeccion);
     }
 
@@ -310,13 +394,15 @@
       document.getElementById('secUsuarios').style.display = 'none';
       document.getElementById('secCatalogos').style.display = 'none';
       document.getElementById('secAuditoria').style.display = 'none';
-      const navMap = { roles: 'navRoles', usuarios: 'navUsuarios', catalogos: 'navCatalogos', auditoria: 'navAuditoria' };
+      document.getElementById('secMaestro').style.display = 'none';
+      const navMap = { roles: 'navRoles', usuarios: 'navUsuarios', catalogos: 'navCatalogos', auditoria: 'navAuditoria', maestro: 'navMaestro' };
       if (navMap[sec]) document.getElementById(navMap[sec]).classList.add('active');
       document.getElementById('sec' + sec.charAt(0).toUpperCase() + sec.slice(1)).style.display = 'block';
       if (sec === 'roles') cargarRolesAdmin();
       if (sec === 'usuarios') cargarUsuariosAdmin();
       if (sec === 'catalogos') switchCatalogo(catalogoActual);
       if (sec === 'auditoria') cargarFiltrosAuditoria();
+      if (sec === 'maestro' && typeof cargarSeccionMaestro === 'function') cargarSeccionMaestro();
     }
 
     async function cargarRolesAdmin() {
@@ -366,139 +452,13 @@
       }
     }
 
-    function renderPermisosBox(containerId, perms, permisosSeleccionados) {
-      const box = document.getElementById(containerId);
-      box.innerHTML = '';
-      perms.forEach(p => {
-        const checked = permisosSeleccionados.has(p.id) ? 'checked' : '';
-        const card = document.createElement('label');
-        card.style.cssText = 'display: flex; align-items: flex-start; gap: 10px; background: white; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0; cursor: pointer; transition: all 0.2s; box-shadow: 0 1px 3px rgba(17,27,67,0.02);';
-        card.onmouseenter = () => { card.style.borderColor = 'var(--brand-primary)'; card.style.boxShadow = '0 4px 12px rgba(44,67,162,0.1)'; };
-        card.onmouseleave = () => { card.style.borderColor = '#e2e8f0'; card.style.boxShadow = '0 1px 3px rgba(17,27,67,0.02)'; };
-        card.innerHTML = `
-          <input type="checkbox" value="${p.id}" ${checked} style="margin-top: 2px; width: 16px; height: 16px; accent-color: var(--brand-primary); cursor: pointer;">
-          <div style="display: flex; flex-direction: column; gap: 3px;">
-            <span style="font-weight: 600; color: #2d3748; font-size: 13px;">${escapeHtml(p.codigo)}</span>
-            <span style="font-size: 11px; color: #718096; line-height: 1.4;">${escapeHtml(p.descripcion)}</span>
-          </div>
-        `;
-        box.appendChild(card);
-      });
-    }
-
-    // Conecta la casilla "Seleccionar todo" de un módulo con las casillas
-    // individuales de esa misma caja: marcarla marca todas, desmarcarla las
-    // desmarca todas, y si el usuario las va marcando una por una, la
-    // casilla "Seleccionar todo" se actualiza sola cuando ya están todas.
-    function wireSelectAll(selAllId, boxId) {
-      const master = document.getElementById(selAllId);
-      const box = document.getElementById(boxId);
-      const casillas = () => Array.from(box.querySelectorAll('input[type="checkbox"]'));
-
-      const sincronizarMaster = () => {
-        const todas = casillas();
-        master.checked = todas.length > 0 && todas.every(c => c.checked);
-      };
-
-      master.addEventListener('change', () => {
-        casillas().forEach(c => { c.checked = master.checked; });
-      });
-      casillas().forEach(c => c.addEventListener('change', sincronizarMaster));
-
-      sincronizarMaster();
-    }
-
-    async function abrirModalRol(rolId) {
-      const rol = rolId ? rolesCache.find(r => r.id === rolId) : null;
-      document.getElementById('modalTitle').textContent = rol ? 'Editar Rol' : 'Crear Nuevo Rol';
-      const body = `
-        <div class="modal-field"><label>Nombre del rol</label><input type="text" id="rolNombre" value="${rol ? escapeHtml(rol.nombre) : ''}"></div>
-        <div class="modal-field"><label>Descripción</label><input type="text" id="rolDesc" value="${rol ? escapeHtml(rol.descripcion || '') : ''}"></div>
-        <div class="modal-field"><label>Permisos del Sistema</label><div id="permisosGrid" style="max-height: 60vh; overflow-y: auto; padding-right: 5px;"></div></div>
-      `;
-      document.getElementById('modalBody').innerHTML = body;
-      const grid = document.getElementById('permisosGrid');
-      const permisosSeleccionados = rol ? new Set(rol.permisos.map(p => p.id)) : new Set();
-
-      // Dentro de cada módulo, se ponen primero el permiso para verlo/entrar
-      // (sin eso no se puede usar nada más) y el permiso para cargar
-      // información nueva (subir, crear), que suelen ser los más usados; el
-      // resto de permisos del módulo queda después, en el mismo orden de
-      // siempre.
-      function priorizarPermisos(perms, codigosPrioritarios) {
-        const primeros = codigosPrioritarios
-          .map(codigo => perms.find(p => p.codigo === codigo))
-          .filter(Boolean);
-        const yaIncluidos = new Set(primeros.map(p => p.codigo));
-        const resto = perms.filter(p => !yaIncluidos.has(p.codigo));
-        return [...primeros, ...resto];
-      }
-
-      // Reparte los permisos en su módulo (ver GRUPOS_PERMISOS arriba).
-      const porGrupo = new Map();
-      permisosDisponibles.forEach(p => {
-        const g = grupoDePermiso(p.codigo);
-        if (!porGrupo.has(g)) porGrupo.set(g, []);
-        porGrupo.get(g).push(p);
-      });
-      const gruposVisibles = [...GRUPOS_PERMISOS, GRUPO_OTROS]
-        .filter(g => porGrupo.has(g))
-        .map(g => ({ ...g, perms: priorizarPermisos(porGrupo.get(g), g.prioridad) }));
-
-      // Encabezado reutilizable de cada caja de módulo, con su casilla
-      // "Seleccionar todo" para marcar o desmarcar de una sola vez todos los
-      // permisos de ese módulo (en vez de tener que hacerlo uno por uno).
-      function boxHeader(titulo, color, selAllId) {
-        return `
-          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 10px; gap: 10px; flex-wrap: wrap;">
-            <div style="font-weight: 700; color: ${color}; font-size: 14px; display: flex; align-items: center; gap: 6px;">${titulo}</div>
-            <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:#4a5568; cursor:pointer; user-select:none;">
-              <input type="checkbox" id="${selAllId}" style="width:14px; height:14px; accent-color:var(--brand-primary); cursor:pointer;">
-              Seleccionar todo
-            </label>
-          </div>
-        `;
-      }
-
-      grid.innerHTML = `
-        <div style="display: flex; flex-direction: column; gap: 15px;">
-          ${gruposVisibles.map(g => `
-          <div style="background: #f8fafc; padding: 15px; border-radius: 10px; border: 1px solid #e2e8f0;">
-            ${boxHeader(`<i class="fa-solid ${g.icono}"></i> ${g.titulo}`, g.color, 'selAll' + g.id)}
-            <div id="box${g.id}" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px;"></div>
-          </div>`).join('')}
-        </div>
-      `;
-
-      gruposVisibles.forEach(g => {
-        renderPermisosBox('box' + g.id, g.perms, permisosSeleccionados);
-        wireSelectAll('selAll' + g.id, 'box' + g.id);
-      });
-
-       document.getElementById('modalConfirm').onclick = () => guardarRol(rolId);
-       document.getElementById('modalOverlay').classList.add('active');
-     }
-
-     async function guardarRol(rolId) {
-      const nombre = document.getElementById('rolNombre').value.trim();
-      const descripcion = document.getElementById('rolDesc').value.trim();
-      const checks = document.querySelectorAll('#permisosGrid input:checked');
-      // Solo las casillas de permisos reales (value = id numérico). Las de
-      // "Seleccionar todo" de cada módulo también quedan marcadas cuando se
-      // eligen todos sus permisos, pero no son un permiso: antes se
-      // mandaban como un id vacío y el rol no se podía guardar.
-      const permisos = Array.from(checks).map(c => parseInt(c.value, 10)).filter(id => !isNaN(id));
-      if (!nombre) return alert('El nombre del rol es obligatorio');
-      const url = rolId ? '/api/roles/' + rolId : '/api/roles';
-      const method = rolId ? 'PUT' : 'POST';
-      try {
-        const res = await fetch(url, {
-          method, headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-          body: JSON.stringify({ nombre, descripcion, permisos })
-        });
-        if (res.ok) { closeModal(); await cargarRolesAdmin(); await cargarMisPermisos(); }
-        else { const err = await res.json().catch(() => ({})); alert('Error: ' + (err.error || 'No se pudo guardar')); }
-      } catch (e) { alert('Error de conexión: ' + e.message); }
+    // 04/12/2026: crear/editar un rol abre el editor nuevo de permisos
+    // explicados (js/gestion/editor-roles.js), que guarda con los mismos
+    // POST /api/roles y PUT /api/roles/:id de antes. Se quitaron la ventana
+    // de casillas con códigos y sus funciones (renderPermisosBox,
+    // wireSelectAll y guardarRol), que solo se usaban aquí.
+    function abrirModalRol(rolId) {
+      abrirEditorRol(rolId);
     }
 
     async function eliminarRol(id, nombre) {
@@ -603,18 +563,20 @@
       defectos:  { listar: '/api/iso2859/catalogos/defectos/todos', crear: '/api/iso2859/catalogos/defectos', item: id => '/api/iso2859/catalogos/defectos/' + id },
       problemas: { listar: '/api/garantias/problemas',              crear: '/api/garantias/problemas',       item: id => '/api/garantias/problemas/' + id },
       areas:     { listar: '/api/iso2859/catalogos/areas/todas',     crear: '/api/iso2859/catalogos/areas',   item: id => '/api/iso2859/catalogos/areas/' + id },
-      planes:    { listar: '/api/iso2859/catalogos/planes/admin/todos', crear: '/api/iso2859/catalogos/planes', item: producto => '/api/iso2859/catalogos/planes/' + encodeURIComponent(producto) }
+      planes:    { listar: '/api/iso2859/catalogos/planes/admin/todos', crear: '/api/iso2859/catalogos/planes', item: producto => '/api/iso2859/catalogos/planes/' + encodeURIComponent(producto) },
+      referencias: { listar: '/api/iso2859/catalogos/referencias/admin', opciones: '/api/iso2859/catalogos/opciones-plan' }
     };
 
     function switchCatalogo(tipo) {
       catalogoActual = tipo;
       document.querySelectorAll('#secCatalogos > .tabs .tab-btn').forEach(n => n.classList.remove('active'));
-      const navMap = { defectos: 'navCatDefectos', problemas: 'navCatProblemas', areas: 'navCatAreas', planes: 'navCatPlanes' };
+      const navMap = { defectos: 'navCatDefectos', problemas: 'navCatProblemas', areas: 'navCatAreas', planes: 'navCatPlanes', referencias: 'navCatReferencias' };
       document.getElementById(navMap[tipo]).classList.add('active');
       if (tipo === 'defectos') cargarCatDefectos();
       else if (tipo === 'problemas') cargarCatProblemas();
       else if (tipo === 'areas') cargarCatAreas();
       else if (tipo === 'planes') cargarCatPlanes();
+      else if (tipo === 'referencias') cargarCatReferencias();
     }
 
     function badgeSeveridad(sev) {
@@ -867,36 +829,55 @@
         const data = await res.json();
         catalogoCache = Array.isArray(data) ? data : [];
         let html = '<button class="btn-create" onclick="abrirModalPlan()">+ Agregar plan</button>';
-        html += '<table class="admin-table"><thead><tr><th>Producto</th><th>Nivel de Inspección</th><th>NCA Críticos</th><th>NCA Mayores</th><th>NCA Menores</th><th>Acciones</th></tr></thead><tbody>';
+        html += '<p style="color:#718096; font-size:12px; margin:-6px 0 12px;">ISO 2859-1, muestreo simple. Los críticos son de tolerancia cero (Ac 0 / Re 1). El tipo de inspección (Normal, Reforzada, Reducida) se cambia por referencia en "Referencias ISO".</p>';
+        html += '<div class="ref-tabla-wrap"><table class="admin-table"><thead><tr><th>Plan</th><th>Nivel de Inspección</th><th>Críticos</th><th>NCA Mayores</th><th>NCA Menores</th><th>Acciones</th></tr></thead><tbody>';
         catalogoCache.forEach(p => {
           html += `<tr>
             <td><strong>${escapeHtml(p.producto)}</strong></td>
             <td>${escapeHtml(p.nivel_inspeccion)}</td>
-            <td>${escapeHtml(String(p.nca_criticos))}</td>
-            <td>${escapeHtml(String(p.nca_mayores))}</td>
-            <td>${escapeHtml(String(p.nca_menores))}</td>
+            <td>Tolerancia cero</td>
+            <td>${escapeHtml(formatoNca(p.nca_mayores))}</td>
+            <td>${escapeHtml(formatoNca(p.nca_menores))}</td>
             <td>
               <button class="btn-small btn-edit" onclick="abrirModalPlan('${escapeHtml(p.producto).replace(/'/g, "\\'")}')">Editar</button>
-              <button class="btn-small btn-delete" onclick="eliminarPlan('${escapeHtml(p.producto).replace(/'/g, "\\'")}')">Eliminar</button>
+              ${p.producto === 'General' ? '' : `<button class="btn-small btn-delete" onclick="eliminarPlan('${escapeHtml(p.producto).replace(/'/g, "\\'")}')">Eliminar</button>`}
             </td>
           </tr>`;
         });
-        html += '</tbody></table>';
+        html += '</tbody></table></div>';
         cont.innerHTML = html;
       } catch (e) {
         cont.innerHTML = '<div class="rec-empty" style="color:red;">Error cargando planes: ' + escapeHtml(e.message) + '</div>';
       }
     }
 
+    // Valores permitidos por la norma (nivel y NCA), los da el servidor.
+    let opcionesPlanIso = null;
+    async function cargarOpcionesPlan() {
+      if (opcionesPlanIso) return opcionesPlanIso;
+      const res = await fetch(CATALOGO_ENDPOINTS.referencias.opciones, { headers: { 'Authorization': 'Bearer ' + token } });
+      if (!res.ok) throw new Error('No se pudieron cargar las opciones del plan');
+      opcionesPlanIso = await res.json();
+      return opcionesPlanIso;
+    }
+
+    function opcionesSelect(valores, actual, texto) {
+      return valores.map(v => `<option value="${escapeHtml(String(v))}" ${String(v) === String(actual) ? 'selected' : ''}>${escapeHtml(texto ? texto(v) : String(v))}</option>`).join('');
+    }
+
+    function formatoNca(v) { return Number(v).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 3 }); }
+
     async function abrirModalPlan(producto) {
       const p = producto ? catalogoCache.find(x => x.producto === producto) : null;
+      let op;
+      try { op = await cargarOpcionesPlan(); } catch (e) { return alert(e.message); }
       document.getElementById('modalTitle').textContent = p ? 'Editar Plan de Muestreo' : 'Agregar Plan de Muestreo';
       const body = `
-        <div class="modal-field"><label>Producto</label><input type="text" id="planProducto" value="${p ? escapeHtml(p.producto) : ''}" placeholder="Ej: TARJETA-XYZ" ${p ? 'readonly style="background:#f5f5f5;"' : ''}></div>
-        <div class="modal-field"><label>Nivel de Inspección</label><input type="text" id="planNivel" value="${p ? escapeHtml(p.nivel_inspeccion) : ''}" placeholder="Ej: II, S-3"></div>
-        <div class="modal-field"><label>NCA Críticos (%)</label><input type="number" step="0.01" id="planCriticos" value="${p ? p.nca_criticos : '0'}"></div>
-        <div class="modal-field"><label>NCA Mayores (%)</label><input type="number" step="0.01" id="planMayores" value="${p ? p.nca_mayores : '0'}"></div>
-        <div class="modal-field"><label>NCA Menores (%)</label><input type="number" step="0.01" id="planMenores" value="${p ? p.nca_menores : '0'}"></div>
+        <div class="modal-field"><label>Nombre del plan</label><input type="text" id="planProducto" value="${p ? escapeHtml(p.producto) : ''}" placeholder="Ej: Piezas plasticas" ${p ? 'readonly style="background:#f5f5f5;"' : ''}></div>
+        <div class="modal-field"><label>Nivel de Inspección</label><select id="planNivel">${opcionesSelect(op.niveles, p ? p.nivel_inspeccion : 'II')}</select></div>
+        <div class="modal-field"><label>Críticos</label><input type="text" value="Tolerancia cero (Ac 0 / Re 1)" readonly style="background:#f5f5f5;"><input type="hidden" id="planCriticos" value="0"></div>
+        <div class="modal-field"><label>NCA Mayores (%)</label><select id="planMayores">${opcionesSelect(op.ncas, p ? p.nca_mayores : 1, formatoNca)}</select></div>
+        <div class="modal-field"><label>NCA Menores (%)</label><select id="planMenores">${opcionesSelect(op.ncas, p ? p.nca_menores : 2.5, formatoNca)}</select></div>
       `;
       document.getElementById('modalBody').innerHTML = body;
       document.getElementById('modalConfirm').onclick = () => guardarPlan(producto);
@@ -927,6 +908,189 @@
         if (res.ok) await cargarCatPlanes();
         else { const err = await res.json().catch(() => ({})); alert('Error: ' + (err.error || 'No se pudo eliminar')); }
       } catch (e) { alert('Error de conexión'); }
+    }
+
+    // ======================== REFERENCIAS ISO (MIGRACIÓN #58) ========================
+    // Las mismas referencias del maestro de Caja roja (LAM/CIR/SUP/INY), más
+    // las viejas que ya existían en muestreos. Aquí se cambia, por una
+    // referencia, varias seleccionadas o TODAS las del filtro: el plan
+    // (nivel y NCA), el tipo de inspección (Normal/Reforzada/Reducida) y el
+    // estado. Se pagina en el servidor (100 por página) porque son miles.
+    const refEstado = { filtros: { q: '', prefijo: '', origen: 'maestro', plan: '', tipo: '', estado: '' }, pagina: 1, total: 0, porPagina: 100, filas: [], seleccion: new Set(), planes: [] };
+    let refBusquedaTimer = null;
+
+    function refQuery() {
+      const f = refEstado.filtros;
+      const qs = new URLSearchParams();
+      Object.keys(f).forEach(k => { if (f[k]) qs.set(k, f[k]); });
+      qs.set('pagina', refEstado.pagina);
+      return qs.toString();
+    }
+
+    async function cargarCatReferencias() {
+      const cont = document.getElementById('catalogoContainer');
+      cont.innerHTML = '<div class="rec-empty">Cargando referencias (la primera vez se sincronizan con el maestro de Caja roja)...</div>';
+      try {
+        const [op, resPlanes] = await Promise.all([
+          cargarOpcionesPlan(),
+          fetch(CATALOGO_ENDPOINTS.planes.listar, { headers: { 'Authorization': 'Bearer ' + token } })
+        ]);
+        refEstado.planes = resPlanes.ok ? await resPlanes.json() : [];
+        const f = refEstado.filtros;
+        const planesOpt = refEstado.planes.map(p => `<option value="${escapeHtml(p.producto)}" ${f.plan === p.producto ? 'selected' : ''}>${escapeHtml(p.producto)}</option>`).join('');
+        const tiposOpt = op.tipos.map(t => `<option value="${t}" ${f.tipo === t ? 'selected' : ''}>${t}</option>`).join('');
+        cont.innerHTML = `
+          <div class="ref-filtros">
+            <input type="search" id="refQ" placeholder="Buscar referencia o descripción" value="${escapeHtml(f.q)}" oninput="refBuscar()">
+            <select id="refPrefijo" onchange="refFiltrar()">
+              <option value="">Todos los prefijos</option>
+              ${['LAM', 'CIR', 'SUP', 'INY'].map(x => `<option ${f.prefijo === x ? 'selected' : ''}>${x}</option>`).join('')}
+            </select>
+            <select id="refOrigen" onchange="refFiltrar()">
+              <option value="maestro" ${f.origen === 'maestro' ? 'selected' : ''}>Maestro Caja roja</option>
+              <option value="otras" ${f.origen === 'otras' ? 'selected' : ''}>Otras (antiguas)</option>
+              <option value="" ${!f.origen ? 'selected' : ''}>Todas</option>
+            </select>
+            <select id="refPlan" onchange="refFiltrar()"><option value="">Todos los planes</option>${planesOpt}</select>
+            <select id="refTipo" onchange="refFiltrar()"><option value="">Todos los tipos</option>${tiposOpt}</select>
+            <select id="refEstadoF" onchange="refFiltrar()">
+              <option value="">Activas e inactivas</option>
+              <option value="Activo" ${f.estado === 'Activo' ? 'selected' : ''}>Activas</option>
+              <option value="Inactivo" ${f.estado === 'Inactivo' ? 'selected' : ''}>Inactivas</option>
+            </select>
+          </div>
+          <div class="ref-acciones">
+            <span id="refSelInfo"></span>
+            <select id="refCambioPlan"><option value="">Plan: sin cambio</option>${refEstado.planes.map(p => `<option value="${escapeHtml(p.producto)}">Plan: ${escapeHtml(p.producto)} (${escapeHtml(p.nivel_inspeccion)} · ${formatoNca(p.nca_mayores)}/${formatoNca(p.nca_menores)})</option>`).join('')}</select>
+            <select id="refCambioTipo"><option value="">Tipo: sin cambio</option>${op.tipos.map(t => `<option value="${t}">Tipo: ${t}</option>`).join('')}</select>
+            <select id="refCambioEstado"><option value="">Estado: sin cambio</option><option value="Activo">Estado: Activo</option><option value="Inactivo">Estado: Inactivo</option></select>
+            <button class="btn-small btn-edit" onclick="refAplicar(false)"><i class="fa-solid fa-check"></i> Aplicar a seleccionadas</button>
+            <button class="btn-small btn-edit" style="background:#555;" onclick="refAplicar(true)"><i class="fa-solid fa-filter"></i> Aplicar a todo el filtro</button>
+          </div>
+          <div id="refTabla"><div class="rec-empty">Cargando...</div></div>`;
+        await refCargarPagina();
+      } catch (e) {
+        cont.innerHTML = '<div class="rec-empty" style="color:red;">Error cargando referencias: ' + escapeHtml(e.message) + '</div>';
+      }
+    }
+
+    function refLeerFiltros() {
+      refEstado.filtros = {
+        q: document.getElementById('refQ').value.trim(),
+        prefijo: document.getElementById('refPrefijo').value,
+        origen: document.getElementById('refOrigen').value,
+        plan: document.getElementById('refPlan').value,
+        tipo: document.getElementById('refTipo').value,
+        estado: document.getElementById('refEstadoF').value,
+      };
+    }
+
+    function refBuscar() {
+      clearTimeout(refBusquedaTimer);
+      refBusquedaTimer = setTimeout(refFiltrar, 350);
+    }
+
+    function refFiltrar() {
+      refLeerFiltros();
+      refEstado.pagina = 1;
+      refEstado.seleccion.clear();
+      refCargarPagina();
+    }
+
+    function refIrPagina(delta) {
+      refEstado.pagina = Math.max(1, refEstado.pagina + delta);
+      refCargarPagina();
+    }
+
+    async function refCargarPagina() {
+      const cont = document.getElementById('refTabla');
+      if (!cont) return;
+      try {
+        const res = await fetch(CATALOGO_ENDPOINTS.referencias.listar + '?' + refQuery(), { headers: { 'Authorization': 'Bearer ' + token } });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error');
+        Object.assign(refEstado, { total: data.total, pagina: data.pagina, porPagina: data.porPagina, filas: data.filas || [] });
+        const todasMarcadas = refEstado.filas.length > 0 && refEstado.filas.every(r => refEstado.seleccion.has(r.nombre));
+        let html = '<div class="ref-tabla-wrap"><table class="admin-table"><thead><tr>'
+          + `<th><input type="checkbox" ${todasMarcadas ? 'checked' : ''} onchange="refMarcarPagina(this.checked)" title="Marcar esta página"></th>`
+          + '<th>Referencia</th><th>Descripción</th><th>Plan</th><th>Nivel</th><th>NCA may./men.</th><th>Tipo inspección</th><th>Estado</th></tr></thead><tbody>';
+        if (!refEstado.filas.length) html += '<tr><td colspan="8" style="text-align:center; color:#a0aec0; padding:25px;">No hay referencias con ese filtro</td></tr>';
+        refEstado.filas.forEach((r, i) => {
+          html += `<tr>
+            <td><input type="checkbox" data-i="${i}" ${refEstado.seleccion.has(r.nombre) ? 'checked' : ''} onchange="refMarcar(${i}, this.checked)"></td>
+            <td><strong>${escapeHtml(r.nombre)}</strong>${r.en_maestro ? '' : ' <span style="color:#a0aec0; font-size:11px;">(antigua)</span>'}</td>
+            <td class="ref-desc">${escapeHtml(r.descripcion || '')}</td>
+            <td>${escapeHtml(r.tipo_producto || '--')}</td>
+            <td>${escapeHtml(r.nivel_inspeccion || '--')}</td>
+            <td>${r.nca_mayores != null ? formatoNca(r.nca_mayores) + ' / ' + formatoNca(r.nca_menores) : '--'}</td>
+            <td><span class="chip-tipo ${escapeHtml(r.tipo_inspeccion || 'Normal')}">${escapeHtml(r.tipo_inspeccion || 'Normal')}</span></td>
+            <td>${badgeEstado(r.estado)}</td>
+          </tr>`;
+        });
+        html += '</tbody></table></div>';
+        const paginas = Math.max(1, Math.ceil(refEstado.total / refEstado.porPagina));
+        html += `<div class="ref-pie">
+          <span>${refEstado.total.toLocaleString('es-CO')} referencia(s) · página ${refEstado.pagina} de ${paginas}</span>
+          <span>
+            <button class="btn-cancel" ${refEstado.pagina <= 1 ? 'disabled' : ''} onclick="refIrPagina(-1)"><i class="fa-solid fa-chevron-left"></i> Anterior</button>
+            <button class="btn-cancel" ${refEstado.pagina >= paginas ? 'disabled' : ''} onclick="refIrPagina(1)">Siguiente <i class="fa-solid fa-chevron-right"></i></button>
+          </span>
+        </div>`;
+        cont.innerHTML = html;
+        refActualizarInfo();
+      } catch (e) {
+        cont.innerHTML = '<div class="rec-empty" style="color:red;">Error: ' + escapeHtml(e.message) + '</div>';
+      }
+    }
+
+    function refMarcar(i, marcado) {
+      const r = refEstado.filas[i];
+      if (!r) return;
+      if (marcado) refEstado.seleccion.add(r.nombre); else refEstado.seleccion.delete(r.nombre);
+      refActualizarInfo();
+    }
+
+    function refMarcarPagina(marcado) {
+      refEstado.filas.forEach((r, i) => refMarcar(i, marcado));
+      document.querySelectorAll('#refTabla tbody input[type=checkbox]').forEach(c => { c.checked = marcado; });
+    }
+
+    function refActualizarInfo() {
+      const el = document.getElementById('refSelInfo');
+      if (el) el.innerHTML = `<strong>${refEstado.seleccion.size}</strong> seleccionada(s). Cambiar a:`;
+    }
+
+    async function refAplicar(todoElFiltro) {
+      const cambios = {};
+      const plan = document.getElementById('refCambioPlan').value;
+      const tipo = document.getElementById('refCambioTipo').value;
+      const estado = document.getElementById('refCambioEstado').value;
+      if (plan) cambios.tipo_producto = plan;
+      if (tipo) cambios.tipo_inspeccion = tipo;
+      if (estado) cambios.estado = estado;
+      if (!Object.keys(cambios).length) return alert('Elige qué quieres cambiar (plan, tipo de inspección o estado).');
+      const payload = { cambios };
+      let cuantas;
+      if (todoElFiltro) {
+        refLeerFiltros();
+        payload.filtro = refEstado.filtros;
+        cuantas = refEstado.total;
+      } else {
+        if (!refEstado.seleccion.size) return alert('Marca al menos una referencia, o usa "Aplicar a todo el filtro".');
+        payload.nombres = Array.from(refEstado.seleccion);
+        cuantas = payload.nombres.length;
+      }
+      const resumen = [plan && 'plan ' + plan, tipo && 'inspección ' + tipo, estado && 'estado ' + estado].filter(Boolean).join(', ');
+      if (!confirm(`Vas a cambiar ${cuantas.toLocaleString('es-CO')} referencia(s): ${resumen}. ¿Continuar?`)) return;
+      try {
+        const res = await fetch(CATALOGO_ENDPOINTS.referencias.listar, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify(payload) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return alert('Error: ' + (data.error || 'No se pudo guardar'));
+        refEstado.seleccion.clear();
+        ['refCambioPlan', 'refCambioTipo', 'refCambioEstado'].forEach(id => { document.getElementById(id).value = ''; });
+        alert(`Listo: ${data.cantidad.toLocaleString('es-CO')} referencia(s) actualizadas.`);
+        await refCargarPagina();
+      } catch (e) { alert('Error de conexión: ' + e.message); }
     }
 
     // ======================== REGISTRO DE CAMBIOS (AUDITORÍA) ========================
@@ -1019,5 +1183,8 @@
     document.getElementById('loginPass').addEventListener('keypress', (e) => { if (e.key === 'Enter') doLogin(); });
     document.getElementById('loginUser').addEventListener('keypress', (e) => { if (e.key === 'Enter') doLogin(); });
   </script>
+  <script src="js/gestion/maestro.js"></script>
+  <script src="js/gestion/permisos-explicados.js"></script>
+  <script src="js/gestion/editor-roles.js"></script>
 </body>
 </html>

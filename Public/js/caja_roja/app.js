@@ -32,14 +32,30 @@ let usuarioActual = null;
   const K_AREA = 'cajaRoja.area';
   const K_USUARIO = 'cajaRoja.usuario';
 
-  const ORDEN_TIPOS = ['LAM', 'CIR', 'SUP', 'INY'];
-  const NOMBRE_TIPOS = { LAM: 'Lámpara', CIR: 'Circuito', SUP: 'Sin cablear', INY: 'Inyección' };
-  const VOLTAJES = ['24', '12', 'MUL'];
+  // 30/11/2026: las referencias vienen de la tabla única (todo el ERP), así
+  // que hay más tipos además de LAM, CIR, SUP e INY. Los tipos que son un
+  // número (1048DR, 2015D...) se muestran con la descripción de su primera
+  // referencia (ver descTipo).
+  const ORDEN_TIPOS = ['LAM', 'CIR', 'SUP', 'INY', 'CRO', 'COM', 'MET', 'BOL', 'CAB'];
+  const NOMBRE_TIPOS = {
+    LAM: 'Lámpara', CIR: 'Circuito', SUP: 'Sin cablear', INY: 'Inyección',
+    CRO: 'Cromado', COM: 'Componente', MET: 'Metalizado', BOL: 'Bolsa', CAB: 'Cable',
+    POL: 'Polímero', ARM: 'Armado', PIG: 'Pigmento', LAS: 'Soporte metálico', REP: 'Repuesto',
+    ORN: 'Perfil', RES: 'Resina', STI: 'Sticker', MAT: 'Material', PUR: 'Sin cromar',
+    EST: 'Estaño', PIC: 'Catalizador', SERCP: 'Servicio', DIO: 'Diodo', MP: 'Materia prima',
+    MUE: 'Muestra', OR: 'Oring',
+  };
+  let descTipo = new Map();
+  const VOLTAJES = ['24', '12', 'MUL', 'MULTI'];
   const SIN_VOLTAJE = 'Sin voltaje';
   const SIN_COLOR = 'Sin color';
   // AH, RS y PC están pendientes de confirmar: se muestran solo con su código.
   const COLORES = { AM: 'Amarillo', RO: 'Rojo', AZ: 'Azul', BL: 'Blanco', VE: 'Verde', MO: 'Morado', HU: 'Humo', CR: 'Cristal' };
   const MAX_LISTA = 200;
+  // 27/11/2026 (pedido por Julio): más de esta cantidad en un solo registro
+  // pide confirmación. El 26/11 entraron dos registros de 2.311 y 2.008
+  // piezas que parecen un número de lote escrito en Cantidad.
+  const CANTIDAD_CONFIRMAR = 100;
   const LOTE_ENVIO = 100;
 
   // ---------------------------------------------------------------- estado
@@ -115,6 +131,13 @@ let usuarioActual = null;
   function interpretar(ref) {
     const seg = ref.split('/');
     const tipo = seg[0];
+    // 30/11/2026: las del ERP que empiezan por número (1036H/AHAM/12,
+    // 1007AP EXP...) no tienen tipo de letras: el primer pedazo es el modelo.
+    if (/\d/.test(tipo)) {
+      let fin = seg.length, voltaje = SIN_VOLTAJE;
+      if (seg.length > 1 && VOLTAJES.includes(seg[seg.length - 1])) { voltaje = seg[seg.length - 1]; fin = seg.length - 1; }
+      return { tipo, modelo: tipo, numero: tipo.replace(/\s+/g, ''), color: seg.slice(1, fin).join('/') || SIN_COLOR, voltaje };
+    }
     let iModelo = seg.findIndex((s, i) => i > 0 && /\d/.test(s));
     if (iModelo === -1) iModelo = Math.min(1, seg.length - 1);
     const numeroModelo = seg[iModelo] || '';
@@ -144,6 +167,8 @@ let usuarioActual = null;
 
   function cargarItems(lista) {
     items = (lista || []).map(([id, ref, desc]) => Object.assign({ id, ref, desc }, interpretar(ref)));
+    descTipo = new Map();
+    for (const it of items) if (!descTipo.has(it.tipo)) descTipo.set(it.tipo, it.desc || '');
     $('crMaestroVacio').style.display = items.length ? 'none' : 'block';
   }
 
@@ -179,7 +204,9 @@ let usuarioActual = null;
   function candidatos() {
     const q = $('crBuscar').value.trim().toUpperCase().replace(/\s+/g, '');
     if (!q) return [];
-    let lista = items.filter(it => it.numero.startsWith(q) || it.modelo.startsWith(q));
+    // 30/11/2026: también las que empiezan por lo escrito (1048DR/..., CRO/...).
+    let lista = items.filter(it => it.numero.startsWith(q) || it.modelo.startsWith(q) ||
+      it.tipo.replace(/\s+/g, '').startsWith(q) || it.ref.replace(/\s+/g, '').startsWith(q));
     if (!lista.length) lista = items.filter(it => it.ref.includes(q));
     return lista;
   }
@@ -211,12 +238,18 @@ let usuarioActual = null;
   }
 
   function etiquetaOpcion(clave, valor) {
-    if (clave === 'tipo') return `<b>${esc(valor)}</b><small>${esc(NOMBRE_TIPOS[valor] || '')}</small>`;
+    if (clave === 'tipo') {
+      const nombre = NOMBRE_TIPOS[valor] || (descTipo.get(valor) || '').slice(0, 28);
+      return `<b>${esc(valor)}</b><small>${esc(nombre)}</small>`;
+    }
     if (clave === 'color') {
       const nombre = nombreColor(valor);
       return `<b>${esc(valor)}</b>${nombre && nombre !== valor ? `<small>${esc(nombre)}</small>` : ''}`;
     }
-    if (clave === 'voltaje') return `<b>${esc(valor === 'MUL' ? 'MUL' : valor === SIN_VOLTAJE ? valor : valor + ' V')}</b>${valor === 'MUL' ? '<small>Multivoltaje</small>' : ''}`;
+    if (clave === 'voltaje') {
+      const multi = valor === 'MUL' || valor === 'MULTI';
+      return `<b>${esc(multi || valor === SIN_VOLTAJE ? valor : valor + ' V')}</b>${multi ? '<small>Multivoltaje</small>' : ''}`;
+    }
     return `<b>${esc(valor)}</b>`;
   }
 
@@ -273,7 +306,7 @@ let usuarioActual = null;
     $('crFinalRef').textContent = it.ref;
     if (cambio) {
       $('crErrorRegistro').textContent = '';
-      setTimeout(() => $('crLote').focus(), 30);
+      setTimeout(() => $('crCantidad').focus(), 30); // 26/11/2026: primero Cantidad, el lote va de último
     }
   }
 
@@ -287,6 +320,18 @@ let usuarioActual = null;
   }
 
   // ---------------------------------------------------------- registrar
+  function confirmarCantidad(cantidad, ref) {
+    if (cantidad <= CANTIDAD_CONFIRMAR) return true;
+    return confirm(`¿Seguro que son ${numero(cantidad)} piezas de ${ref}?\n\nRevisa que no sea el número del lote escrito en Cantidad.`);
+  }
+
+  // 25/11/2026 (pedido por Julio): el lote ya no es obligatorio. Un
+  // registro sin lote se guarda con el lote vacío y se muestra "Sin lote".
+  function textoLote(lote, mayuscula) {
+    if (lote) return (mayuscula ? 'Lote ' : 'lote ') + lote;
+    return mayuscula ? 'Sin lote' : 'sin lote';
+  }
+
   function registrar() {
     const err = $('crErrorRegistro');
     err.textContent = '';
@@ -297,13 +342,13 @@ let usuarioActual = null;
     const cantidad = Number($('crCantidad').value);
     if (!fecha) { err.textContent = 'Elige la fecha.'; $('crFecha').focus(); return; }
     if (!area) { err.textContent = 'Elige el área.'; $('crArea').focus(); return; }
-    if (!lote) { err.textContent = 'El lote es obligatorio.'; $('crLote').focus(); return; }
     if (!Number.isInteger(cantidad) || cantidad < 1) { err.textContent = 'Escribe una cantidad entera mayor que 0.'; $('crCantidad').focus(); return; }
+    if (!confirmarCantidad(cantidad, itemFinal.ref)) { $('crCantidad').focus(); $('crCantidad').select(); return; }
 
     // Evita el doble toque: misma referencia, lote, área y fecha hace menos de 2 minutos.
     const hace2min = Date.now() - 2 * 60 * 1000;
     const repetido = recientes.find(r => r.referencia === itemFinal.ref && r.lote === lote && r.area === area && r.fecha === fecha && r.creadoMs > hace2min);
-    if (repetido && !confirm(`Ya registraste ${itemFinal.ref} lote ${lote} hace un momento (${repetido.cantidad} und). ¿Registrar otra vez?`)) return;
+    if (repetido && !confirm(`Ya registraste ${itemFinal.ref} ${textoLote(lote)} hace un momento (${repetido.cantidad} und). ¿Registrar otra vez?`)) return;
 
     const registro = {
       uid: nuevoUid(),
@@ -321,7 +366,7 @@ let usuarioActual = null;
     recientes = recientes.slice(0, 10);
     guardar(K_RECIENTES, recientes);
 
-    toast(`<i class="fa-solid fa-check"></i> ${esc(registro.referencia)} · Lote ${esc(lote)} · ${numero(cantidad)} und`, 'ok');
+    toast(`<i class="fa-solid fa-check"></i> ${esc(registro.referencia)} · ${esc(textoLote(lote, true))} · ${numero(cantidad)} und`, 'ok');
     if (!guardado) toast('<i class="fa-solid fa-triangle-exclamation"></i> No se pudo guardar en la tablet. No cierres la página hasta que se envíe.', 'error');
     limpiarBusqueda();
     pintarRecientes();
@@ -329,6 +374,7 @@ let usuarioActual = null;
   }
 
   // ------------------------------------------------- envío al servidor
+  let avisoWhatsappMostrado = false;
   async function enviarPendientes() {
     const porEnviar = pendientes.filter(p => p.estado === 'pendiente');
     if (enviando || !porEnviar.length || sesionVencida) { actualizarAviso(); return; }
@@ -360,6 +406,13 @@ let usuarioActual = null;
           else p.estado = 'enviado';
           const rec = recientes.find(x => x.uid === resultado.uid);
           if (rec) { rec.estado = p.estado; rec.error = p.error; }
+        }
+        // 02/12/2026: el servidor manda un mensaje al WhatsApp de quien
+        // registró. Si no se pudo (sin teléfono), se avisa una sola vez.
+        const w = r.data.whatsapp;
+        if (w && !w.programado && !avisoWhatsappMostrado) {
+          avisoWhatsappMostrado = true;
+          toast(`<i class="fa-brands fa-whatsapp"></i> ${esc(w.motivo || 'No se pudo enviar a tu WhatsApp')}`, 'error');
         }
         pendientes = pendientes.filter(p => p.estado !== 'enviado');
         guardar(K_PENDIENTES, pendientes);
@@ -434,7 +487,7 @@ let usuarioActual = null;
       <div class="cr-reciente">
         <span class="cr-rec-hora">${esc(r.hora_registro.slice(0, 5))}</span>
         <span class="cr-rec-ref">${esc(r.referencia)}</span>
-        <span class="cr-rec-lote">Lote ${esc(r.lote)}</span>
+        <span class="cr-rec-lote">${esc(textoLote(r.lote, true))}</span>
         <span class="cr-rec-cant">${numero(r.cantidad)} und</span>
         <span class="cr-rec-area">${esc(r.area)}</span>
         ${etiquetas[r.estado] || ''}
@@ -476,10 +529,29 @@ let usuarioActual = null;
       [r.referencia, r.lote, r.usuario_nombre, r.descripcion, r.f120_id, r.area].some(v => String(v || '').toUpperCase().includes(q)));
   }
 
+  // Rendimiento (01/12/2026): el filtro de texto espera a que se deje de
+  // escribir (FILTRO_ESPERA_MS) y no vuelve a pintar si el texto filtrado no
+  // cambió. pintarTabla() recuerda con qué texto pintó la última vez.
+  const FILTRO_ESPERA_MS = 280;
+  let textoFiltroPintado = null;
+  let esperaFiltroTexto = null;
+  const textoFiltroActual = () => $('crFiltroTexto').value.trim().toUpperCase();
+  function filtrarTextoConEspera() {
+    clearTimeout(esperaFiltroTexto);
+    esperaFiltroTexto = setTimeout(() => {
+      if (textoFiltroActual() === textoFiltroPintado) return;
+      pintarTabla();
+    }, FILTRO_ESPERA_MS);
+  }
+
   function pintarTabla() {
+    textoFiltroPintado = textoFiltroActual();
     const filas = filasVisibles();
     const puedeEliminar = tienePermiso('caja_roja.gestion');
-    document.querySelectorAll('.cr-col-acc').forEach(c => { c.style.display = puedeEliminar ? '' : 'none'; });
+    // MIGRACIÓN #64: la columna de acciones también se ve para quien puede
+    // editar sus propios registros.
+    const hayAcciones = puedeEliminar || tienePermiso('caja_roja.registrar');
+    document.querySelectorAll('.cr-col-acc').forEach(c => { c.style.display = hayAcciones ? '' : 'none'; });
     if (!filas.length) {
       $('crTablaCuerpo').innerHTML = '<tr><td colspan="11" class="cr-cargando">No hay registros con esos filtros.</td></tr>';
     } else {
@@ -491,11 +563,11 @@ let usuarioActual = null;
           <td>${esc(r.area)}</td>
           <td class="desc">${esc(r.usuario_nombre)}</td>
           <td class="dato">${esc(r.f120_id)}</td>
-          <td class="dato">${esc(r.referencia)}${r.local ? ` <span class="cr-estado ${r.estado === 'rechazado' ? 'err' : 'pend'}">${r.estado === 'rechazado' ? 'Rechazado' : 'Por enviar'}</span>` : ''}</td>
+          <td class="dato">${esc(r.referencia)}${r.local ? ` <span class="cr-estado ${r.estado === 'rechazado' ? 'err' : 'pend'}">${r.estado === 'rechazado' ? 'Rechazado' : 'Por enviar'}</span>` : ''}${!r.local && r.editado_en ? ` <button type="button" class="cr-estado edit" data-editado="${r.id}" title="${esc(textoEditado(r))}">Editado</button>` : ''}${!r.local && !r.maestro_id ? ' <span class="cr-estado sinenlace" title="La referencia no está en la tabla de referencias del ERP. Edítala para elegir una que sí esté.">Sin enlazar</span>' : ''}</td>
           <td class="desc">${esc(r.descripcion)}</td>
-          <td class="dato">${esc(r.lote)}</td>
+          <td class="dato">${r.lote ? esc(r.lote) : '<span style="color:#a0aec0">Sin lote</span>'}</td>
           <td class="num">${numero(r.cantidad)}</td>
-          <td class="cr-col-acc"${puedeEliminar ? '' : ' style="display:none"'}>${!r.local && puedeEliminar ? `<button type="button" class="cr-btn-icono" data-eliminar="${r.id}" title="Eliminar registro" aria-label="Eliminar registro"><i class="fa-solid fa-trash"></i></button>` : ''}</td>
+          <td class="cr-col-acc"${hayAcciones ? '' : ' style="display:none"'}>${puedeEditar(r) ? `<button type="button" class="cr-btn-icono cr-btn-editar" data-editar="${r.id}" title="Editar registro" aria-label="Editar registro"><i class="fa-solid fa-pen"></i></button>` : ''}${!r.local && puedeEliminar ? `<button type="button" class="cr-btn-icono" data-eliminar="${r.id}" title="Eliminar registro" aria-label="Eliminar registro"><i class="fa-solid fa-trash"></i></button>` : ''}</td>
         </tr>`).join('');
     }
     const total = filas.reduce((s, r) => s + Number(r.cantidad || 0), 0);
@@ -503,10 +575,108 @@ let usuarioActual = null;
     $('crTotalCant').textContent = numero(total);
   }
 
+  // ------------------------------------------- editar (MIGRACIÓN #64)
+  // 'gestion' edita cualquier registro; 'registrar' solo los que cargó él.
+  // El servidor vuelve a comprobarlo.
+  function puedeEditar(r) {
+    if (r.local) return false;
+    if (tienePermiso('caja_roja.gestion')) return true;
+    return tienePermiso('caja_roja.registrar') && !!usuarioActual && Number(r.usuario_id) === Number(usuarioActual.id);
+  }
+
+  function textoEditado(r) {
+    let cuando = '';
+    try { cuando = new Date(r.editado_en).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }); } catch (e) { cuando = r.editado_en; }
+    return `Editado por ${r.editado_por_nombre || '—'} el ${cuando}`;
+  }
+
+  let edicionId = null;
+  let edicionRef = null;
+
+  function elegirRefEdicion(ref) {
+    edicionRef = ref;
+    $('crEdRefSel').innerHTML = `${esc(ref.ref)}<small>${esc(ref.desc || '')}</small>`;
+    $('crEdBuscar').value = '';
+    $('crEdLista').innerHTML = '';
+  }
+
+  function buscarEnEdicion() {
+    const q = $('crEdBuscar').value.trim().toUpperCase().replace(/\s+/g, '');
+    if (q.length < 2) { $('crEdLista').innerHTML = q ? '<div class="cr-ed-nota">Escribe al menos 2 caracteres.</div>' : ''; return; }
+    const hallados = items.filter(it => it.ref.replace(/\s+/g, '').includes(q)).slice(0, 30);
+    $('crEdLista').innerHTML = hallados.length
+      ? hallados.map(it => `<button type="button" class="cr-ed-opcion" data-ref="${esc(it.ref)}">${esc(it.ref)}<small>${esc(it.desc || '')}</small></button>`).join('')
+      : '<div class="cr-ed-nota">No hay referencias del maestro con ese número.</div>';
+  }
+
+  function abrirEdicion(id) {
+    const r = registrosServidor.find(x => String(x.id) === String(id));
+    if (!r || !puedeEditar(r)) return;
+    edicionId = r.id;
+    $('crEdInfo').textContent = `Registrado por ${r.usuario_nombre || '—'} el ${fechaCorta(r.fecha)}${r.hora_registro ? ' a las ' + r.hora_registro.slice(0, 5) : ''}`
+      + (r.editado_en ? ` · ${textoEditado(r)}` : '');
+    $('crEdFecha').value = r.fecha;
+    $('crEdArea').value = r.area;
+    elegirRefEdicion({ ref: r.referencia, id: r.f120_id, desc: r.descripcion });
+    $('crEdCantidad').value = r.cantidad;
+    $('crEdLote').value = r.lote || '';
+    $('crEdError').textContent = '';
+    $('crEdGuardar').disabled = false;
+    $('crModalEditar').style.display = 'flex';
+    setTimeout(() => $('crEdCantidad').focus(), 30);
+  }
+
+  function cerrarEdicion() {
+    $('crModalEditar').style.display = 'none';
+    edicionId = null;
+    edicionRef = null;
+  }
+
+  async function guardarEdicion() {
+    if (edicionId == null) return;
+    const err = $('crEdError');
+    err.textContent = '';
+    const fecha = $('crEdFecha').value;
+    const area = $('crEdArea').value;
+    const cantidad = Number($('crEdCantidad').value);
+    const lote = $('crEdLote').value.trim().toUpperCase();
+    if (!fecha) { err.textContent = 'Elige la fecha.'; $('crEdFecha').focus(); return; }
+    if (!area) { err.textContent = 'Elige el área.'; $('crEdArea').focus(); return; }
+    if (!edicionRef) { err.textContent = 'Elige la referencia.'; $('crEdBuscar').focus(); return; }
+    if (!Number.isInteger(cantidad) || cantidad < 1) { err.textContent = 'Escribe una cantidad entera mayor que 0.'; $('crEdCantidad').focus(); return; }
+    if (!confirmarCantidad(cantidad, edicionRef.ref)) { $('crEdCantidad').focus(); $('crEdCantidad').select(); return; }
+    $('crEdGuardar').disabled = true;
+    try {
+      const { res, data } = await api('/api/caja-roja/registros/' + encodeURIComponent(edicionId), {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fecha, area, referencia: edicionRef.ref, cantidad, lote }),
+      });
+      if (!res.ok) { err.textContent = (data && data.error) || 'No se pudo guardar.'; return; }
+      if (data.sinCambios) { cerrarEdicion(); toast('No hubo cambios.', 'ok'); return; }
+      const nuevo = data.registro;
+      registrosServidor = registrosServidor.map(x => (String(x.id) === String(nuevo.id) ? Object.assign({}, x, nuevo) : x));
+      // Si está en "Últimos registros" de esta tablet, se actualiza también.
+      const rec = recientes.find(x => x.uid === nuevo.uid);
+      if (rec) {
+        Object.assign(rec, { fecha: nuevo.fecha, area: nuevo.area, referencia: nuevo.referencia, descripcion: nuevo.descripcion, f120_id: nuevo.f120_id, lote: nuevo.lote, cantidad: nuevo.cantidad });
+        guardar(K_RECIENTES, recientes);
+        pintarRecientes();
+      }
+      cerrarEdicion();
+      pintarTabla();
+      toast(`<i class="fa-solid fa-check"></i> Registro actualizado: ${esc(nuevo.referencia)} · ${esc(textoLote(nuevo.lote, true))} · ${numero(nuevo.cantidad)} und`, 'ok');
+    } catch (e) {
+      marcarConexion(false);
+      err.textContent = 'Sin conexión: no se puede editar ahora. Intenta cuando vuelva la conexión.';
+    } finally {
+      $('crEdGuardar').disabled = false;
+    }
+  }
+
   async function eliminar(id) {
     const r = registrosServidor.find(x => String(x.id) === String(id));
     if (!r) return;
-    if (!confirm(`¿Eliminar el registro de ${r.referencia}, lote ${r.lote} (${r.cantidad} und)?`)) return;
+    if (!confirm(`¿Eliminar el registro de ${r.referencia}, ${textoLote(r.lote)} (${r.cantidad} und)?`)) return;
     try {
       const { res, data } = await api('/api/caja-roja/registros/' + encodeURIComponent(id), { method: 'DELETE' });
       if (!res.ok) { toast(esc((data && data.error) || 'No se pudo eliminar'), 'error'); return; }
@@ -539,28 +709,7 @@ let usuarioActual = null;
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
 
-  async function subirMaestro(archivo) {
-    if (!archivo) return;
-    // El ERP suele exportar en Windows-1252; si el texto no es UTF-8 válido
-    // se vuelve a leer con esa codificación para no dañar las tildes.
-    const buf = await archivo.arrayBuffer();
-    let texto;
-    try { texto = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
-    catch (e) { texto = new TextDecoder('windows-1252').decode(buf); }
-    try {
-      const { res, data } = await api('/api/caja-roja/maestro', {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: texto,
-      });
-      if (!res.ok) { toast(esc((data && data.error) || 'No se pudo cargar el maestro'), 'error'); return; }
-      toast(`<i class="fa-solid fa-check"></i> Maestro actualizado: ${numero(data.total)} referencias`, 'ok');
-      await actualizarMaestro();
-    } catch (e) {
-      marcarConexion(false);
-      toast('Sin conexión: no se puede cargar el maestro ahora.', 'error');
-    } finally {
-      $('crArchivoMaestro').value = '';
-    }
-  }
+  // 30/11/2026: se quitó subirMaestro(): las referencias se cargan en Gestión -> Referencias.
 
 
   // ------------------------------------------------------ reporte semanal
@@ -600,6 +749,19 @@ let usuarioActual = null;
     if (!total) return '0 %';
     const v = (parte / total) * 100;
     return (v < 10 ? v.toFixed(1) : Math.round(v)).toString().replace('.', ',') + ' %';
+  }
+
+  // 27/11/2026: variación contra la semana anterior como píldora con flecha.
+  // Subir es desfavorable (rojo), bajar es mejora (verde); la flecha y el
+  // signo la distinguen también sin color.
+  function variacionHtml(actual, anterior, unidad) {
+    actual = Number(actual) || 0; anterior = Number(anterior) || 0;
+    if (!actual && !anterior) return '<span class="cr-var cr-var-igual">—</span>';
+    if (!anterior) return '<span class="cr-var cr-var-sube" title="La semana anterior no tuvo registros">Nueva</span>';
+    const dif = actual - anterior;
+    if (!dif) return '<span class="cr-var cr-var-igual"><i class="fa-solid fa-equals"></i> Igual</span>';
+    const sube = dif > 0;
+    return `<span class="cr-var ${sube ? 'cr-var-sube' : 'cr-var-baja'}" title="${sube ? '+' : '-'}${numero(Math.abs(dif))} ${unidad || 'piezas'} frente a la semana anterior (${numero(anterior)})"><i class="fa-solid fa-arrow-${sube ? 'up' : 'down'}"></i> ${porcentaje(Math.abs(dif), anterior)}</span>`;
   }
 
   function moverSemana(n) {
@@ -659,7 +821,17 @@ let usuarioActual = null;
         ? `<i class="fa-solid ${icono}"></i> Igual que la semana anterior (${numero(ant)})`
         : `<i class="fa-solid ${icono}"></i> ${porcentaje(Math.abs(dif), ant)} ${palabra} que la semana anterior (${numero(ant)})`;
     }
+    // 27/11/2026: la comparación va como píldora (sube en rojo, baja en verde).
+    if (ant && t.piezas) comp = `${variacionHtml(t.piezas, ant)} vs. semana anterior (${numero(ant)})`;
     $('crKpiComparacion').innerHTML = comp;
+    const prom = d.promedioAnterior;
+    $('crKpiPromedio').textContent = prom
+      ? `Promedio de ${prom.semanas === 1 ? 'la semana anterior' : `las ${prom.semanas} semanas anteriores`}: ${numero(prom.piezas)}`
+      : '';
+    const antReg = d.anterior ? d.anterior.registros : 0;
+    const antRefs = d.anterior ? d.anterior.referencias : 0;
+    $('crKpiRegistrosVar').innerHTML = antReg ? `${variacionHtml(t.registros, antReg, 'registros')} vs. sem. ant. (${numero(antReg)})` : '';
+    $('crKpiRefsVar').innerHTML = antRefs ? `${variacionHtml(t.referencias, antRefs, 'referencias')} vs. sem. ant. (${numero(antRefs)})` : '';
     $('crKpiRegistros').textContent = numero(t.registros);
     $('crKpiLotes').textContent = t.lotes === 1 ? '1 lote' : `${numero(t.lotes)} lotes`;
     $('crKpiRefs').textContent = numero(t.referencias);
@@ -669,10 +841,53 @@ let usuarioActual = null;
     $('crKpiFabrica').textContent = fab ? fab.area : '—';
     $('crKpiFabricaSub').textContent = fab ? `${numero(fab.piezas)} piezas · ${porcentaje(fab.piezas, t.piezas)} del total` : '';
 
+    pintarTendencia();
+    pintarHallazgos();
     pintarGraficaDias();
     pintarGraficaFabricas();
     pintarTopReferencias();
     pintarMatriz();
+  }
+
+  // Tendencia de 8 semanas (la del reporte es la última). Tocar una barra
+  // abre esa semana. La línea roja punteada es el promedio de las semanas
+  // anteriores que tuvieron registros (utils/cajaRojaHallazgos.js).
+  const ALTO_TENDENCIA = 150;
+  function pintarTendencia() {
+    const ten = repDatos.tendencia;
+    const prom = repDatos.promedioAnterior;
+    if (!Array.isArray(ten) || !ten.length) {
+      $('crTendLeyenda').innerHTML = '';
+      $('crGrafTendencia').innerHTML = '<div class="cr-lista-vacia">No hay datos de tendencia.</div>';
+      return;
+    }
+    const n = ten.length;
+    const max = Math.max(1, ...ten.map(s => s.piezas), prom ? prom.piezas : 0) * 1.12;
+    $('crTendLeyenda').innerHTML = '<span><i class="cr-ley cr-ley-actual"></i>Semana del reporte</span><span><i class="cr-ley cr-ley-ant"></i>Semana anterior</span>'
+      + (prom ? `<span><i class="cr-ley cr-ley-prom"></i>Promedio ${prom.semanas === 1 ? 'semana anterior' : `${prom.semanas} semanas anteriores`}: <strong>${numero(prom.piezas)}</strong></span>` : '');
+    const linea = prom ? `<div class="cr-tend-prom" style="bottom:${((prom.piezas / max) * ALTO_TENDENCIA).toFixed(1)}px"></div>` : '';
+    const columnas = ten.map((s, i) => {
+      const clase = i === n - 1 ? ' actual' : i === n - 2 ? ' anterior' : '';
+      const alto = s.piezas ? Math.max(2, (s.piezas / max) * ALTO_TENDENCIA) : 0;
+      const texto = `Semana ${s.semana}, ${fechaCorta(s.desde)} al ${fechaCorta(s.hasta)}: ${numero(s.piezas)} piezas`;
+      return `<button type="button" class="cr-tend-col${clase}" data-desde="${esc(s.desde)}" title="${texto}" aria-label="${texto}">
+        <span class="cr-tend-valor">${s.piezas ? numero(s.piezas) : '—'}</span>
+        <span class="cr-tend-barra" style="height:${alto.toFixed(1)}px"></span>
+      </button>`;
+    }).join('');
+    const eje = ten.map((s, i) => `<span class="${i === n - 1 ? 'actual' : ''}"><strong>S${s.semana}</strong>${esc(s.desde.slice(8, 10))}/${esc(s.desde.slice(5, 7))}</span>`).join('');
+    $('crGrafTendencia').innerHTML = `<div class="cr-tend-area">${linea}${columnas}</div><div class="cr-tend-eje">${eje}</div>`;
+  }
+
+  function pintarHallazgos() {
+    const lista = Array.isArray(repDatos.hallazgos) ? repDatos.hallazgos : [];
+    const ETIQUETAS = { alerta: 'Alerta', mejora: 'Mejora', dato: 'Dato' };
+    $('crHallazgos').innerHTML = lista.length
+      ? lista.map(h => {
+        const tipo = ETIQUETAS[h.tipo] ? h.tipo : 'dato';
+        return `<li><span class="cr-tag cr-tag-${tipo}">${ETIQUETAS[tipo]}</span><span>${esc(h.texto)}</span></li>`;
+      }).join('')
+      : '<li class="cr-lista-vacia">Sin datos para comparar.</li>';
   }
 
   function diasSemana() {
@@ -703,11 +918,14 @@ let usuarioActual = null;
     });
     const max = Math.max(1, ...lista.map(f => f.piezas));
     const total = repDatos.totales.piezas;
+    const antArea = {};
+    ((repDatos.anterior && repDatos.anterior.porArea) || []).forEach(r => { antArea[r.area] = r.piezas; });
     $('crGrafFabricas').innerHTML = lista.map(f => `
-      <div class="cr-bh" title="${esc(f.area)}: ${numero(f.piezas)} piezas en ${numero(f.registros)} registro(s)">
+      <div class="cr-bh" title="${esc(f.area)}: ${numero(f.piezas)} piezas en ${numero(f.registros)} registro(s) · semana anterior: ${numero(antArea[f.area] || 0)}">
         <span class="cr-bh-nombre">${esc(f.area)}</span>
         <div class="cr-bh-pista"><div class="cr-bh-barra" style="width:${f.piezas ? Math.max(1, (f.piezas / max) * 100) : 0}%"></div></div>
         <span class="cr-bh-valor">${numero(f.piezas)}<small>${porcentaje(f.piezas, total)}</small></span>
+        <span class="cr-bh-var">${variacionHtml(f.piezas, antArea[f.area] || 0)}</span>
       </div>`).join('');
   }
 
@@ -716,20 +934,31 @@ let usuarioActual = null;
     const total = repDatos.totales.piezas;
     const visibles = repVerTodas ? lista : lista.slice(0, TOP_INICIAL);
     const max = Math.max(1, ...lista.map(r => r.piezas));
+    // 27/11/2026: semana anterior, variación y % acumulado (Pareto).
+    const antRef = {};
+    ((repDatos.anterior && repDatos.anterior.porReferencia) || []).forEach(r => { antRef[r.referencia] = r.piezas; });
+    let acumulado = 0;
     const btn = $('crRepVerTodas');
     btn.style.display = lista.length > TOP_INICIAL ? '' : 'none';
     btn.textContent = repVerTodas ? `Ver solo las ${TOP_INICIAL} primeras` : `Ver todas (${numero(lista.length)})`;
-    $('crRepTopCuerpo').innerHTML = visibles.length ? visibles.map((r, i) => `
+    $('crRepTopCuerpo').innerHTML = visibles.length ? visibles.map((r, i) => {
+      acumulado += r.piezas;
+      const ant = antRef[r.referencia] || 0;
+      return `
       <tr>
         <td class="num">${i + 1}</td>
         <td class="dato">${esc(r.referencia)}</td>
         <td class="desc">${esc(r.descripcion)}</td>
         <td class="cr-col-barra"><div class="cr-celda-barra"><div class="cr-celda-barra-pista"><div style="width:${Math.max(1, (r.piezas / max) * 100)}%"></div></div><span>${numero(r.piezas)}</span></div></td>
+        <td class="num${ant ? '' : ' cero'}">${ant ? numero(ant) : '—'}</td>
+        <td class="num">${variacionHtml(r.piezas, ant)}</td>
         <td class="num">${porcentaje(r.piezas, total)}</td>
+        <td class="num">${porcentaje(acumulado, total)}</td>
         <td class="num">${numero(r.registros)}</td>
         <td class="num">${numero(r.lotes)}</td>
-      </tr>`).join('')
-      : '<tr><td colspan="7" class="cr-cargando">No hubo registros en esta semana.</td></tr>';
+      </tr>`;
+    }).join('')
+      : '<tr><td colspan="10" class="cr-cargando">No hubo registros en esta semana.</td></tr>';
   }
 
   function pintarMatriz() {
@@ -739,15 +968,82 @@ let usuarioActual = null;
     for (const r of repDatos.porFechaArea) mapa[r.fecha + '|' + r.area] = r.piezas;
     $('crRepMatrizCabeza').innerHTML = `<tr><th>Día</th>${columnas.map(c => `<th class="num">${esc(c)}</th>`).join('')}${columnas.length > 1 ? '<th class="num">Total</th>' : ''}</tr>`;
     const totCol = columnas.map(() => 0);
+    // 27/11/2026: cada celda se colorea según cuántas piezas tiene (más
+    // oscuro = más piezas), para ver de un vistazo dónde se concentró.
+    let maxCelda = 1;
+    diasSemana().forEach(dd => columnas.forEach(c => { maxCelda = Math.max(maxCelda, mapa[textoDia(dd) + '|' + c] || 0); }));
+    const celda = (v) => {
+      if (!v) return '<td class="num cero">—</td>';
+      const t = v / maxCelda;
+      return `<td class="num cr-calor${t > 0.55 ? ' fuerte' : ''}" style="background:rgba(44,67,162,${(0.08 + t * 0.82).toFixed(2)})">${numero(v)}</td>`;
+    };
     const filas = diasSemana().map((dd, i) => {
       const f = textoDia(dd);
       const vals = columnas.map((c, k) => { const v = mapa[f + '|' + c] || 0; totCol[k] += v; return v; });
       const tot = vals.reduce((a, b) => a + b, 0);
-      return `<tr><td>${DIAS_CORTOS[i]} ${fechaCorta(f)}</td>${vals.map(v => `<td class="num${v ? '' : ' cero'}">${v ? numero(v) : '—'}</td>`).join('')}${columnas.length > 1 ? `<td class="num total">${tot ? numero(tot) : '—'}</td>` : ''}</tr>`;
+      return `<tr><td>${DIAS_CORTOS[i]} ${fechaCorta(f)}</td>${vals.map(celda).join('')}${columnas.length > 1 ? `<td class="num total">${tot ? numero(tot) : '—'}</td>` : ''}</tr>`;
     });
     const granTotal = totCol.reduce((a, b) => a + b, 0);
     filas.push(`<tr class="cr-fila-total"><td>Total semana</td>${totCol.map(v => `<td class="num">${numero(v)}</td>`).join('')}${columnas.length > 1 ? `<td class="num">${numero(granTotal)}</td>` : ''}</tr>`);
     $('crRepMatrizCuerpo').innerHTML = filas.join('');
+  }
+
+
+  // ------------------------------------------ resumen semanal en PDF
+  // Pedido por Julio (27/11/2026): en vez de una imagen, un documento con el
+  // resumen de la semana y, por cada fábrica, su top 10 de referencias y los
+  // días en que se cargó. Lo arma el servidor (GET /api/caja-roja/resumen-pdf,
+  // ver utils/pdfCajaRoja.js), que guarda una copia en la carpeta de registros.
+  // 02/12/2026: en vez del menú de compartir, el bot de la app manda el PDF
+  // al WhatsApp de quien lo pide (?whatsapp=1). Si no se pudo enviar (sin
+  // teléfono o bot caído), el PDF se descarga para no perderlo.
+  async function compartirResumenPdf() {
+    if (!repLunes) return;
+    const btn = $('crBtnResumenPdf');
+    const htmlBtn = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generando…';
+    try {
+      const desde = textoDia(repLunes), hasta = textoDia(sumarDias(repLunes, 6));
+      const res = await fetch(`/api/caja-roja/resumen-pdf?desde=${desde}&hasta=${hasta}&whatsapp=1`, { headers: { 'Authorization': 'Bearer ' + token }, cache: 'no-store' });
+      marcarConexion(true);
+      if (res.status === 401) { marcarSesionVencida(); return; }
+      if (!res.ok) {
+        let msg = 'No se pudo generar el PDF';
+        try { msg = (await res.json()).error || msg; } catch (e) { /* sin JSON */ }
+        toast(esc(msg), 'error');
+        return;
+      }
+      const blob = await res.blob();
+      const guardadoComo = res.headers.get('X-Archivo-Guardado');
+      const errorGuardado = res.headers.get('X-Error-Guardado');
+      const wa = res.headers.get('X-Whatsapp');
+      const waOk = wa === 'ok';
+      const partes = [];
+      if (guardadoComo) partes.push(`<i class="fa-solid fa-folder-open"></i> Guardado en la carpeta de registros: ${esc(decodeURIComponent(guardadoComo))}`);
+      else if (errorGuardado) partes.push(`<i class="fa-solid fa-triangle-exclamation"></i> ${esc(decodeURIComponent(errorGuardado))}`);
+      if (waOk) partes.push('<i class="fa-brands fa-whatsapp"></i> El resumen se envía a tu WhatsApp.');
+      else {
+        partes.push(`<i class="fa-brands fa-whatsapp"></i> No se envió a WhatsApp: ${esc(decodeURIComponent(wa || 'sin respuesta del servidor'))} El PDF se descargó.`);
+        descargarArchivo(blob, `caja_roja_resumen_semana_${semanaIso(repLunes)}_${repLunes.getFullYear()}.pdf`);
+      }
+      toast(partes.join('<br>'), waOk && !errorGuardado ? 'ok' : 'error');
+    } catch (e) {
+      marcarConexion(false);
+      toast('Sin conexión: el resumen en PDF necesita el servidor.', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = htmlBtn;
+    }
+  }
+
+  function descargarArchivo(blob, nombre) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
 
   // ------------------------------------------------------------- pestañas
@@ -783,8 +1079,9 @@ let usuarioActual = null;
       buscar();
     });
     $('crBtnRegistrar').addEventListener('click', registrar);
-    $('crLote').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('crCantidad').focus(); } });
-    $('crCantidad').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); registrar(); } });
+    // 26/11/2026 (pedido por Julio): orden Cantidad -> Lote -> Registrar.
+    $('crCantidad').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('crLote').focus(); } });
+    $('crLote').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); registrar(); } });
     $('crArea').addEventListener('change', () => guardar(K_AREA, $('crArea').value));
     $('crBtnEnviarAhora').addEventListener('click', () => enviarPendientes());
     $('crRecientes').addEventListener('click', (e) => {
@@ -794,19 +1091,47 @@ let usuarioActual = null;
 
     document.querySelectorAll('.cr-tabs .tab-btn').forEach(b => b.addEventListener('click', () => cambiarPestana(b.dataset.tab)));
     $('crBtnConsultar').addEventListener('click', consultar);
-    $('crFiltroTexto').addEventListener('input', pintarTabla);
+    $('crFiltroTexto').addEventListener('input', filtrarTextoConEspera);
     $('crBtnExportar').addEventListener('click', exportarCsv);
     $('crTablaCuerpo').addEventListener('click', (e) => {
       const b = e.target.closest('[data-eliminar]');
       if (b) eliminar(b.dataset.eliminar);
+      const ed = e.target.closest('[data-editar]');
+      if (ed) abrirEdicion(ed.dataset.editar);
+      const tag = e.target.closest('[data-editado]');
+      if (tag) {
+        const r = registrosServidor.find(x => String(x.id) === String(tag.dataset.editado));
+        if (r) toast(`<i class="fa-solid fa-pen"></i> ${esc(textoEditado(r))}`, 'ok');
+      }
     });
-    $('crBtnMaestro').addEventListener('click', () => $('crArchivoMaestro').click());
-    $('crArchivoMaestro').addEventListener('change', (e) => subirMaestro(e.target.files[0]));
+    $('crEdCerrar').addEventListener('click', cerrarEdicion);
+    $('crEdCancelar').addEventListener('click', cerrarEdicion);
+    $('crEdGuardar').addEventListener('click', guardarEdicion);
+    $('crModalEditar').addEventListener('click', (e) => { if (e.target === $('crModalEditar')) cerrarEdicion(); });
+    $('crEdBuscar').addEventListener('input', buscarEnEdicion);
+    $('crEdLista').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-ref]');
+      if (!b) return;
+      const it = items.find(x => x.ref === b.dataset.ref);
+      if (it) elegirRefEdicion({ ref: it.ref, id: it.id, desc: it.desc });
+    });
+    $('crEdCantidad').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('crEdLote').focus(); } });
+    $('crEdLote').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); guardarEdicion(); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('crModalEditar').style.display !== 'none') cerrarEdicion(); });
     $('crSemAnterior').addEventListener('click', () => moverSemana(-1));
     $('crSemSiguiente').addEventListener('click', () => moverSemana(1));
     $('crSemActual').addEventListener('click', () => { repLunes = lunesDe(new Date()); cargarReporte(); });
     $('crRepArea').addEventListener('change', cargarReporte);
+    // Tocar una semana de la tendencia abre esa semana.
+    $('crGrafTendencia').addEventListener('click', (e) => {
+      const b = e.target.closest('.cr-tend-col');
+      if (!b || !b.dataset.desde) return;
+      const [a, m, d] = b.dataset.desde.split('-').map(Number);
+      repLunes = lunesDe(new Date(a, m - 1, d));
+      cargarReporte();
+    });
     $('crBtnImprimir').addEventListener('click', () => window.print());
+    $('crBtnResumenPdf').addEventListener('click', compartirResumenPdf);
     $('crRepVerTodas').addEventListener('click', () => { repVerTodas = !repVerTodas; pintarTopReferencias(); });
 
     window.addEventListener('online', () => { marcarConexion(true); enviarPendientes(); actualizarMaestro(); });
@@ -853,6 +1178,18 @@ let usuarioActual = null;
     }
     pendientes = leer(K_PENDIENTES, []);
     recientes = leer(K_RECIENTES, []);
+    // 25/11/2026: el lote dejó de ser obligatorio. Los registros que el
+    // servidor rechazó antes por "El lote es obligatorio" vuelven a quedar
+    // por enviar (el servidor ignora los que ya tenga, por su uid).
+    let reenviar = 0;
+    for (const p of pendientes) {
+      if (p.estado === 'rechazado' && p.error === 'El lote es obligatorio') {
+        p.estado = 'pendiente'; delete p.error; reenviar++;
+        const rec = recientes.find(x => x.uid === p.uid);
+        if (rec) { rec.estado = 'pendiente'; delete rec.error; }
+      }
+    }
+    if (reenviar) { guardar(K_PENDIENTES, pendientes); guardar(K_RECIENTES, recientes); }
 
     enlazarEventos();
     pintarRecientes();

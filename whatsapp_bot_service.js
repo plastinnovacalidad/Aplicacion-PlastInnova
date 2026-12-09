@@ -74,6 +74,12 @@ let enviadosHoy = new Set();
 let flagResumenEnviadoHoy = false;
 let reconectando = false;
 let reconexionPausaHasta = null;
+// 09/12/2026 (pedido por Julio): el revisor de recordatorios/alertas
+// (revisarCron) se programa UNA sola vez, aunque el bot se reconecte.
+let cronIniciado = false;
+// 09/12/2026: estado del arranque (ver iniciarConReintentos).
+let qrPendiente = false;
+let autenticacionFallida = false;
 
 // ======================== NÚMEROS AUTORIZADOS (en memoria) ========================
 // Antes esto salía de ALLOWED_NUMBERS/NOMBRES/ADMIN_NUMERO (config_whatsapp.js,
@@ -1416,6 +1422,63 @@ async function enviarResumenReporteRapido(reporte, destinatarios) {
   }
 }
 
+// Envío al WhatsApp del usuario (02/12/2026, pedido por Julio): al guardar en
+// los módulos de Calidad, el bot le manda el documento (imagen o PDF) a quien
+// guardó. archivo: { ruta } (archivo en disco) o { buffer, mimetype, nombre }
+// (generado en memoria); caption opcional. Igual que el Reporte Rápido:
+// resuelve el id real del número (cuentas con LID) y devuelve
+// {enviado, motivo} sin lanzar. Con tope de tiempo para no quedar esperando
+// si el bot está trabado. No cambia nada de lo demás del bot.
+function conTiempo(promesa, ms) {
+  return Promise.race([
+    promesa,
+    new Promise((_, rechazar) => setTimeout(() => rechazar(new Error('tiempo de espera agotado')), ms)),
+  ]);
+}
+
+async function enviarArchivoConPie(telefono, archivo, caption) {
+  if (!client) {
+    return { enviado: false, motivo: 'El bot de WhatsApp no está conectado en este momento.' };
+  }
+  const numeroCrudo = normalizarNumeroWhatsapp(telefono);
+  if (!numeroCrudo) return { enviado: false, motivo: 'El número de teléfono registrado no es válido.' };
+  try {
+    const media = archivo && archivo.buffer
+      ? new MessageMedia(archivo.mimetype, Buffer.from(archivo.buffer).toString('base64'), archivo.nombre || undefined)
+      : MessageMedia.fromFilePath(archivo.ruta);
+    const numero = await conTiempo(resolverIdWhatsapp(numeroCrudo), 15000);
+    const opciones = caption ? { caption } : {};
+    if (archivo && archivo.comoDocumento) opciones.sendMediaAsDocument = true;
+    await conTiempo(client.sendMessage(numero, media, opciones), 60000);
+    return { enviado: true };
+  } catch (e) {
+    console.error('❌ Error enviando archivo por WhatsApp:', e.message);
+    return { enviado: false, motivo: 'No se pudo entregar el mensaje por WhatsApp. Revisa que el bot esté conectado.' };
+  }
+}
+
+// Se conserva por compatibilidad (Novedades de planta).
+function enviarImagenConPie(telefono, rutaArchivo, caption) {
+  return enviarArchivoConPie(telefono, { ruta: rutaArchivo }, caption);
+}
+
+// Mensaje de solo texto a UN número (Caja roja: no tiene documento por registro).
+async function enviarTextoA(telefono, texto) {
+  if (!client) {
+    return { enviado: false, motivo: 'El bot de WhatsApp no está conectado en este momento.' };
+  }
+  const numeroCrudo = normalizarNumeroWhatsapp(telefono);
+  if (!numeroCrudo) return { enviado: false, motivo: 'El número de teléfono registrado no es válido.' };
+  try {
+    const numero = await conTiempo(resolverIdWhatsapp(numeroCrudo), 15000);
+    await conTiempo(client.sendMessage(numero, texto), 30000);
+    return { enviado: true };
+  } catch (e) {
+    console.error('❌ Error enviando mensaje por WhatsApp:', e.message);
+    return { enviado: false, motivo: 'No se pudo entregar el mensaje por WhatsApp. Revisa que el bot esté conectado.' };
+  }
+}
+
 // ---- Fechas para los reportes periódicos -----------------------------
 // iso_muestreos/iso_lotes guardan fecha_hora/fecha_cierre con
 // datetime('now','localtime') (hora del propio servidor); garantias y
@@ -1891,6 +1954,64 @@ async function revisarCron() {
   await revisarModoConsultaExpirado();
 }
 
+// 09/12/2026 (pedido por Julio): reintentos del PRIMER arranque. Antes, si
+// client.initialize() fallaba al arrancar (p. ej. "Waiting failed: 30000ms
+// exceeded" porque WhatsApp Web no cargó o un Chrome del bot que quedó
+// abierto tenía ocupada la sesión), la app seguía sin bot hasta reiniciarla;
+// reconectarBot() solo actúa cuando se cae una sesión que ya estaba
+// conectada. Ahora: 3 intentos (el 2.º al minuto, el 3.º a los 3 minutos);
+// antes de cada reintento se cierra el Chrome del intento anterior
+// (client.destroy() NO borra la sesión guardada). No se reintenta si la
+// sesión ya no es válida o si quedó el QR esperando a que lo escaneen.
+// `reconectando` queda en true mientras tanto para que reconectarBot() no
+// corra al mismo tiempo.
+const ESPERAS_ARRANQUE_MS = [60 * 1000, 3 * 60 * 1000];
+// 09/12/2026 (pedido por Julio): el PRIMER intento espera 2 minutos después
+// de arrancar la app. Al arrancar, la app lee los Excel de producción y de
+// no conformes (cientos de miles de filas) desde P:, que es donde también
+// está guardada la sesión del bot; si los dos compiten por el disco de red,
+// WhatsApp Web no alcanza a quedar listo ("Waiting failed: 30000ms").
+const ESPERA_PRIMER_ARRANQUE_MS = 2 * 60 * 1000;
+// 09/12/2026 (pedido por Julio): tiempo que la librería espera a que
+// WhatsApp Web quede listo tras cargar la página. Por defecto son 30 s, que
+// no alcanzan cuando la sesión (en P:) carga lento.
+const ESPERA_WHATSAPP_LISTO_MS = 2 * 60 * 1000;
+async function iniciarConReintentos() {
+  const total = ESPERAS_ARRANQUE_MS.length + 1;
+  reconectando = true;
+  try {
+    for (let intento = 1; intento <= total; intento++) {
+      try {
+        await client.initialize();
+        if (intento > 1) console.log(`✅ WhatsApp Bot iniciado en el intento ${intento} de ${total}.`);
+        return;
+      } catch (e) {
+        console.error(`⚠️ No se pudo inicializar WhatsApp Bot (intento ${intento} de ${total}; la app sigue funcionando sin bot):`, e.message);
+        if (autenticacionFallida) {
+          console.error('   La sesión guardada de WhatsApp ya no es válida: no se reintenta. Hay que volver a escanear el código QR.');
+          return;
+        }
+        if (qrPendiente) {
+          console.error('   Hay un código QR esperando a que lo escaneen: no se reintenta. Reinicia la app y escanéalo.');
+          return;
+        }
+        if (intento === total) break;
+        const espera = ESPERAS_ARRANQUE_MS[intento - 1];
+        // Cierra el Chrome del intento anterior (si quedó abierto) para que
+        // no tenga ocupada la sesión guardada.
+        try { await client.destroy(); } catch (e2) { /* no había Chrome abierto */ }
+        console.log(`🔄 Reintentando iniciar WhatsApp (intento ${intento + 1} de ${total}) en ${Math.round(espera / 60000)} min...`);
+        await new Promise(r => setTimeout(r, espera));
+      }
+    }
+    console.error(`❌ No se pudo iniciar WhatsApp Bot tras ${total} intentos. La app sigue funcionando sin bot.`);
+    console.error('   Revisa: que no hayan quedado chrome.exe del bot abiertos (Administrador de tareas), que este equipo tenga internet');
+    console.error('   y que WhatsApp Web abra en un navegador. Después reinicia la app para volver a intentarlo.');
+  } finally {
+    reconectando = false;
+  }
+}
+
 async function iniciarBotWhatsApp(db) {
   dbInstance = db;
   console.log('🤖 Inicializando cliente de WhatsApp Web...');
@@ -1899,10 +2020,12 @@ async function iniciarBotWhatsApp(db) {
   try {
     client = new Client({
       authStrategy: new LocalAuth(),
+      authTimeoutMs: ESPERA_WHATSAPP_LISTO_MS,
       puppeteer: { headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] }
     });
 
     client.on('qr', qr => {
+      qrPendiente = true;
       console.log('\n📱 Escanea este código QR para WhatsApp Bot:');
       try {
         qrcode.generate(qr, { small: true });
@@ -1913,6 +2036,7 @@ async function iniciarBotWhatsApp(db) {
 
     client.on('ready', () => {
       readyTime = Date.now();
+      qrPendiente = false;
       // Limpiar pausa de reconexión si existía (recuperación exitosa)
       if (reconexionPausaHasta) {
         console.log('✅ Reconexión de WhatsApp recuperada. Pausa de reconexión eliminada.');
@@ -1925,7 +2049,15 @@ async function iniciarBotWhatsApp(db) {
       const autorizados = [...numerosCache.keys()];
       console.log(`👥 Autorizados (${autorizados.length}): ${autorizados.map(nombreDe).join(', ')}`);
       console.log(`👤 Admin(es) WhatsApp: ${numerosAdmin().map(nombreDe).join(', ') || '(ninguno configurado)'}\n`);
-      setInterval(revisarCron, 60000);
+      // 09/12/2026: antes se programaba un setInterval nuevo en CADA
+      // conexión ("ready" vuelve a llegar tras cada reconexión), así que
+      // después de reconectar quedaban dos o más revisores corriendo y los
+      // recordatorios, el resumen al admin y las alertas podían salir
+      // repetidos. Ahora se programa una sola vez.
+      if (!cronIniciado) {
+        cronIniciado = true;
+        setInterval(revisarCron, 60000);
+      }
     });
 
     client.on('disconnected', reason => {
@@ -1947,6 +2079,7 @@ async function iniciarBotWhatsApp(db) {
     // código QR. Por eso solo se deja un registro claro en el log en vez de
     // reintentar en un ciclo que fallaría una y otra vez.
     client.on('auth_failure', msg => {
+      autenticacionFallida = true;
       console.error('\n❌ Falló la autenticación de WhatsApp (la sesión guardada ya no es válida):', msg);
       console.error('   Es necesario volver a escanear el código QR desde la consola del servidor.');
     });
@@ -2263,11 +2396,12 @@ async function iniciarBotWhatsApp(db) {
     // Chrome), el catch de aquí abajo NUNCA se entera porque solo atrapa
     // errores síncronos — el rechazo queda "sin manejar" y en versiones
     // recientes de Node.js eso tumba TODO el proceso del servidor (no solo
-    // el bot). Con .catch() se atrapa ese rechazo y se registra el mismo
-    // mensaje de siempre, dejando el servidor funcionando sin el bot.
-    client.initialize().catch(e => {
-      console.error('⚠️ No se pudo inicializar WhatsApp Bot (continuando sin bot activo):', e.message);
-    });
+    // el bot). 09/12/2026: iniciarConReintentos() maneja ese rechazo y,
+    // si el primer arranque falla, reintenta (ver abajo). El servidor sigue
+    // funcionando sin el bot mientras tanto. Desde el 09/12/2026 el primer
+    // intento espera ESPERA_PRIMER_ARRANQUE_MS (ver arriba).
+    console.log(`⏳ El bot de WhatsApp empieza a conectarse en ${Math.round(ESPERA_PRIMER_ARRANQUE_MS / 60000)} min (para no competir con la lectura de archivos de P: al arrancar).`);
+    setTimeout(() => { iniciarConReintentos(); }, ESPERA_PRIMER_ARRANQUE_MS);
   } catch (e) {
     console.error('⚠️ No se pudo inicializar WhatsApp Bot (continuando sin bot activo):', e.message);
   }
@@ -2284,5 +2418,8 @@ module.exports = {
   esAdmin,
   enviarReporteInspeccionMetrologia,
   enviarResumenReporteRapido,
+  enviarImagenConPie,
+  enviarArchivoConPie,
+  enviarTextoA,
   client,
 };

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Productos no conformes - Calidad & Circuitos SMD</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/comun.css">
+  <!-- Base visual compartida con Consulta de lotes (botones, tarjetas,
+       estado, sugerencias); pnc.css agrega filtros, pestañas, gráficas y tablas. -->
+  <link rel="stylesheet" href="css/lotes_directo.css">
+  <link rel="stylesheet" href="css/pnc.css">
+  <script src="js/vendor/chart.4.4.7.min.js"></script>
+</head>
+<body>
+
+  <!-- Productos no conformes (04/12/2026, pedido por Julio): PNC de 8
+       archivos de calidad leídos directamente (sin Excel ni base de datos).
+       Pestañas: Resumen, Rankings, Tablas (dinámica) y Registros; las tres primeras
+       se pueden ver como barras con texto o como gráficas.
+       Lógica en js/pnc/app.js; backend en routes/pnc.js y utils/pncDirecto.js. -->
+
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <img src="/marca/logo-vertical.png" alt="Plast Innova" class="login-logo">
+      <h2><i class="fa-solid fa-ban"></i> Productos no conformes</h2>
+      <input type="text" id="loginUser" placeholder="Usuario" autocomplete="username">
+      <input type="password" id="loginPass" placeholder="Contraseña" autocomplete="current-password">
+      <button onclick="doLogin()">Iniciar Sesión</button>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
+
+  <div class="header" id="appHeader" style="display:none;">
+    <div class="header-brand">
+      <img src="/marca/logo-horizontal-ng.png" alt="Plast Innova" class="header-logo">
+      <div>
+        <h1><i class="fa-solid fa-ban"></i> Productos no conformes</h1>
+        <p>Fábricas, alistamiento, inyección, cableado y superficie</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span id="userNameDisplay">Usuario</span>
+      <a href="index.html" class="btn-header" id="btnVolverPortal"><i class="fa-solid fa-arrow-left"></i> <span class="lt-ocultar-movil">Volver al Portal</span></a>
+      <button class="btn-logout" onclick="doLogout()"><span class="lt-ocultar-movil">Cerrar Sesión</span><i class="fa-solid fa-right-from-bracket lt-solo-movil"></i></button>
+    </div>
+  </div>
+
+  <div id="appMain" style="display:none;">
+    <div class="lt-app pn-app">
+
+      <!-- Estado de los archivos: una línea; el detalle se abre aparte. -->
+      <div class="pn-estado">
+        <span class="lt-estado-texto" id="pnEstadoTexto"><i class="fa-solid fa-spinner fa-spin"></i> Leyendo los archivos de calidad…</span>
+        <span class="pn-estado-botones">
+          <button type="button" class="pn-btn-txt" id="pnVerArchivos" aria-expanded="false" aria-controls="pnFuentes"><i class="fa-solid fa-table-list"></i> Archivos (8)</button>
+          <button type="button" class="lt-btn lt-btn-sec pn-btn-sm" id="pnActualizar" style="display:none;"><i class="fa-solid fa-rotate"></i> Actualizar datos</button>
+        </span>
+      </div>
+      <div class="lt-aviso" id="pnAviso" hidden></div>
+      <div class="lt-card pn-fuentes" id="pnFuentes" hidden></div>
+
+      <!-- Filtros: aplican a todas las pestañas. -->
+      <form class="lt-card pn-filtros" id="pnForm" autocomplete="off">
+        <div class="pn-fila">
+          <div class="lt-campo-lote pn-buscar">
+            <i class="fa-solid fa-magnifying-glass pn-buscar-ico" aria-hidden="true"></i>
+            <input type="search" id="pnQ" placeholder="Lote o referencia (ej.: S1042000568, 1042C)" maxlength="60" autocapitalize="characters" spellcheck="false" aria-label="Buscar lote o referencia" aria-autocomplete="list" aria-controls="pnSug">
+            <div class="lt-sug" id="pnSug" role="listbox" hidden></div>
+          </div>
+          <div class="pn-periodos" role="group" aria-label="Periodo">
+            <button type="button" data-periodo="semAnterior">Semana anterior</button>
+            <button type="button" data-periodo="mesAnterior">Mes anterior</button>
+            <button type="button" data-periodo="mes">Mes actual</button>
+            <button type="button" data-periodo="anio">Este año</button>
+            <label class="pn-anio" data-periodo-anio><span class="pn-sr">Año</span><select id="pnAnio" aria-label="Año completo"><option value="">Año</option></select></label>
+            <button type="button" data-periodo="personalizado"><i class="fa-regular fa-calendar"></i> Fechas</button>
+          </div>
+        </div>
+        <div class="pn-fila pn-fechas" id="pnFechas" hidden>
+          <label class="pn-f"><span>Desde</span><input type="date" id="pnDesde"></label>
+          <label class="pn-f"><span>Hasta</span><input type="date" id="pnHasta"></label>
+        </div>
+        <div class="pn-fila pn-selects">
+          <label class="pn-f"><span>Origen</span><select id="pnOrigen"><option value="">Todos</option></select></label>
+          <label class="pn-f pn-f-ancho"><span>Motivo</span><input type="text" id="pnMotivo" list="pnListaMotivos" placeholder="Todos (escribe para buscar)"><datalist id="pnListaMotivos"></datalist></label>
+          <button type="button" class="lt-btn lt-btn-sec pn-mas-filtros" id="pnMasFiltros" aria-expanded="false" aria-controls="pnFiltrosExtra"><i class="fa-solid fa-sliders"></i> Más filtros</button>
+        </div>
+        <div class="pn-fila pn-selects" id="pnFiltrosExtra" hidden>
+          <label class="pn-f"><span>Proceso</span><input type="text" id="pnProceso" list="pnListaProcesos" placeholder="Todos"><datalist id="pnListaProcesos"></datalist></label>
+          <label class="pn-f"><span>Línea</span><input type="text" id="pnLinea" list="pnListaLineas" placeholder="Todas"><datalist id="pnListaLineas"></datalist></label>
+          <div class="pn-f"><span>Proceso y línea de</span>
+            <div class="pn-seg" role="group" aria-label="Proceso y línea de">
+              <button type="button" data-lado="origen" class="activa">Donde se originó</button>
+              <button type="button" data-lado="reporta">Quién reporta</button>
+            </div>
+          </div>
+        </div>
+        <div class="pn-chips" id="pnChips" aria-live="polite"></div>
+      </form>
+
+      <div class="pn-barra-tabs">
+        <div class="pn-tabs" role="tablist">
+          <button type="button" role="tab" class="pn-tab" data-tab="resumen"><i class="fa-solid fa-chart-column"></i> Resumen</button>
+          <button type="button" role="tab" class="pn-tab" data-tab="rankings"><i class="fa-solid fa-ranking-star"></i> Rankings</button>
+          <button type="button" role="tab" class="pn-tab" data-tab="tablas"><i class="fa-solid fa-table"></i> Tablas</button>
+          <button type="button" role="tab" class="pn-tab" data-tab="registros"><i class="fa-solid fa-list"></i> Registros</button>
+        </div>
+        <div class="pn-seg pn-vista" role="group" aria-label="Ver como" id="pnVista">
+          <button type="button" data-vista="barras"><i class="fa-solid fa-bars-progress"></i> Barras</button>
+          <button type="button" data-vista="graficas"><i class="fa-solid fa-chart-simple"></i> Gráficas</button>
+        </div>
+      </div>
+
+      <section id="pnResumen" class="pn-panel" hidden></section>
+      <section id="pnRankings" class="pn-panel" hidden></section>
+      <section id="pnTablas" class="pn-panel" hidden></section>
+      <section id="pnRegistros" class="pn-panel" hidden></section>
+    </div>
+  </div>
+
+  <div class="lt-toast" id="pnToast" role="status" aria-live="polite"></div>
+
+  <script src="js/comun.js"></script>
+  <script src="js/pnc/app.js"></script>
+</body>
+</html>

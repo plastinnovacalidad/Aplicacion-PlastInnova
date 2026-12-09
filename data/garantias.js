@@ -103,11 +103,117 @@ async function tipoCircuitoDeReferencia(referencia) {
   });
 }
 
-function buscarReferenciasPt(q) {
+// ======================== TABLA ÚNICA DE REFERENCIAS (30/11/2026) ========================
+// Paso 3 de la tabla única (pedido por Julio): cada garantía queda enlazada a
+// maestro_items (columna maestro_id, MIGRACIÓN #66) y su referencia se guarda
+// como está en el ERP. En garantías la referencia va sin el "LAM/" del
+// comienzo, y las que empiezan por número usan /MULTI en el ERP (la app de
+// Garantías y la gente escriben /Mul). Se prueba en este orden:
+//   1. sin "LAM/";  2. sin "LAM/" y /MUL -> /MULTI;  3. tal cual se escribió.
+// Si no está en la tabla única, se guarda como se escribió, sin enlazar.
+function claveRefGarantia(texto) {
+  return String(texto == null ? '' : texto).trim().replace(/\s+/g, ' ').toUpperCase();
+}
+function candidatosReferencia(referencia) {
+  const k = claveRefGarantia(referencia);
+  if (!k) return [];
+  const base = k.replace(/^LAM\//, '');
+  const lista = [base];
+  if (/^\d/.test(base) && /\/MUL$/.test(base)) lista.push(base + 'TI');
+  lista.push(k);
+  return [...new Set(lista)];
+}
+// Con un mapa clave -> fila ya cargado (para el importador).
+function resolverReferenciaMaestro(referencia, porClave) {
+  for (const c of candidatosReferencia(referencia)) {
+    const m = porClave.get(c);
+    if (m) return m;
+  }
+  return null;
+}
+async function cargarMaestroGarantias(db) {
+  const filas = await db.all("SELECT id, clave FROM maestro_items WHERE origen IN ('ERP', 'PENDIENTE_ERP')");
+  return new Map(filas.map(f => [f.clave, f]));
+}
+// Devuelve { referencia, maestroId }: la referencia del ERP si se encontró.
+async function referenciaDelMaestro(referencia) {
+  const texto = String(referencia == null ? '' : referencia).trim();
+  const cands = candidatosReferencia(texto);
+  if (!cands.length) return { referencia: texto, maestroId: null };
+  const filas = await getDb().all(
+    `SELECT id, clave FROM maestro_items WHERE origen IN ('ERP', 'PENDIENTE_ERP') AND clave IN (${cands.map(() => '?').join(',')})`, cands);
+  const m = resolverReferenciaMaestro(texto, new Map(filas.map(f => [f.clave, f])));
+  return m ? { referencia: m.clave, maestroId: m.id } : { referencia: texto, maestroId: null };
+}
+
+// Sugerencias del formulario: ahora salen de la tabla única (las del ERP y
+// las pendientes), no de referencias_pt.
+function buscarReferenciasPtSql(q) {
+  const texto = claveRefGarantia(q);
   return getDb().all(
-    'SELECT referencia, linea_base, tipo_circuito FROM referencias_pt WHERE referencia LIKE ? LIMIT 15',
-    [`%${q}%`]
+    `SELECT clave AS referencia, descripcion, origen FROM maestro_items
+     WHERE origen IN ('ERP', 'PENDIENTE_ERP') AND activa = 1 AND (clave LIKE ? OR descripcion LIKE ?)
+     ORDER BY CASE WHEN clave LIKE ? THEN 0 ELSE 1 END, clave LIMIT 15`,
+    [`%${texto}%`, `%${String(q).trim()}%`, `${texto}%`]
   );
+}
+
+// Rendimiento (02/12/2026, pedido por Julio): la consulta de arriba busca el
+// texto en cualquier parte de la referencia y de la descripción, así que en
+// cada letra recorría las ~21.500 referencias activas de la tabla única (y
+// con la base en la NAS eso se nota). Ahora la lista (referencia,
+// descripción, origen) se guarda en memoria y se filtra aquí, con las mismas
+// reglas de SQLite (LIKE sin distinguir mayúsculas solo en A-Z, mismo orden
+// y máximo 15). Se recarga sola cada 60 s: una referencia nueva aparece en
+// máximo un minuto. Mientras se recarga se sigue usando la lista anterior.
+const SUGERENCIAS_TTL_MS = 60 * 1000;
+let sugerenciasCache = null;      // [{ referencia, descripcion, origen, refMin, descMin }]
+let sugerenciasCargadoEn = 0;
+let sugerenciasCargando = null;
+
+const minusculasAscii = (s) => s.replace(/[A-Z]/g, c => c.toLowerCase());
+
+function recargarSugerencias() {
+  if (!sugerenciasCargando) {
+    sugerenciasCargando = getDb().all(
+      "SELECT clave AS referencia, descripcion, origen FROM maestro_items WHERE origen IN ('ERP', 'PENDIENTE_ERP') AND activa = 1"
+    ).then(filas => {
+      sugerenciasCache = filas.map(f => ({
+        referencia: f.referencia, descripcion: f.descripcion, origen: f.origen,
+        refMin: minusculasAscii(String(f.referencia)),
+        descMin: f.descripcion == null ? null : minusculasAscii(String(f.descripcion)),
+      }));
+      sugerenciasCargadoEn = Date.now();
+      return sugerenciasCache;
+    }).finally(() => { sugerenciasCargando = null; });
+  }
+  return sugerenciasCargando;
+}
+
+async function listaSugerencias() {
+  if (!sugerenciasCache) return recargarSugerencias();
+  if (Date.now() - sugerenciasCargadoEn > SUGERENCIAS_TTL_MS) {
+    recargarSugerencias().catch(e => console.error('⚠️ No se pudo recargar la lista de referencias para Garantías:', e.message));
+  }
+  return sugerenciasCache;
+}
+
+async function buscarReferenciasPt(q) {
+  // % y _ son comodines en LIKE: para esos casos raros se usa la consulta.
+  if (/[%_]/.test(String(q))) return buscarReferenciasPtSql(q);
+  const texto = minusculasAscii(claveRefGarantia(q));
+  const enDesc = minusculasAscii(String(q).trim());
+  const lista = await listaSugerencias();
+  const empiezan = [], contienen = [];
+  for (const f of lista) {
+    if (f.refMin.startsWith(texto)) empiezan.push(f);
+    else if (f.refMin.includes(texto) || (f.descMin !== null && f.descMin.includes(enDesc))) contienen.push(f);
+  }
+  const porClave = (a, b) => (a.referencia < b.referencia ? -1 : a.referencia > b.referencia ? 1 : 0);
+  empiezan.sort(porClave);
+  const res = empiezan.slice(0, 15);
+  if (res.length < 15) res.push(...contienen.sort(porClave).slice(0, 15 - res.length));
+  return res.map(f => ({ referencia: f.referencia, descripcion: f.descripcion, origen: f.origen }));
 }
 
 async function obtenerSiguienteNumeroGarantia() {
@@ -129,26 +235,28 @@ function listarGarantias() {
 }
 
 async function crearGarantia(numGarantia, fechaRep, responsable, vendedorDistribuidor, cliente, nitCliente, ciudad, remision, item, tipoSolicitud, observacionesGeneral, fechaRev, estado, quienApruebaRechazo) {
-  const tipoCircuito = await tipoCircuitoDeReferencia(item.referencia);
+  const { referencia, maestroId } = await referenciaDelMaestro(item.referencia);
+  const tipoCircuito = await tipoCircuitoDeReferencia(referencia);
   return getDb().run(`
     INSERT INTO garantias (
       no_garantia, fecha_reporte, responsable, vendedor_distribuidor, memorando,
       op_pedido, cliente, nit_cliente, ciudad, remision, referencia, cantidad,
       tipo_solicitud, observaciones, fecha_revision, estado, lote_fecha,
-      problema, quien_aprobo_rechazo, observacion_calidad, tipo_circuito, fecha_creacion
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      problema, quien_aprobo_rechazo, observacion_calidad, tipo_circuito, maestro_id, fecha_creacion
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
   `, [
     numGarantia, fechaRep,
     responsable || '', vendedorDistribuidor || '', '', '',
     cliente || '', nitCliente, ciudad || '', remision || '',
-    item.referencia, item.cantidad || 1,
+    referencia, item.cantidad || 1,
     item.tipo_solicitud || tipoSolicitud || 'GARANTIA', item.observaciones || observacionesGeneral || '',
     fechaRev, estado || 'Pendiente', item.lote_fecha || '',
-    item.problema || '', quienApruebaRechazo, '', tipoCircuito
+    item.problema || '', quienApruebaRechazo, '', tipoCircuito, maestroId
   ]);
 }
 
-async function actualizarGarantia(id, estado, tipoSolicitud, cantidad, referencia, loteFecha, problema, observaciones, remision, quienApruebaRechazo) {
+async function actualizarGarantia(id, estado, tipoSolicitud, cantidad, referenciaEscrita, loteFecha, problema, observaciones, remision, quienApruebaRechazo) {
+  const { referencia, maestroId } = await referenciaDelMaestro(referenciaEscrita);
   // El tipo de circuito se vuelve a buscar solo si cambió la referencia o si
   // estaba vacío; así no se borra el tipo de las garantías viejas cuya
   // referencia no está en referencias_pt.
@@ -158,13 +266,13 @@ async function actualizarGarantia(id, estado, tipoSolicitud, cantidad, referenci
       tipo_circuito = CASE WHEN COALESCE(referencia, '') <> ? OR COALESCE(tipo_circuito, '') = '' THEN ? ELSE tipo_circuito END,
       estado = ?, tipo_solicitud = ?, cantidad = ?, referencia = ?,
       lote_fecha = ?, problema = ?, observaciones = ?, remision = ?,
-      quien_aprobo_rechazo = ?
+      quien_aprobo_rechazo = ?, maestro_id = ?
     WHERE id = ?
   `, [
     referencia || '', tipoCircuito,
     estado || 'Pendiente', tipoSolicitud || 'GARANTIA', cantidad || 1, referencia || '',
     loteFecha || '', problema || '', observaciones || '', remision || '',
-    quienApruebaRechazo || '', id
+    quienApruebaRechazo || '', maestroId, id
   ]);
 }
 
@@ -322,6 +430,11 @@ module.exports = {
   cargarDatosTipoCircuito,
   buscarClientes,
   buscarReferenciasPt,
+  buscarReferenciasPtSql,
+  candidatosReferencia,
+  resolverReferenciaMaestro,
+  cargarMaestroGarantias,
+  referenciaDelMaestro,
   obtenerSiguienteNumeroGarantia,
   listarGarantias,
   crearGarantia,

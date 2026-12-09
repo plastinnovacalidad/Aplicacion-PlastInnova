@@ -6,6 +6,7 @@
   <title>Revisión Circuitos SMD</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="css/comun.css">
+  <link rel="stylesheet" href="css/buscador-referencias.css">
   <style>
     body { font-family: 'Rubik', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #F7F8FA; color: #333; min-height: 100vh; user-select: none; -webkit-user-select: none; }
     .protected-overlay { position: absolute; inset: 0; z-index: 50; background: transparent; cursor: default; }
@@ -377,6 +378,15 @@
       } catch (e) {}
 
       await cargarMisPermisos();
+
+      // Sin el permiso de ver referencias el servidor no entrega nada de
+      // este módulo; en vez de mostrar la pantalla vacía, se avisa y se
+      // vuelve al portal (27/11/2026, pedido por Julio).
+      if (!tienePermiso('referencias.ver')) {
+        alert('No tienes permiso para acceder al Módulo Circuitos SMD.');
+        location.href = 'index.html';
+        return;
+      }
 
       const btnVolver = document.getElementById('btnVolverPortal');
       if (btnVolver) {
@@ -940,6 +950,20 @@
 
     // ==================== UTILS ====================
     document.getElementById('loginPass').addEventListener('keypress', (e) => { if (e.key === 'Enter') doLogin(); });
+  </script>
+  <!-- 07/12/2026 (opción elegida por Julio): hasta 1024 px la lista de la izquierda se oculta y arriba va el buscador con ‹ › (js/buscador-referencias.js). En el computador no cambia nada. -->
+  <script src="js/buscador-referencias.js"></script>
+  <script>
+    BuscadorReferencias.montar({
+      id: 'circuitos-smd',
+      lista: '#refList',
+      item: '.ref-item',
+      codigo: (n) => (n.querySelector('span') || n).textContent,
+      alerta: (n) => (n.querySelector('.prueba-dot.visible') ? 'Necesita prueba' : ''),
+      panel: '#appMain > .lista-panel',
+      antesDe: '#appMain > .visor-panel',
+      busquedaLista: '#refSearch'
+    });
   </script>
 </body>
 </html>

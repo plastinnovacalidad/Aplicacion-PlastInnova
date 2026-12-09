@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Consulta de lotes - Calidad & Circuitos SMD</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/comun.css">
+  <link rel="stylesheet" href="css/lotes_directo.css">
+</head>
+<body>
+
+  <!-- Consulta de lotes (03/12/2026, pedido por Julio): lee directamente los
+       8 libros de producción de la NAS (sin Excel ni Lotes General.xlsx),
+       con Fábrica 2 y la columna Origen. Lógica en js/lotes_directo/app.js; backend en
+       routes/lotesDirecto.js y utils/lotesDirecto.js. -->
+
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <img src="/marca/logo-vertical.png" alt="Plast Innova" class="login-logo">
+      <h2><i class="fa-solid fa-boxes-stacked"></i> Consulta de lotes</h2>
+      <input type="text" id="loginUser" placeholder="Usuario" autocomplete="username">
+      <input type="password" id="loginPass" placeholder="Contraseña" autocomplete="current-password">
+      <button onclick="doLogin()">Iniciar Sesión</button>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
+
+  <div class="header" id="appHeader" style="display:none;">
+    <div class="header-brand">
+      <img src="/marca/logo-horizontal-ng.png" alt="Plast Innova" class="header-logo">
+      <div>
+        <h1><i class="fa-solid fa-boxes-stacked"></i> Consulta de lotes</h1>
+        <p>Lectura directa de los libros de producción</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span id="userNameDisplay">Usuario</span>
+      <a href="index.html" class="btn-header" id="btnVolverPortal"><i class="fa-solid fa-arrow-left"></i> <span class="lt-ocultar-movil">Volver al Portal</span></a>
+      <button class="btn-logout" onclick="doLogout()"><span class="lt-ocultar-movil">Cerrar Sesión</span><i class="fa-solid fa-right-from-bracket lt-solo-movil"></i></button>
+    </div>
+  </div>
+
+  <div id="appMain" style="display:none;">
+    <div class="lt-app">
+      <div class="lt-estado" id="ltEstado">
+        <span class="lt-estado-texto" id="ltEstadoTexto"><i class="fa-solid fa-spinner fa-spin"></i> Leyendo los libros de producción…</span>
+        <span class="lt-estado-botones">
+          <button type="button" class="lt-btn lt-btn-sec" id="ltActualizar" style="display:none;"><i class="fa-solid fa-rotate"></i> Actualizar datos</button>
+        </span>
+      </div>
+      <div class="lt-aviso" id="ltAviso" hidden></div>
+      <details class="lt-card lt-origenes" id="ltOrigenes">
+        <summary><i class="fa-solid fa-table-list"></i> Libros que se leen (8)</summary>
+        <div id="ltOrigenesLista"></div>
+      </details>
+
+      <form class="lt-card lt-busqueda" id="ltForm" autocomplete="off">
+        <label for="ltLote">Lote</label>
+        <div class="lt-fila-busqueda">
+          <div class="lt-campo-lote">
+            <input type="text" id="ltLote" placeholder="Ej.: C1048000914" maxlength="60" autocapitalize="characters" spellcheck="false" aria-autocomplete="list" aria-controls="ltSug">
+            <div class="lt-sug" id="ltSug" role="listbox" hidden></div>
+          </div>
+          <button type="submit" class="lt-btn lt-btn-pri lt-btn-grande" id="ltBuscar"><i class="fa-solid fa-magnifying-glass"></i> Buscar</button>
+        </div>
+        <p class="lt-ayuda">Las sugerencias ayudan a escribirlo, pero se busca el lote exacto.</p>
+      </form>
+
+      <div id="ltResultado"></div>
+    </div>
+  </div>
+
+  <div class="lt-toast" id="ltToast" role="status" aria-live="polite"></div>
+
+  <script src="js/comun.js"></script>
+  <script src="js/lotes_directo/app.js"></script>
+</body>
+</html>

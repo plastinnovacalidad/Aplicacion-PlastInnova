@@ -6,6 +6,7 @@
   <title>Metrología y Planos de Molde - Calidad & Circuitos SMD</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="css/comun.css">
+  <link rel="stylesheet" href="css/buscador-referencias.css">
   <style>
     body { font-family: 'Rubik', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #eef2f7; color: #333; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
 
@@ -66,8 +67,69 @@
     .badge-cotas { background: #e2e8f0; color: #4a5568; padding: 2px 6px; border-radius: 10px; font-size: 10px; font-weight: 600; flex-shrink: 0; }
     .ref-item.active .badge-cotas { background: rgba(255,255,255,0.28); color: #fff; }
 
+    /* 05/12/2026 (pedido por Julio): referencias agrupadas por producto, como
+       las carpetas de P:\30. Inyeccion\30.14 Planos de producto. Cada grupo
+       es un renglón desplegable; adentro van las mismas tarjetas de siempre. */
+    .ref-grupo { margin-bottom: 6px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; overflow: hidden; }
+    .ref-grupo-btn {
+      width: 100%; min-height: 44px; padding: 10px 12px; border: none; background: #f7f9fc; cursor: pointer;
+      display: flex; align-items: center; gap: 10px; font-family: inherit; text-align: left; color: #2d3748;
+      transition: background 0.15s;
+    }
+    .ref-grupo-btn:hover { background: #f0f3ff; }
+    .ref-grupo-btn .chevron { color: #718096; font-size: 12px; width: 12px; transition: transform 0.15s; }
+    .ref-grupo.abierto .ref-grupo-btn .chevron { transform: rotate(90deg); }
+    .ref-grupo-btn .grupo-nombre { font-size: 14px; font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ref-grupo-btn .grupo-cuenta { font-size: 11px; color: #718096; font-weight: 600; white-space: nowrap; }
+    .ref-grupo.con-activa { border-color: var(--brand-primary); }
+    .ref-grupo.con-activa .ref-grupo-btn { background: #eef1fb; }
+    .ref-grupo.con-activa .grupo-nombre { color: var(--brand-primary); }
+    .ref-grupo-piezas { display: none; padding: 6px 6px 0; border-top: 1px solid #e2e8f0; }
+    .ref-grupo.abierto .ref-grupo-piezas { display: block; }
+
     /* Content Area */
     .content-area { flex: 1; background: #eef2f7; height: 100%; overflow-y: auto; padding: 25px 40px; display: flex; flex-direction: column; gap: 20px; }
+    /* 07/12/2026 (MIGRACIÓN #86): observación de la inspección. */
+    /* 07/12/2026: visor ampliado del plano (ver "VISOR AMPLIADO" en el script). */
+    .zoom-plano { position: absolute; display: block; background: white; user-select: none; -webkit-user-drag: none; }
+    .zoom-cargando { color: #a0aec0; text-align: center; padding: 40px 20px; }
+
+    /* 07/12/2026: observación fija de la referencia (arriba del plano). */
+    #obsFijaRef:empty { display: none; }
+    #obsFijaRef { margin-bottom: 14px; }
+    .obs-fija { border-left-width: 6px; padding: 14px 16px; }
+    .obs-fija .obs-detalle-cab strong { font-size: 15px; }
+    .obs-fija .obs-texto { font-size: 15px; color: #2B2200; }
+    .obs-fija-vacia { display: flex; justify-content: flex-end; }
+    .obs-fija-vacia .btn { background: #fff; color: #5B4500; border: 1px dashed #D99A00; }
+    td.obs-hist { max-width: 260px; font-size: 12px; color: #4a5568; }
+    .obs-detalle { border: 1px solid #F2D27A; border-left: 4px solid #D99A00; background: #FFF8E1; border-radius: 10px; padding: 12px 14px; font-size: 13px; color: #3F3200; }
+    .obs-detalle-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; color: #5B4500; }
+    .obs-detalle-cab i { color: #D99A00; margin-right: 4px; }
+    .obs-texto { white-space: pre-wrap; line-height: 1.45; font-size: 14px; }
+    .obs-vacia { color: #8A6D1F; font-style: normal; opacity: 0.8; }
+    .obs-editada { margin-top: 6px; font-size: 12px; color: #8A6D1F; }
+    .obs-editor { margin-top: 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; }
+    .obs-editor label { display: block; font-size: 12px; font-weight: 600; color: #2d3748; margin: 6px 0 4px; }
+    .obs-editor textarea, .obs-editor input { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e0; border-radius: 8px; padding: 9px 10px; font: 14px 'Rubik', 'Segoe UI', sans-serif; }
+    .obs-editor textarea { min-height: 70px; resize: vertical; }
+    .obs-editor-botones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .obs-editor-botones .btn { min-height: 40px; }
+    .obs-msg { margin-top: 8px; font-size: 13px; }
+    .obs-msg.error { color: #c53030; }
+    .obs-cambios { margin-top: 10px; background: #fff; border: 1px solid #ecdcae; border-radius: 8px; padding: 8px 12px; }
+    .obs-cambios summary { cursor: pointer; font-weight: 600; color: #5B4500; min-height: 32px; display: flex; align-items: center; }
+    .obs-cambios ol { margin: 8px 0 4px 18px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+    .obs-cambios li { font-size: 12.5px; color: #2d3748; }
+    .obs-cambio-cab { font-weight: 600; color: #4a5568; margin-bottom: 2px; }
+    .obs-etq { color: #718096; }
+
+    /* 07/12/2026: hasta 1024 px la lista se oculta y va el buscador arriba
+       (js/buscador-referencias.js); el contenido usa todo el ancho. */
+    @media (max-width: 1024px) {
+      .main-layout { padding: 10px; gap: 10px; }
+      .content-area { height: auto; min-height: 0; padding: 4px 2px 24px; }
+    }
 
     .welcome-card { background: white; padding: 50px; border-radius: 16px; text-align: center; box-shadow: 0 4px 12px rgba(17,27,67,0.08); margin: auto; max-width: 600px; width: 100%; }
     .welcome-card h2 { font-size: 24px; color: #2d3748; margin-bottom: 10px; }
@@ -147,6 +209,35 @@
     /* Tabla de "Toma de Medidas en Cotas": columnas más juntas que el resto
        de tablas del módulo, para que quepan mejor en pantallas de tablet. */
     .tabla-cotas-compacta th, .tabla-cotas-compacta td { padding: 8px 8px; }
+    /* 07/12/2026 (mockup aprobado por Julio): en el celular la tabla de cotas
+       ya no se desplaza de lado; cada cota es un renglón con la letra a la
+       izquierda, estándar y tolerancias en el medio, y la casilla de la
+       medida, el estado y la foto a la derecha. Mismas celdas y mismas
+       casillas de siempre: solo cambia cómo se acomodan. */
+    @media (max-width: 600px) {
+      .tabla-cotas-compacta, .tabla-cotas-compacta tbody { display: block; width: 100%; }
+      .tabla-cotas-compacta thead { display: none; }
+      .tabla-cotas-compacta tr {
+        display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 4px; align-items: center;
+        padding: 10px 4px; border-bottom: 1px solid #e2e8f0;
+        grid-template-areas: "cota std medida" "cota tol medida" "cota min estado" "cota max estado";
+      }
+      .tabla-cotas-compacta td { padding: 0; border: none; font-size: 13px; }
+      .tabla-cotas-compacta td[colspan] { grid-column: 1 / -1; }
+      .tabla-cotas-compacta td:nth-child(1) { grid-area: cota; width: 40px; height: 40px; border-radius: 10px; background: #EEF1FA; color: #111B43; display: flex; align-items: center; justify-content: center; }
+      .tabla-cotas-compacta td:nth-child(2) { grid-area: std; font-weight: 600; font-size: 15px; }
+      .tabla-cotas-compacta td:nth-child(2)::before { content: "Estándar "; font-weight: 400; font-size: 12px; color: #4E5666; }
+      .tabla-cotas-compacta td:nth-child(3) { grid-area: tol; color: #4E5666; }
+      .tabla-cotas-compacta td:nth-child(4) { grid-area: min; color: #4E5666; }
+      .tabla-cotas-compacta td:nth-child(5) { grid-area: max; color: #4E5666; }
+      .tabla-cotas-compacta td:nth-child(4)::before { content: "Mín. "; }
+      .tabla-cotas-compacta td:nth-child(5)::before { content: "Máx. "; }
+      .tabla-cotas-compacta td:nth-child(6) { grid-area: medida; }
+      .tabla-cotas-compacta td:nth-child(6) .medida-input { width: 104px; height: 44px; font-size: 15px; }
+      .tabla-cotas-compacta td:nth-child(7), .tabla-cotas-compacta td:nth-child(8) { grid-area: estado; justify-self: end; }
+      .tabla-cotas-compacta td:nth-child(7) { margin-right: 46px; }
+      .tabla-cotas-compacta td:nth-child(8) .btn-foto-cota { width: 34px; height: 34px; }
+    }
   </style>
   <!-- pdf.js: dibuja los planos PDF nosotros mismos (en un <canvas>), en vez
        de dejárselo al navegador con un iframe. Los tablets (sobre todo
@@ -210,7 +301,7 @@
     <div class="content-area">
       <div class="welcome-card" id="welcomeCard">
         <h2>Bienvenido a Metrología</h2>
-        <p>Seleccione una referencia en el panel izquierdo para visualizar su plano técnico, cotas y registrar inspecciones.</p>
+        <p>Seleccione o busque una referencia para visualizar su plano técnico, cotas y registrar inspecciones.</p>
       </div>
 
       <div class="panel-card" id="detailPanel">
@@ -235,6 +326,11 @@
 
           <!-- TAB 1: INSPECCIÓN & COTAS -->
           <div class="tab-content active" id="tabInspeccion">
+            <!-- 07/12/2026 (pedido por Julio, MIGRACIÓN #88): observación fija
+                 de la referencia ("novedad"), visible para todos antes de
+                 medir; solo la cambia quien tenga 'metrologia.editar_observacion'.
+                 La pinta renderObservacionFija(). -->
+            <div id="obsFijaRef"></div>
             <!-- Taller Blueprint Viewer directly inline (700px height) -->
             <div class="viewer-container">
               <!-- Título "Plano Activo (Altura de 700px)" y el hint de
@@ -270,6 +366,14 @@
                 <div class="form-group">
                   <label>Lote</label>
                   <input type="text" id="inspLote" placeholder="Número de lote">
+                </div>
+                <!-- 07/12/2026 (MIGRACIÓN #87): máquina obligatoria; la usa el
+                     tablero "Máquinas – Metrología". Opciones en llenarMaquinas(). -->
+                <div class="form-group">
+                  <label for="inspMaquina">Máquina <span style="color:#c53030;">*</span></label>
+                  <select id="inspMaquina" required style="background:#fff;">
+                    <option value="">Elige la máquina</option>
+                  </select>
                 </div>
                 <div class="form-group" style="display:none;">
                   <label>Molde (Referencia)</label>
@@ -339,11 +443,13 @@
                     <th>Fecha</th>
                     <th>Responsable</th>
                     <th>Lote</th>
+                    <th>Máquina</th>
+                    <th class="col-obs">Observación</th>
                     <th>Acciones</th>
                   </tr>
                 </thead>
                 <tbody id="tablaHistorialInspecciones">
-                  <tr><td colspan="5" style="text-align:center; color:#a0aec0;">Cargando historial...</td></tr>
+                  <tr><td colspan="7" style="text-align:center; color:#a0aec0;">Cargando historial...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -368,19 +474,24 @@
         <button class="btn sm" style="background:#e53e3e;" onclick="cerrarZoomPlano()"><i class="fa-solid fa-xmark"></i> Cerrar</button>
       </div>
     </div>
-    <div id="zoomScrollWrapper" style="flex:1; background:#1a202c; border-radius:10px; overflow:auto; display:flex; align-items:center; justify-content:center; position:relative; touch-action: pan-x pan-y;">
-      <div id="zoomContentContainer" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center;"></div>
+    <div id="zoomScrollWrapper" style="flex:1; min-height:0; background:#1a202c; border-radius:10px; overflow:auto; display:block; position:relative; touch-action: pan-x pan-y; overscroll-behavior: contain;">
+      <div id="zoomContentContainer" style="position:relative; min-width:100%; min-height:100%;"></div>
     </div>
   </div>
 
   <!-- Modal Detalle Inspección & Evidencia -->
   <div id="modalDetalleInspeccion" style="position:fixed; inset:0; background:rgba(0,0,0,0.5); display:none; align-items:center; justify-content:center; z-index:1000;">
-    <div style="background:white; padding:25px; border-radius:16px; width:700px; max-height:90vh; overflow-y:auto; display:flex; flex-direction:column; gap:15px;">
+    <div style="background:white; padding:25px; border-radius:16px; width:min(700px, 94vw); box-sizing:border-box; max-height:90vh; overflow-y:auto; display:flex; flex-direction:column; gap:15px;">
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <h3 style="font-size:18px; color:#2d3748;" id="modalInspeccionTitulo">Detalle de Inspección</h3>
-        <button class="btn sm" style="background:#e53e3e; color:white;" onclick="cerrarModalDetalleInspeccion()"><i class="fa-solid fa-xmark"></i> Cerrar</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+          <button class="btn sm" id="btnInspMiWhatsapp" onclick="enviarInspeccionMiWhatsapp()"><i class="fa-brands fa-whatsapp"></i> Enviar a mi WhatsApp</button>
+          <button class="btn sm" style="background:#e53e3e; color:white;" onclick="cerrarModalDetalleInspeccion()"><i class="fa-solid fa-xmark"></i> Cerrar</button>
+        </div>
       </div>
       <div id="modalInspeccionInfo" style="font-size:13px; color:#4a5568; background:#f8fafc; padding:15px; border-radius:8px; display:grid; grid-template-columns: repeat(2, 1fr); gap:10px;"></div>
+      <!-- 07/12/2026 (MIGRACIÓN #86): observación de la inspección. -->
+      <div id="modalInspeccionObs"></div>
       <div>
         <h4 style="font-size:14px; margin-bottom:8px; color:#2d3748;">Medidas y Evidencias Fotográficas</h4>
         <div class="table-responsive">
@@ -404,6 +515,7 @@
   </div>
 
   <script src="js/comun.js"></script>
+  <script src="js/referencias-por-producto.js"></script>
   <script>
     let token = localStorage.getItem('token');
 
@@ -411,9 +523,7 @@
     let listaInspeccionesActuales = [];
     let referenciaActual = null;
     let datosReferenciaActual = null;
-    let currentZoomLevel = 1;
     let currentPlanoRuta = null;
-    let currentPlanoExtZoom = null;
     let permisosUsuario = [];
 
     // El worker de pdf.js hace el trabajo pesado de leer el PDF en un hilo
@@ -496,9 +606,22 @@
       }
     }
 
+    // 07/12/2026: nombres de las carpetas de producto de P: (para agrupar;
+    // ver js/referencias-por-producto.js). Si falla, se agrupa sin ellos.
+    let carpetasProducto = [];
+    async function cargarCarpetasProducto() {
+      try {
+        const r = await fetch('/api/moldes/carpetas-producto', { headers: { 'Authorization': 'Bearer ' + token } });
+        if (r.ok) carpetasProducto = (await r.json()).carpetas || [];
+      } catch (e) { carpetasProducto = []; }
+    }
+
     async function cargarReferencias() {
       try {
-        const res = await fetch('/api/moldes/referencias', { headers: { 'Authorization': 'Bearer ' + token } });
+        const [res] = await Promise.all([
+          fetch('/api/moldes/referencias', { headers: { 'Authorization': 'Bearer ' + token } }),
+          cargarCarpetasProducto(),
+        ]);
         const data = await res.json();
         listaReferencias = data.referencias || [];
         const refCount = document.getElementById('refCount');
@@ -509,28 +632,60 @@
       }
     }
 
-    function renderizarListaReferencias(refs) {
-      const listEl = document.getElementById('refsList');
-      if (refs.length === 0) {
-        listEl.innerHTML = `<div style="padding:20px; text-align:center; color:#a0aec0;">No hay referencias</div>`;
-        return;
-      }
+    // ========== Referencias agrupadas por producto (05/12/2026) ==========
+    // Cómo se arma cada grupo: ver js/referencias-por-producto.js (lo
+    // comparte con Crear Referencia (Planos) → Editar Referencia).
+    const gruposAbiertos = new Set();
+
+    function tarjetaReferencia(r) {
       // El código de referencia lo escribe libremente quien lo crea, así que
       // el manejador de clic se asigna por JS (con el valor real de r) en
       // vez de insertarlo dentro del atributo onclick como código.
-      listEl.innerHTML = '';
-      refs.forEach(r => {
-        const div = document.createElement('div');
-        div.className = `ref-item ${referenciaActual === r.codigo_base ? 'active' : ''}`;
-        div.innerHTML = `
+      const div = document.createElement('div');
+      div.className = `ref-item ${referenciaActual === r.codigo_base ? 'active' : ''}`;
+      div.innerHTML = `
           <div>
             <h4>${escapeHtml(r.codigo_base)}</h4>
             <p>Versión: ${escapeHtml(r.version_activa || 'N/A')}</p>
           </div>
           <span class="badge-cotas">${r.total_cotas} cotas</span>
         `;
-        div.onclick = () => seleccionarReferencia(r.codigo_base);
-        listEl.appendChild(div);
+      div.onclick = () => seleccionarReferencia(r.codigo_base);
+      return div;
+    }
+
+    function renderizarListaReferencias(refs) {
+      const listEl = document.getElementById('refsList');
+      if (refs.length === 0) {
+        listEl.innerHTML = `<div style="padding:20px; text-align:center; color:#a0aec0;">No hay referencias</div>`;
+        return;
+      }
+      const buscando = !!document.getElementById('searchInput').value.trim();
+      listEl.innerHTML = '';
+      ReferenciasPorProducto.agrupar(refs, listaReferencias, carpetasProducto).forEach(({ nombre, piezas }) => {
+        const conActiva = piezas.some(r => r.codigo_base === referenciaActual);
+        const abierto = buscando || gruposAbiertos.has(nombre);
+        const caja = document.createElement('div');
+        caja.className = `ref-grupo${abierto ? ' abierto' : ''}${conActiva ? ' con-activa' : ''}`;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ref-grupo-btn';
+        btn.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+        btn.innerHTML = `<i class="fa-solid fa-chevron-right chevron"></i><span class="grupo-nombre">${escapeHtml(nombre)}</span><span class="grupo-cuenta">${piezas.length} ${piezas.length === 1 ? 'pieza' : 'piezas'}</span>`;
+        btn.onclick = () => {
+          const abrir = !caja.classList.contains('abierto');
+          caja.classList.toggle('abierto', abrir);
+          btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+          if (!buscando) { if (abrir) gruposAbiertos.add(nombre); else gruposAbiertos.delete(nombre); }
+        };
+
+        const cont = document.createElement('div');
+        cont.className = 'ref-grupo-piezas';
+        piezas.forEach(r => cont.appendChild(tarjetaReferencia(r)));
+        caja.appendChild(btn);
+        caja.appendChild(cont);
+        listEl.appendChild(caja);
       });
     }
 
@@ -538,17 +693,22 @@
       const q = document.getElementById('searchInput').value.toLowerCase();
       const filtradas = listaReferencias.filter(r => r.codigo_base.toLowerCase().includes(q));
       renderizarListaReferencias(filtradas);
+      // Al borrar la búsqueda, la lista vuelve a mostrar la pieza elegida.
+      if (!q) { const activa = document.querySelector('#refsList .ref-item.active'); if (activa) activa.scrollIntoView({ block: 'nearest' }); }
     }
 
     async function seleccionarReferencia(codigo) {
       referenciaActual = codigo;
+      // Al elegir una pieza, su grupo queda abierto aunque se borre la búsqueda.
+      const elegida = listaReferencias.find(r => r.codigo_base === codigo);
+      if (elegida) gruposAbiertos.add(ReferenciasPorProducto.grupoDeReferencia(elegida, listaReferencias, carpetasProducto));
       renderizarListaReferencias(listaReferencias.filter(r => r.codigo_base.toLowerCase().includes(document.getElementById('searchInput').value.toLowerCase())));
 
       document.getElementById('welcomeCard').style.display = 'none';
       document.getElementById('detailPanel').style.display = 'flex';
       document.getElementById('refTitleDisplay').textContent = `Referencia: ${codigo}`;
 
-      document.getElementById('inspFecha').valueAsDate = new Date();
+      document.getElementById('inspFecha').value = fechaHoyLocal();
       document.getElementById('inspMolde').value = codigo;
 
       try {
@@ -560,6 +720,7 @@
         currentPlanoRuta = data.version_activa?.archivo_ruta;
 
         renderizarVisorPlano(currentPlanoRuta);
+        renderObservacionFija(codigo, data.observacionFija);
 
         const tbodyCotas = document.getElementById('tablaCotasInspeccion');
         if (data.cotas.length === 0) {
@@ -732,159 +893,296 @@
       }
     }
 
-    // Devuelve una promesa que se resuelve cuando el plano quedó dibujado
-    // (para poder, por ejemplo, ajustar el scroll justo después de un
-    // redibujado nítido — ver finalizarZoom más abajo).
-    function refrescarZoomModal() {
-      const fileUrl = `/api/moldes/ver-plano?ruta=${encodeURIComponent(currentPlanoRuta)}`;
-      const container = document.getElementById('zoomContentContainer');
-      // Sin overlay de protección aquí a propósito: cuando el plano ampliado
-      // es más grande que el cuadro, esa capa (pensada para bloquear clic
-      // derecho / arrastrar-guardar) tapaba también el scroll con el que el
-      // usuario se mueve por el plano, dejándolo "trabado".
-      const promesa = currentPlanoExtZoom === 'pdf'
-        ? dibujarPdfEnCanvas(fileUrl, container, currentZoomLevel, false)
-        : dibujarImagenAjustada(fileUrl, container, currentZoomLevel, false);
-      return promesa.then(() => { lastRenderedZoomLevel = currentZoomLevel; });
+    // ========== VISOR AMPLIADO DEL PLANO (zoom) ==========
+    // 07/12/2026 (reportado por Julio: "al agrandar se va para otro lado").
+    // Antes: al pasar de 100 % el plano se pegaba a la esquina superior
+    // izquierda, el punto de anclaje se recalculaba sobre la imagen ya
+    // agrandada en cada movimiento y, al soltar, el PDF se volvía a
+    // descargar ("Cargando plano…"). Ahora:
+    //   - el plano queda centrado mientras cabe en la ventana; si es más
+    //     grande se puede recorrer hasta todas las orillas;
+    //   - el punto bajo el cursor (o entre los dedos) se queda quieto: el
+    //     plano cambia de tamaño real y el scroll se ajusta en el mismo
+    //     instante, sin "vista previa" con transform;
+    //   - el PDF se lee una sola vez al abrir; al soltar el gesto se redibuja
+    //     nítido sobre un lienzo aparte y se cambia sin parpadeo.
+    // Mouse: rueda = zoom, arrastrar = mover. Trackpad: pellizco = zoom.
+    // Tablet/celular: dos dedos = zoom y mover a la vez; un dedo = mover.
+    const ZOOM_MIN = 0.5, ZOOM_MAX = 6;
+    const visorZoom = { tipo: null, pagina: null, img: null, el: null, baseW: 0, baseH: 0, zoom: 1, zoomDibujado: 1, tareaRender: null, temporizador: null, sesion: 0 };
+
+    function zoomWrapper() { return document.getElementById('zoomScrollWrapper'); }
+    function zoomContainer() { return document.getElementById('zoomContentContainer'); }
+
+    // Posición del plano en un eje (horizontal o vertical).
+    //   tam: tamaño del plano; vista: tamaño visible de la ventana;
+    //   deseado: dónde debería quedar la orilla del plano (respecto a la
+    //   ventana) para que el punto tocado no se mueva;
+    //   huecoIni/huecoFin: franja vacía que ya se veía antes a cada lado.
+    // Se respeta el punto tocado, pero sin abrir franjas vacías más grandes
+    // que las que ya se veían (o que la de un plano centrado): así, al
+    // acercar desde el plano completo el punto no "se va para otro lado", y
+    // al alejar el plano no se pierde por una esquina. Al terminar el gesto,
+    // si el plano cabe en la ventana, vuelve al centro (centrarPlanoSiCabe).
+    function resolverEjeZoom(tam, vista, deseado, huecoIni, huecoFin) {
+      const centro = Math.max(0, (vista - tam) / 2);
+      const pos = Math.min(Math.max(deseado, vista - tam - Math.max(huecoFin, centro)), Math.max(huecoIni, centro));
+      const gI = Math.max(0, pos), gF = Math.max(0, vista - (pos + tam));
+      return { inicio: gI, contenedor: gI + tam + gF, scroll: gI - pos };
     }
 
-    function abrirZoomPlano() {
+    // Dónde se ve ahora la orilla del plano respecto a la ventana.
+    function posicionVisiblePlano() {
+      const v = visorZoom, wr = zoomWrapper();
+      const x = parseFloat(v.el.style.left || 0) - wr.scrollLeft;
+      const y = parseFloat(v.el.style.top || 0) - wr.scrollTop;
+      const w = parseFloat(v.el.style.width || 0), h = parseFloat(v.el.style.height || 0);
+      return { x, y, w, h };
+    }
+
+    // Aplica el tamaño del zoom actual. Sin "deseadoX/Y" deja el plano donde
+    // se ve ahora (al redibujar nítido o al girar la tablet).
+    function aplicarTamanoZoom(deseadoX, deseadoY) {
+      const v = visorZoom, wr = zoomWrapper(), co = zoomContainer();
+      if (!v.el) return;
+      const W = v.baseW * v.zoom, H = v.baseH * v.zoom;
+      const vw = wr.clientWidth, vh = wr.clientHeight;
+      let actual = { x: (vw - W) / 2, y: (vh - H) / 2, w: W, h: H };
+      if (v.el.style.width) actual = posicionVisiblePlano();
+      if (deseadoX === undefined) deseadoX = actual.x;
+      if (deseadoY === undefined) deseadoY = actual.y;
+      const ex = resolverEjeZoom(W, vw, deseadoX, Math.max(0, actual.x), Math.max(0, vw - (actual.x + actual.w)));
+      const ey = resolverEjeZoom(H, vh, deseadoY, Math.max(0, actual.y), Math.max(0, vh - (actual.y + actual.h)));
+      co.style.width = ex.contenedor + 'px';
+      co.style.height = ey.contenedor + 'px';
+      v.el.style.width = W + 'px';
+      v.el.style.height = H + 'px';
+      v.el.style.left = ex.inicio + 'px';
+      v.el.style.top = ey.inicio + 'px';
+      wr.scrollLeft = ex.scroll;
+      wr.scrollTop = ey.scroll;
+    }
+
+    // Punto de la pantalla (x, y) -> punto de la ventana del visor.
+    function puntoEnVentana(x, y) {
+      const wr = zoomWrapper(), r = wr.getBoundingClientRect();
+      return { px: x - r.left - wr.clientLeft, py: y - r.top - wr.clientTop };
+    }
+
+    // Punto de la pantalla (x, y) -> fracción (0..1) del plano bajo ese punto.
+    function fraccionEnPlano(x, y) {
+      const { px, py } = puntoEnVentana(x, y);
+      const a = posicionVisiblePlano();
+      return { fx: (px - a.x) / a.w, fy: (py - a.y) / a.h };
+    }
+
+    // Deja la fracción (fx, fy) del plano debajo del punto (x, y) con el
+    // zoom actual (mientras las orillas lo permitan).
+    function ubicarFraccionEn(fx, fy, x, y) {
+      const v = visorZoom, { px, py } = puntoEnVentana(x, y);
+      aplicarTamanoZoom(px - fx * v.baseW * v.zoom, py - fy * v.baseH * v.zoom);
+    }
+
+    // Cambia el zoom dejando quieto el punto (x, y).
+    function zoomEnPunto(nuevoZoom, x, y) {
+      const v = visorZoom;
+      if (!v.el) return;
+      nuevoZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, nuevoZoom));
+      if (Math.abs(nuevoZoom - v.zoom) < 0.0005) return;
+      const { fx, fy } = fraccionEnPlano(x, y);
+      v.zoom = nuevoZoom;
+      ubicarFraccionEn(fx, fy, x, y);
+      programarNitidez();
+    }
+
+    // Al soltar el gesto, el PDF se redibuja a la resolución del zoom actual
+    // en un lienzo aparte y se cambia de un solo golpe (mismo tamaño y sitio).
+    function programarNitidez() {
+      clearTimeout(visorZoom.temporizador);
+      visorZoom.temporizador = setTimeout(() => { centrarPlanoSiCabe(); redibujarNitido(); }, 220);
+    }
+
+    // Terminado el gesto, en cada sentido (ancho/alto): si el plano cabe en
+    // la ventana vuelve suavemente al centro; si no cabe y quedó una franja
+    // vacía en una orilla, el plano se acomoda contra esa orilla.
+    function centrarPlanoSiCabe() {
+      const v = visorZoom, wr = zoomWrapper();
+      if (!v.el || pinch.activo) return;
+      const W = v.baseW * v.zoom, H = v.baseH * v.zoom;
+      const vw = wr.clientWidth, vh = wr.clientHeight;
+      const a = posicionVisiblePlano();
+      const objetivo = (tam, vista, pos) => tam <= vista ? (vista - tam) / 2 : Math.min(0, Math.max(vista - tam, pos));
+      const ox = objetivo(W, vw, a.x), oy = objetivo(H, vh, a.y);
+      if (Math.abs(ox - a.x) < 0.5 && Math.abs(oy - a.y) < 0.5) return;
+      const el = v.el;
+      el.style.transition = 'left 0.18s ease-out, top 0.18s ease-out';
+      aplicarTamanoZoom(ox, oy);
+      setTimeout(() => { el.style.transition = ''; }, 220);
+    }
+
+    async function redibujarNitido() {
+      const v = visorZoom;
+      if (v.tipo !== 'pdf' || !v.pagina || !v.el) return;
+      if (Math.abs(v.zoom - v.zoomDibujado) < 0.0005) return;
+      const sesion = v.sesion;
+      const zoom = v.zoom;
+      const W = v.baseW * zoom, H = v.baseH * zoom;
+      // Hay navegadores (iPad) que no dibujan lienzos de más de ~16 millones
+      // de píxeles: si el plano ampliado pasa de eso, se dibuja con un poco
+      // menos de detalle en vez de quedar en blanco.
+      const dpr = window.devicePixelRatio || 1;
+      const escalaPx = Math.min(dpr, Math.sqrt(16000000 / Math.max(1, W * H)));
+      const viewport = v.pagina.getViewport({ scale: (W / v.pagina.getViewport({ scale: 1 }).width) * escalaPx });
+      const lienzo = document.createElement('canvas');
+      lienzo.width = Math.ceil(viewport.width);
+      lienzo.height = Math.ceil(viewport.height);
+      try {
+        if (v.tareaRender) { try { v.tareaRender.cancel(); } catch (e) {} }
+        v.tareaRender = v.pagina.render({ canvasContext: lienzo.getContext('2d'), viewport });
+        await v.tareaRender.promise;
+      } catch (e) {
+        return; // cancelado por un gesto nuevo o el visor se cerró
+      }
+      if (sesion !== v.sesion || !v.el) return;
+      lienzo.className = 'zoom-plano';
+      lienzo.style.cssText = v.el.style.cssText;
+      lienzo.style.transition = '';
+      v.el.replaceWith(lienzo);
+      v.el = lienzo;
+      v.zoomDibujado = zoom;
+      aplicarTamanoZoom();
+    }
+
+    async function abrirZoomPlano() {
       if (!currentPlanoRuta) {
         alert('No hay plano activo para ampliar.');
         return;
       }
-      currentZoomLevel = 1;
-      lastRenderedZoomLevel = 1;
-      currentPlanoExtZoom = currentPlanoRuta.split('.').pop().toLowerCase();
-      refrescarZoomModal();
+      const v = visorZoom;
+      v.sesion++;
+      const sesion = v.sesion;
+      clearTimeout(v.temporizador);
+      Object.assign(v, { tipo: null, pagina: null, img: null, el: null, zoom: 1, zoomDibujado: 1, tareaRender: null });
       document.getElementById('modalZoom').style.display = 'flex';
-      document.getElementById('zoomScrollWrapper').style.cursor = 'grab';
+      const wr = zoomWrapper(), co = zoomContainer();
+      wr.style.cursor = 'grab';
+      wr.scrollLeft = 0; wr.scrollTop = 0;
+      co.style.width = ''; co.style.height = '';
+      co.innerHTML = '<div class="zoom-cargando">Cargando plano...</div>';
+      const fileUrl = `/api/moldes/ver-plano?ruta=${encodeURIComponent(currentPlanoRuta)}`;
+      const ext = currentPlanoRuta.split('.').pop().toLowerCase();
+      const ajustar = (natW, natH) => {
+        const f = Math.min(wr.clientWidth / natW, wr.clientHeight / natH) * 0.98;
+        v.baseW = natW * f;
+        v.baseH = natH * f;
+      };
+      try {
+        if (ext === 'pdf') {
+          const pdfDoc = await pdfjsLib.getDocument(fileUrl).promise;
+          const pagina = await pdfDoc.getPage(1);
+          if (sesion !== v.sesion) return;
+          const nat = pagina.getViewport({ scale: 1 });
+          ajustar(nat.width, nat.height);
+          v.tipo = 'pdf';
+          v.pagina = pagina;
+          const lienzo = document.createElement('canvas');
+          lienzo.className = 'zoom-plano';
+          v.el = lienzo;
+          co.innerHTML = '';
+          co.appendChild(lienzo);
+          aplicarTamanoZoom();
+          v.zoomDibujado = 0; // fuerza el primer dibujo
+          await redibujarNitido();
+        } else {
+          const img = new Image();
+          await new Promise((ok, mal) => { img.onload = ok; img.onerror = mal; img.src = fileUrl; });
+          if (sesion !== v.sesion) return;
+          ajustar(img.naturalWidth, img.naturalHeight);
+          v.tipo = 'img';
+          img.className = 'zoom-plano';
+          img.alt = 'Plano de Molde';
+          img.draggable = false;
+          v.el = img;
+          co.innerHTML = '';
+          co.appendChild(img);
+          aplicarTamanoZoom();
+        }
+      } catch (e) {
+        console.error('Error abriendo el plano ampliado:', e);
+        if (sesion === v.sesion) co.innerHTML = '<div class="zoom-cargando" style="color:#feb2b2;">No se pudo cargar el plano.</div>';
+      }
     }
 
     function cerrarZoomPlano() {
+      const v = visorZoom;
+      v.sesion++;
+      clearTimeout(v.temporizador);
+      if (v.tareaRender) { try { v.tareaRender.cancel(); } catch (e) {} }
+      v.el = null;
       document.getElementById('modalZoom').style.display = 'none';
+      zoomContainer().innerHTML = '';
     }
 
-    // --- Acercar/alejar con la rueda del mouse, el "pinch" del trackpad o
-    // los dedos en tablet, sin perder nitidez -----------------------------
-    // (Ya no hay botones de "Acercar"/"Alejar": este gesto es la única
-    // forma de hacer zoom en el visor ampliado.)
-    // Estrategia: mientras el usuario está en pleno gesto (moviendo la
-    // rueda o los dedos), se aplica un zoom "de vista previa" con CSS
-    // (transform:scale), que responde al instante pero, como cualquier
-    // estiramiento con CSS, se ve un poco menos nítido — es normal y dura
-    // solo una fracción de segundo. Apenas el gesto se detiene (~0.2s sin
-    // movimiento), se vuelve a dibujar el plano real a esa resolución
-    // exacta, así que el resultado final siempre queda nítido. Además se
-    // ajusta el scroll para que el punto exacto donde el usuario estaba
-    // haciendo zoom no "salte" de la pantalla.
-    let zoomDebounceTimer = null;
-
-    function elementoPlanoActivo() {
-      return document.querySelector('#zoomContentContainer canvas, #zoomContentContainer img');
-    }
-
-    function previsualizarZoom(nuevoZoom, clientX, clientY) {
-      nuevoZoom = Math.min(4, Math.max(0.5, nuevoZoom));
-      if (Math.abs(nuevoZoom - currentZoomLevel) < 0.001) return;
-      currentZoomLevel = nuevoZoom;
-
-      const el = elementoPlanoActivo();
-      if (el) {
-        const rect = el.getBoundingClientRect();
-        el.style.transformOrigin = `${clientX - rect.left}px ${clientY - rect.top}px`;
-        el.style.transform = `scale(${currentZoomLevel / lastRenderedZoomLevel})`;
-      }
-
-      clearTimeout(zoomDebounceTimer);
-      zoomDebounceTimer = setTimeout(() => finalizarZoom(clientX, clientY), 220);
-    }
-
-    function finalizarZoom(clientX, clientY) {
-      const wrapper = document.getElementById('zoomScrollWrapper');
-      const elViejo = elementoPlanoActivo();
-      let fracX = 0.5, fracY = 0.5;
-      if (elViejo) {
-        const rectViejo = elViejo.getBoundingClientRect();
-        if (rectViejo.width > 0) fracX = Math.min(1, Math.max(0, (clientX - rectViejo.left) / rectViejo.width));
-        if (rectViejo.height > 0) fracY = Math.min(1, Math.max(0, (clientY - rectViejo.top) / rectViejo.height));
-      }
-      const wrapperRect = wrapper.getBoundingClientRect();
-
-      refrescarZoomModal().then(() => {
-        const elNuevo = elementoPlanoActivo();
-        if (!elNuevo) return;
-        wrapper.scrollLeft = wrapperRect.left + fracX * elNuevo.offsetWidth - clientX;
-        wrapper.scrollTop = wrapperRect.top + fracY * elNuevo.offsetHeight - clientY;
-      });
-    }
-
-    // Rueda del mouse (con o sin Ctrl) = zoom centrado en el cursor, igual
-    // que en el visor de fotos de circuitos SMD. Como la rueda ya no queda
-    // libre para el scroll nativo, para moverse por el plano ampliado ahora
-    // se arrastra con el mouse (ver más abajo), igual que en las fotos.
-    document.getElementById('zoomScrollWrapper').addEventListener('wheel', (e) => {
-      if (!elementoPlanoActivo()) return;
+    // Rueda del mouse (y pellizco del trackpad, que llega como rueda con Ctrl).
+    zoomWrapper().addEventListener('wheel', (e) => {
+      if (!visorZoom.el) return;
       e.preventDefault();
-      const factor = Math.exp(-e.deltaY * 0.0015);
-      previsualizarZoom(currentZoomLevel * factor, e.clientX, e.clientY);
+      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
+      zoomEnPunto(visorZoom.zoom * factor, e.clientX, e.clientY);
     }, { passive: false });
 
-    // Arrastrar con el mouse para moverse por el plano ampliado (antes se
-    // hacía con la rueda normal, pero ahora la rueda siempre hace zoom).
+    // Arrastrar con el mouse para moverse por el plano ampliado.
     let arrastrandoPlano = false, arrastreStartX = 0, arrastreStartY = 0, arrastreScrollLeft = 0, arrastreScrollTop = 0;
-    const zoomWrapperEl = document.getElementById('zoomScrollWrapper');
-
-    zoomWrapperEl.addEventListener('mousedown', (e) => {
-      if (!elementoPlanoActivo()) return;
+    zoomWrapper().addEventListener('mousedown', (e) => {
+      if (!visorZoom.el || e.button !== 0) return;
+      e.preventDefault();
+      const wr = zoomWrapper();
       arrastrandoPlano = true;
       arrastreStartX = e.clientX;
       arrastreStartY = e.clientY;
-      arrastreScrollLeft = zoomWrapperEl.scrollLeft;
-      arrastreScrollTop = zoomWrapperEl.scrollTop;
-      zoomWrapperEl.style.cursor = 'grabbing';
+      arrastreScrollLeft = wr.scrollLeft;
+      arrastreScrollTop = wr.scrollTop;
+      wr.style.cursor = 'grabbing';
     });
-
     window.addEventListener('mousemove', (e) => {
       if (!arrastrandoPlano) return;
-      zoomWrapperEl.scrollLeft = arrastreScrollLeft - (e.clientX - arrastreStartX);
-      zoomWrapperEl.scrollTop = arrastreScrollTop - (e.clientY - arrastreStartY);
+      const wr = zoomWrapper();
+      wr.scrollLeft = arrastreScrollLeft - (e.clientX - arrastreStartX);
+      wr.scrollTop = arrastreScrollTop - (e.clientY - arrastreStartY);
     });
-
     window.addEventListener('mouseup', () => {
       if (!arrastrandoPlano) return;
       arrastrandoPlano = false;
-      zoomWrapperEl.style.cursor = 'grab';
+      zoomWrapper().style.cursor = 'grab';
     });
 
-    // Pinch con dos dedos en tablet/celular.
-    let pinchDistanciaInicial = null;
-    let pinchZoomInicial = 1;
-
-    function distanciaEntreToques(touches) {
-      return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
-    }
-
-    document.getElementById('zoomScrollWrapper').addEventListener('touchstart', (e) => {
-      if (e.touches.length === 2) {
-        pinchDistanciaInicial = distanciaEntreToques(e.touches);
-        pinchZoomInicial = currentZoomLevel;
+    // Dos dedos: el punto del plano que quedó entre los dedos al empezar
+    // sigue a los dedos (zoom y movimiento a la vez). Un dedo: scroll normal.
+    const pinch = { activo: false, dist: 0, zoom: 1, fx: 0.5, fy: 0.5 };
+    const distancia = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const puntoMedio = (t) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+    zoomWrapper().addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2 && visorZoom.el) {
+        const m = puntoMedio(e.touches);
+        const f = fraccionEnPlano(m.x, m.y);
+        Object.assign(pinch, { activo: true, dist: distancia(e.touches) || 1, zoom: visorZoom.zoom, fx: f.fx, fy: f.fy });
       }
     }, { passive: true });
-
-    document.getElementById('zoomScrollWrapper').addEventListener('touchmove', (e) => {
-      if (e.touches.length === 2 && pinchDistanciaInicial) {
-        e.preventDefault();
-        const factor = distanciaEntreToques(e.touches) / pinchDistanciaInicial;
-        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-        previsualizarZoom(pinchZoomInicial * factor, midX, midY);
-      }
+    zoomWrapper().addEventListener('touchmove', (e) => {
+      if (!pinch.activo || e.touches.length !== 2 || !visorZoom.el) return;
+      e.preventDefault();
+      const m = puntoMedio(e.touches);
+      visorZoom.zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, pinch.zoom * (distancia(e.touches) / pinch.dist)));
+      ubicarFraccionEn(pinch.fx, pinch.fy, m.x, m.y);
+      programarNitidez();
     }, { passive: false });
-
-    document.getElementById('zoomScrollWrapper').addEventListener('touchend', (e) => {
-      if (e.touches.length < 2) pinchDistanciaInicial = null;
+    zoomWrapper().addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) pinch.activo = false;
     });
+
+    // Si cambia el tamaño de la ventana (o se gira la tablet) con el visor
+    // abierto, el plano se vuelve a centrar.
+    window.addEventListener('resize', () => { if (visorZoom.el) aplicarTamanoZoom(); });
 
     function evaluarCota(input, min, max) {
       const val = parseFloat(input.value);
@@ -931,6 +1229,22 @@
       btn.classList.add('active');
     }
 
+    // 07/12/2026: fecha de hoy según el reloj del equipo. Antes se usaba
+    // valueAsDate = new Date(), que toma la fecha en hora UTC: desde las
+    // 7:00 p. m. (Colombia) la inspección quedaba con la fecha de mañana y
+    // no se contaba en el día correcto del tablero de máquinas.
+    function fechaHoyLocal() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // 07/12/2026 (MIGRACIÓN #87): Máquina 1 a Máquina 21.
+    (function llenarMaquinas() {
+      const sel = document.getElementById('inspMaquina');
+      if (!sel) return;
+      for (let n = 1; n <= 21; n++) sel.add(new Option(`Máquina ${n}`, String(n)));
+    })();
+
     async function guardarInspeccion() {
       const fecha = document.getElementById('inspFecha').value;
       const responsable = document.getElementById('inspResponsable').value.trim();
@@ -941,6 +1255,14 @@
         alert('Por favor ingrese la fecha y el responsable.');
         return;
       }
+      // 07/12/2026 (MIGRACIÓN #87): la máquina es obligatoria.
+      const selMaquina = document.getElementById('inspMaquina');
+      const maquina = selMaquina.value;
+      if (!maquina) {
+        alert('Elige la máquina en la que se revisó la pieza.');
+        selMaquina.focus();
+        return;
+      }
 
       const medidas = [];
       const formData = new FormData();
@@ -948,6 +1270,7 @@
       formData.append('responsable', responsable);
       formData.append('lote', lote);
       formData.append('molde', molde);
+      formData.append('maquina', maquina);
 
       const filas = document.querySelectorAll('#tablaCotasInspeccion tr');
       let countValidas = 0;
@@ -984,8 +1307,9 @@
           // forma de volver a llenarlo sin recargar la página — eso hubiera
           // impedido guardar una segunda inspección seguida).
           document.getElementById('inspLote').value = '';
+          document.getElementById('inspMaquina').value = '';
           document.getElementById('inspMolde').value = referenciaActual;
-          document.getElementById('inspFecha').valueAsDate = new Date();
+          document.getElementById('inspFecha').value = fechaHoyLocal();
           document.querySelectorAll('.medida-input').forEach(i => i.value = '');
           document.querySelectorAll('.cota-img-input').forEach(i => { i.value = ''; marcarFotoCargada(i); });
           document.querySelectorAll('#tablaCotasInspeccion .badge-icono').forEach(b => {
@@ -994,37 +1318,18 @@
             b.title = 'Pendiente';
           });
 
-          // Julio pidió que, apenas se guarda la inspección, se pregunte si
-          // se genera y manda un reporte (plano + datos + conforme/no
-          // conforme + fotos) por WhatsApp al número administrador. La
-          // inspección ya quedó guardada en este punto pase lo que pase con
-          // el envío — si el bot no está conectado, se avisa acá pero no se
-          // pierde ni se vuelve a pedir el registro.
-          if (confirm('¡Registro de inspección guardado con éxito!\n\n¿Generar y enviar el reporte de esta inspección por WhatsApp al número administrador?')) {
-            await enviarReporteInspeccion(data.inspeccion_id);
-          }
+          // 02/12/2026 (Julio): ya no se pregunta si mandar el reporte al
+          // número administrador; al guardar, el PDF se le envía solo a quien
+          // guardó (por detrás). Desde el detalle se puede volver a enviar.
+          const w = data.whatsapp;
+          alert(!w || w.programado
+            ? 'Inspección guardada · el reporte se envía a tu WhatsApp.'
+            : `Inspección guardada, pero no se envió a tu WhatsApp: ${w.motivo || ''}`);
         } else {
           alert(data.error || 'Error al guardar inspección');
         }
       } catch (e) {
         alert('Error de conexión');
-      }
-    }
-
-    async function enviarReporteInspeccion(inspeccionId) {
-      try {
-        const res = await fetch(`/api/moldes/inspeccion/${inspeccionId}/enviar-reporte`, {
-          method: 'POST',
-          headers: { 'Authorization': 'Bearer ' + token }
-        });
-        const data = await res.json();
-        if (res.ok && data.success) {
-          alert('📨 Reporte enviado por WhatsApp al número administrador.');
-        } else {
-          alert('No se pudo enviar el reporte: ' + (data.error || 'error desconocido') + '\n\nLa inspección ya quedó guardada de todas formas.');
-        }
-      } catch (e) {
-        alert('No se pudo enviar el reporte por un error de conexión.\n\nLa inspección ya quedó guardada de todas formas.');
       }
     }
 
@@ -1043,13 +1348,16 @@
         const data = await res.json();
         if (res.ok && data.inspeccion) {
           const i = data.inspeccion;
+          inspeccionDetalleId = i.id;
           document.getElementById('modalInspeccionTitulo').textContent = `Inspección #${i.id} - ${i.molde || referenciaActual}`;
           document.getElementById('modalInspeccionInfo').innerHTML = `
             <div><strong>Fecha:</strong> ${escapeHtml(i.fecha || '')}</div>
             <div><strong>Responsable:</strong> ${escapeHtml(i.responsable || '')}</div>
             <div><strong>Lote:</strong> ${escapeHtml(i.lote || '-')}</div>
+            <div><strong>Máquina:</strong> ${i.maquina ? 'Máquina ' + escapeHtml(String(i.maquina)) : '-'}</div>
             <div><strong>Inspector:</strong> ${escapeHtml(i.creado_por_nombre || 'Usuario')}</div>
           `;
+          renderObservacionDetalle(i, data.historialObservacion || [], !!data.puedeEditarObservacion);
           const tbody = document.getElementById('tablaDetalleInspeccionCotas');
           if (data.medidas.length === 0) {
             tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#a0aec0;">No hay medidas registradas.</td></tr>`;
@@ -1082,6 +1390,206 @@
       }
     }
 
+    // 02/12/2026: botón "Enviar a mi WhatsApp" del detalle: el bot manda el
+    // PDF de la inspección al teléfono del usuario (Gestión -> Usuarios).
+    let inspeccionDetalleId = null;
+    async function enviarInspeccionMiWhatsapp() {
+      const b = document.getElementById('btnInspMiWhatsapp');
+      if (!inspeccionDetalleId || !b) return;
+      const antes = b.innerHTML;
+      b.disabled = true;
+      b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Enviando...';
+      try {
+        const res = await fetch(`/api/moldes/inspeccion/${inspeccionDetalleId}/whatsapp`, { method: 'POST', headers: { 'Authorization': 'Bearer ' + token } });
+        const data = await res.json().catch(() => ({}));
+        alert(res.ok ? 'Reporte enviado a tu WhatsApp.' : (data.error || 'No se pudo enviar por WhatsApp'));
+      } catch (e) {
+        alert('No se pudo enviar por WhatsApp (revisa tu conexión).');
+      } finally {
+        b.disabled = false;
+        b.innerHTML = antes;
+      }
+    }
+
+    // ========== OBSERVACIÓN DE LA INSPECCIÓN (07/12/2026, MIGRACIÓN #86) ==========
+    // Se ve en el detalle. Solo con 'metrologia.editar_observacion' (o
+    // gestión) aparece "Editar observación"; el motivo es obligatorio y cada
+    // cambio queda en el historial de abajo (el servidor también lo exige).
+    function renderObservacionDetalle(insp, historial, puedeEditar) {
+      const cont = document.getElementById('modalInspeccionObs');
+      // 07/12/2026 (MIGRACIÓN #88): las inspecciones nuevas ya no llevan
+      // observación propia (se usa la fija de la referencia). Solo se muestra
+      // en las que ya la tenían.
+      if (!insp.observacion && !historial.length) { cont.innerHTML = ''; return; }
+      const fechaHora = (v) => { const d = new Date(v); return isNaN(d) ? escapeHtml(v || '') : d.toLocaleString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+      const texto = insp.observacion ? escapeHtml(insp.observacion) : '<span class="obs-vacia">Sin observación.</span>';
+      const ultima = historial[0];
+      cont.innerHTML = `
+        <div class="obs-detalle">
+          <div class="obs-detalle-cab">
+            <strong><i class="fa-solid fa-comment-dots"></i> Observación de la inspección</strong>
+            ${puedeEditar ? '<button class="btn sm" id="btnEditarObs" type="button"><i class="fa-solid fa-pen"></i> Editar observación</button>' : ''}
+          </div>
+          <div class="obs-texto">${texto}</div>
+          ${ultima ? `<div class="obs-editada">Editada por ${escapeHtml(ultima.usuario_nombre || '—')} el ${fechaHora(ultima.fecha)}</div>` : ''}
+          ${puedeEditar ? `
+          <div id="obsEditor" class="obs-editor" style="display:none;">
+            <label for="obsNueva">Observación</label>
+            <textarea id="obsNueva" maxlength="2000"></textarea>
+            <label for="obsMotivo">Motivo del cambio *</label>
+            <input type="text" id="obsMotivo" maxlength="500" placeholder="¿Por qué se corrige?">
+            <div class="obs-editor-botones">
+              <button class="btn sm" type="button" id="btnCancelarObs" style="background:#edf2f7; color:#2d3748;">Cancelar</button>
+              <button class="btn sm success" type="button" id="btnGuardarObs"><i class="fa-solid fa-floppy-disk"></i> Guardar cambio</button>
+            </div>
+            <div class="obs-msg" id="obsMsg"></div>
+          </div>` : ''}
+          ${historial.length ? `
+          <details class="obs-cambios">
+            <summary>Historial de cambios (${historial.length})</summary>
+            <ol>${historial.map(h => `
+              <li>
+                <div class="obs-cambio-cab">${fechaHora(h.fecha)} · ${escapeHtml(h.usuario_nombre || '—')}</div>
+                <div><span class="obs-etq">Motivo:</span> ${escapeHtml(h.motivo || '')}</div>
+                <div><span class="obs-etq">Antes:</span> ${h.texto_anterior ? escapeHtml(h.texto_anterior) : '<span class="obs-vacia">(vacía)</span>'}</div>
+                <div><span class="obs-etq">Después:</span> ${h.texto_nuevo ? escapeHtml(h.texto_nuevo) : '<span class="obs-vacia">(vacía)</span>'}</div>
+              </li>`).join('')}</ol>
+          </details>` : ''}
+        </div>`;
+      if (!puedeEditar) return;
+      const editor = document.getElementById('obsEditor');
+      document.getElementById('btnEditarObs').onclick = () => {
+        document.getElementById('obsNueva').value = insp.observacion || '';
+        document.getElementById('obsMotivo').value = '';
+        document.getElementById('obsMsg').textContent = '';
+        editor.style.display = 'block';
+        document.getElementById('obsNueva').focus();
+      };
+      document.getElementById('btnCancelarObs').onclick = () => { editor.style.display = 'none'; };
+      document.getElementById('btnGuardarObs').onclick = async () => {
+        const msg = document.getElementById('obsMsg');
+        const nueva = document.getElementById('obsNueva').value.trim();
+        const motivo = document.getElementById('obsMotivo').value.trim();
+        if (!motivo) { msg.className = 'obs-msg error'; msg.textContent = 'El motivo del cambio es obligatorio.'; return; }
+        if (nueva === (insp.observacion || '')) { msg.className = 'obs-msg error'; msg.textContent = 'La observación no cambió.'; return; }
+        const btn = document.getElementById('btnGuardarObs');
+        btn.disabled = true;
+        try {
+          const res = await fetch(`/api/moldes/inspeccion/${insp.id}/observacion`, {
+            method: 'PUT', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ observacion: nueva, motivo })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) { msg.className = 'obs-msg error'; msg.textContent = data.error || 'No se pudo guardar'; btn.disabled = false; return; }
+          const enLista = listaInspeccionesActuales.find(x => Number(x.id) === Number(insp.id));
+          if (enLista) { enLista.observacion = data.observacion; filtrarHistorial(); }
+          await verDetalleInspeccion(insp.id);
+        } catch (e) {
+          msg.className = 'obs-msg error'; msg.textContent = 'Error de conexión'; btn.disabled = false;
+        }
+      };
+    }
+
+    // 07/12/2026 (pedido por Julio, MIGRACIÓN #88): observación fija de la
+    // referencia. Todos la ven; solo quien tenga 'metrologia.editar_observacion'
+    // (o gestión) la escribe o cambia, con motivo, y queda el historial.
+    // 09/12/2026 (MIGRACIÓN #89): ver observaciones = 'ver_observacion',
+    // 'editar_observacion' o gestión (el servidor aplica la misma regla).
+    function puedeVerObservaciones() {
+      return ['metrologia.ver_observacion', 'metrologia.editar_observacion', 'metrologia.gestion'].some(p => tienePermiso(p));
+    }
+
+    function renderObservacionFija(codigo, obs) {
+      const cont = document.getElementById('obsFijaRef');
+      const o = obs || {};
+      // 09/12/2026 (MIGRACIÓN #89): sin 'Ver observación' (ni editar) no se
+      // muestra nada; el historial solo llega a quien puede editar.
+      if (o.puedeVer === false) { cont.innerHTML = ''; return; }
+      const historial = o.historial || [];
+      const puedeEditar = !!o.puedeEditar;
+      if (!o.texto && !puedeEditar) { cont.innerHTML = ''; return; }
+      const fechaHora = (v) => { const d = new Date(v); return isNaN(d) ? escapeHtml(v || '') : d.toLocaleString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+      const editor = puedeEditar ? `
+          <div id="obsFijaEditor" class="obs-editor" style="display:none;">
+            <label for="obsFijaNueva">Observación de la referencia</label>
+            <textarea id="obsFijaNueva" maxlength="2000" placeholder="Ej: la cavidad 2 sale con rebaba; revisar la cota B con cuidado"></textarea>
+            <label for="obsFijaMotivo">Motivo del cambio *</label>
+            <input type="text" id="obsFijaMotivo" maxlength="500" placeholder="¿Por qué se escribe o se cambia?">
+            <div class="obs-editor-botones">
+              <button class="btn sm" type="button" id="btnCancelarObsFija" style="background:#edf2f7; color:#2d3748;">Cancelar</button>
+              <button class="btn sm success" type="button" id="btnGuardarObsFija"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+            </div>
+            <div class="obs-msg" id="obsFijaMsg"></div>
+          </div>` : '';
+      const listaCambios = historial.length ? `
+          <details class="obs-cambios">
+            <summary>Historial de cambios (${historial.length})</summary>
+            <ol>${historial.map(h => `
+              <li>
+                <div class="obs-cambio-cab">${fechaHora(h.fecha)} · ${escapeHtml(h.usuario_nombre || '—')}</div>
+                <div><span class="obs-etq">Motivo:</span> ${escapeHtml(h.motivo || '')}</div>
+                <div><span class="obs-etq">Antes:</span> ${h.texto_anterior ? escapeHtml(h.texto_anterior) : '<span class="obs-vacia">(vacía)</span>'}</div>
+                <div><span class="obs-etq">Después:</span> ${h.texto_nuevo ? escapeHtml(h.texto_nuevo) : '<span class="obs-vacia">(vacía)</span>'}</div>
+              </li>`).join('')}</ol>
+          </details>` : '';
+      if (!o.texto) {
+        // Sin observación: quien tiene permiso solo ve un botón pequeño.
+        cont.innerHTML = `
+          <div class="obs-fija-vacia"><button class="btn sm" type="button" id="btnEditarObsFija"><i class="fa-solid fa-plus"></i> Agregar observación</button></div>
+          ${editor ? `<div class="obs-detalle obs-fija" id="obsFijaCaja" style="display:none;">${editor}${listaCambios}</div>` : ''}`;
+      } else {
+        cont.innerHTML = `
+          <div class="obs-detalle obs-fija" role="note">
+            <div class="obs-detalle-cab">
+              <strong><i class="fa-solid fa-triangle-exclamation"></i> Novedad de esta referencia</strong>
+              ${puedeEditar ? '<button class="btn sm" id="btnEditarObsFija" type="button"><i class="fa-solid fa-pen"></i> Editar</button>' : ''}
+            </div>
+            <div class="obs-texto">${escapeHtml(o.texto)}</div>
+            ${o.actualizadaEn ? `<div class="obs-editada">Escrita por ${escapeHtml(o.actualizadaPor || '—')} el ${fechaHora(o.actualizadaEn)}</div>` : ''}
+            ${editor}
+            ${listaCambios}
+          </div>`;
+      }
+      if (!puedeEditar) return;
+      document.getElementById('btnEditarObsFija').onclick = () => {
+        const caja = document.getElementById('obsFijaCaja');
+        if (caja) caja.style.display = 'block';
+        document.getElementById('obsFijaNueva').value = o.texto || '';
+        document.getElementById('obsFijaMotivo').value = '';
+        document.getElementById('obsFijaMsg').textContent = '';
+        document.getElementById('obsFijaEditor').style.display = 'block';
+        document.getElementById('obsFijaNueva').focus();
+      };
+      document.getElementById('btnCancelarObsFija').onclick = () => {
+        document.getElementById('obsFijaEditor').style.display = 'none';
+        const caja = document.getElementById('obsFijaCaja');
+        if (caja) caja.style.display = 'none';
+      };
+      document.getElementById('btnGuardarObsFija').onclick = async () => {
+        const msg = document.getElementById('obsFijaMsg');
+        const nueva = document.getElementById('obsFijaNueva').value.trim();
+        const motivo = document.getElementById('obsFijaMotivo').value.trim();
+        if (!motivo) { msg.className = 'obs-msg error'; msg.textContent = 'El motivo del cambio es obligatorio.'; return; }
+        if (nueva === (o.texto || '')) { msg.className = 'obs-msg error'; msg.textContent = 'La observación no cambió.'; return; }
+        const btn = document.getElementById('btnGuardarObsFija');
+        btn.disabled = true;
+        try {
+          const res = await fetch(`/api/moldes/referencias/${encodeURIComponent(codigo)}/observacion-fija`, {
+            method: 'PUT', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ observacion: nueva, motivo })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) { msg.className = 'obs-msg error'; msg.textContent = data.error || 'No se pudo guardar'; btn.disabled = false; return; }
+          // Se vuelve a leer la referencia para traer el historial actualizado.
+          const r2 = await fetch(`/api/moldes/referencias/${encodeURIComponent(codigo)}`, { headers: { 'Authorization': 'Bearer ' + token } });
+          const d2 = await r2.json().catch(() => ({}));
+          if (referenciaActual === codigo) renderObservacionFija(codigo, d2.observacionFija);
+        } catch (e) {
+          msg.className = 'obs-msg error'; msg.textContent = 'Error de conexión'; btn.disabled = false;
+        }
+      };
+    }
+
     function cerrarModalDetalleInspeccion() {
       document.getElementById('modalDetalleInspeccion').style.display = 'none';
     }
@@ -1089,15 +1597,21 @@
     function renderizarHistorial(insps) {
       const tbody = document.getElementById('tablaHistorialInspecciones');
       if (insps.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#a0aec0;">No hay inspecciones que coincidan con los filtros.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#a0aec0;">No hay inspecciones que coincidan con los filtros.</td></tr>`;
         return;
       }
+      // 09/12/2026 (MIGRACIÓN #89): la columna Observación solo para quien
+      // puede ver observaciones (el servidor tampoco envía el texto).
+      const verObs = puedeVerObservaciones();
+      document.querySelectorAll('#tabHistorial th.col-obs').forEach(th => { th.style.display = verObs ? '' : 'none'; });
       tbody.innerHTML = insps.map(i => `
         <tr>
           <td>#${i.id}</td>
           <td>${escapeHtml(i.fecha || '')}</td>
           <td><strong>${escapeHtml(i.responsable || '')}</strong></td>
           <td>${escapeHtml(i.lote || '-')}</td>
+          <td style="white-space:nowrap;">${i.maquina ? 'Máquina ' + escapeHtml(String(i.maquina)) : '<span style="color:#a0aec0;">—</span>'}</td>
+          ${verObs ? `<td class="obs-hist" title="${escapeHtml(i.observacion || '')}">${i.observacion ? escapeHtml(i.observacion.length > 60 ? i.observacion.slice(0, 57) + '...' : i.observacion) : '<span style="color:#a0aec0;">—</span>'}</td>` : ''}
           <td><button class="btn sm" onclick="verDetalleInspeccion(${i.id})"><i class="fa-solid fa-magnifying-glass"></i> Ver</button></td>
         </tr>
       `).join('');
@@ -1147,6 +1661,21 @@
     document.getElementById('loginPass').addEventListener('keypress', (e) => { if (e.key === 'Enter') doLogin(); });
     document.getElementById('loginUser').addEventListener('keypress', (e) => { if (e.key === 'Enter') doLogin(); });
     init();
+  </script>
+  <!-- 07/12/2026 (opción elegida por Julio): hasta 1024 px la lista de la izquierda se oculta y arriba va el buscador con ‹ › (js/buscador-referencias.js). En el computador no cambia nada. -->
+  <script src="js/buscador-referencias.js"></script>
+  <script>
+    BuscadorReferencias.montar({
+      id: 'metrologia',
+      lista: '#refsList',
+      item: '.ref-item',
+      codigo: (n) => (n.querySelector('h4') || n).textContent,
+      detalle: (n) => [n.querySelector('p'), n.querySelector('.badge-cotas')].filter(Boolean).map(e => e.textContent.trim()).join(' · '),
+      grupo: (n) => { const g = n.closest('.ref-grupo'); const e = g && g.querySelector('.grupo-nombre'); return e ? e.textContent : ''; },
+      panel: '#appMain > .sidebar',
+      antesDe: '#appMain > .content-area',
+      busquedaLista: '#searchInput'
+    });
   </script>
 </body>
 </html>

@@ -132,6 +132,8 @@ function generarPdfInspeccionMetrologia(codigo, inspeccion, medidas, planoRuta) 
         { label: 'Fecha de inspección', value: inspeccion.fecha, alturaExtra: 18 },
         { label: 'Responsable', value: inspeccion.responsable, alturaExtra: 18 },
         { label: 'Lote', value: inspeccion.lote || '-', alturaExtra: 18 },
+        // 07/12/2026 (MIGRACIÓN #87): máquina; las inspecciones viejas no la tienen.
+        ...(inspeccion.maquina ? [{ label: 'Máquina', value: `Máquina ${inspeccion.maquina}`, alturaExtra: 18 }] : []),
         { label: 'Resultado general', value: resultadoGeneral, badge: true, alturaExtra: 18 },
       ]);
 
@@ -262,6 +264,23 @@ function dibujarAccionRapida(doc, y, texto) {
   return y + alto + 16;
 }
 
+// 07/12/2026 (MIGRACIÓN #86): observación de la inspección (texto libre,
+// varias líneas). Si no cabe en lo que queda de la hoja, pasa a la siguiente.
+function dibujarObservacionRapida(doc, y, texto, alSaltar) {
+  const ancho = pdf.anchoUtil(doc);
+  doc.font('Helvetica').fontSize(9);
+  const altoTexto = doc.heightOfString(texto, { width: ancho - 24 });
+  const alto = altoTexto + 34;
+  y = pdf.saltoPaginaSiNecesario(doc, y, alto + 10, alSaltar);
+  doc.roundedRect(pdf.MARGEN, y, ancho, alto, 6).fill('#FFF8E1');
+  doc.rect(pdf.MARGEN, y, 4, alto).fill('#D99A00');
+  doc.font('Helvetica-Bold').fontSize(9).fillColor('#5B4500')
+    .text('OBSERVACIÓN DE LA INSPECCIÓN', pdf.MARGEN + 12, y + 10, { lineBreak: false });
+  doc.font('Helvetica').fontSize(9).fillColor(pdf.COLORES.texto)
+    .text(texto, pdf.MARGEN + 12, y + 24, { width: ancho - 24 });
+  return y + alto + 14;
+}
+
 function dibujarPieMetrologiaRapido(doc) {
   const ancho = pdf.anchoUtil(doc);
   const y = doc.page.height - 46;
@@ -306,6 +325,8 @@ function generarPdfInspeccionMetrologiaRapido(codigo, inspeccion, medidas, plano
         { label: 'Fecha de inspección', value: inspeccion.fecha, alturaExtra: 20 },
         { label: 'Inspector', value: inspeccion.responsable, alturaExtra: 20 },
         { label: 'Lote', value: inspeccion.lote || '-', alturaExtra: 20 },
+        // 07/12/2026 (MIGRACIÓN #87): máquina; las inspecciones viejas no la tienen.
+        ...(inspeccion.maquina ? [{ label: 'Máquina', value: `Máquina ${inspeccion.maquina}`, alturaExtra: 20 }] : []),
       ]);
 
       const conformes = Math.max(0, (medidas || []).length - noConformes.length);
@@ -321,6 +342,9 @@ function generarPdfInspeccionMetrologiaRapido(codigo, inspeccion, medidas, plano
           ? 'No liberar producción. Ajustar el molde y repetir las medidas señaladas.'
           : 'Registrar las medidas para definir si la referencia se puede liberar.';
       y = dibujarAccionRapida(doc, y, accion);
+      if (inspeccion.observacion && String(inspeccion.observacion).trim()) {
+        y = dibujarObservacionRapida(doc, y, String(inspeccion.observacion).trim(), (doc2) => pdf.dibujarEncabezado(doc2, `${titulo} (continuación)`));
+      }
 
       if (noConformes.length > 0) {
         y = pdf.dibujarTituloSeccion(doc, y, `Desviaciones (${noConformes.length})`);

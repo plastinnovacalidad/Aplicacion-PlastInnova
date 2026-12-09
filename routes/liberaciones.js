@@ -13,6 +13,7 @@ const { registrarCambio } = require('../data/auditoria');
 const cajaRoja = require('../data/cajaRoja');
 const lib = require('../data/liberaciones');
 const { generarPdfLiberacion } = require('../utils/pdfLiberacion');
+const whatsappUsuario = require('../utils/whatsappUsuario');
 
 const router = express.Router();
 
@@ -90,7 +91,6 @@ async function validarEntrada(body, tipoFijo) {
   if (!lista.length) return { error: 'Agrega al menos un producto' };
   if (lista.length > MAX_PRODUCTOS) return { error: `Máximo ${MAX_PRODUCTOS} productos por liberación` };
 
-  const mapaMaestro = new Map(cajaRoja.leerMaestro().items.map(it => [it[1], it]));
   const productos = [];
   for (let i = 0; i < lista.length; i++) {
     const p = lista[i] || {};
@@ -105,13 +105,16 @@ async function validarEntrada(body, tipoFijo) {
     if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > 10000000) return { error: `Producto ${n}: la cantidad no es válida` };
     const descripcion = String(p.descripcion || '').trim().replace(/\s+/g, ' ');
     if (descripcion.length > MAX_DESCRIPCION) return { error: `Producto ${n}: la descripción pasa de ${MAX_DESCRIPCION} caracteres` };
-    // La descripción de la referencia sale del maestro del servidor cuando la
-    // referencia existe ahí (no de lo que mande la tablet), igual que Caja roja.
-    const delMaestro = mapaMaestro.get(referencia);
+    // La descripción de la referencia sale de la tabla única de referencias
+    // (maestro_items) cuando la referencia existe ahí (no de lo que mande la
+    // tablet), igual que Caja roja y SNC. Si no existe se guarda igual, sin
+    // enlazar (maestro_id NULL).
+    const delMaestro = await cajaRoja.buscarEnMaestro(referencia);
     productos.push({
       id: p.id != null ? parseInt(p.id, 10) || null : null,
       referencia,
-      descripcion_referencia: delMaestro ? delMaestro[2] : null,
+      descripcion_referencia: delMaestro ? (delMaestro.descripcion || null) : null,
+      maestro_id: delMaestro ? delMaestro.id : null,
       lote,
       cantidad,
       descripcion: descripcion || null,
@@ -149,14 +152,16 @@ router.get('/liberaciones/catalogos', validarToken, puedeEntrar, asyncHandler(as
   });
 }));
 
-// Mismo maestro de referencias de Caja roja (ítems del ERP). Si la tablet
-// ya tiene la misma versión, no se vuelve a descargar.
+// 30/11/2026 (tabla única de referencias): la pantalla ya no descarga el
+// maestro; busca en /api/maestro/items mientras se escribe. Esta ruta se deja
+// por compatibilidad (tablets con la página vieja en caché) y ahora sale de
+// la tabla única (activas del ERP), con el mismo formato de antes.
 router.get('/liberaciones/maestro', validarToken, puedeEntrar, asyncHandler(async (req, res) => {
-  const maestro = cajaRoja.leerMaestro();
+  const maestro = await cajaRoja.leerMaestroCentral();
   if (req.query.version && maestro.actualizado && req.query.version === maestro.actualizado) {
     return res.json({ sinCambios: true, actualizado: maestro.actualizado, total: maestro.total });
   }
-  res.json(maestro);
+  res.json({ actualizado: maestro.actualizado, total: maestro.total, items: maestro.items });
 }));
 
 // ---------------------------------------------------------------- listado
@@ -330,18 +335,47 @@ router.post('/liberaciones/:id/archivar', validarToken, requerirPermiso('liberac
   const liberacion = await lib.buscarLiberacion(id);
   if (!liberacion) return res.status(404).json({ error: 'Liberación no encontrada' });
   if (!esCreador(liberacion, req.usuario)) return res.status(403).json({ error: 'Solo quien creó este documento puede guardarlo en la carpeta' });
+  // 02/12/2026 (pedido por Julio): al terminar de guardar, el bot manda el PDF
+  // al WhatsApp de quien guardó (aunque la copia en la carpeta falle).
+  const enviarWhatsapp = (ruta) => whatsappUsuario.enviarEnSegundoPlano(req.usuario,
+    ruta ? { ruta } : async () => ({ buffer: await pdfLiberacionBuffer(id), mimetype: 'application/pdf', nombre: `${liberacion.consecutivo}.pdf` }),
+    liberacion.consecutivo, `${liberacion.consecutivo}`);
   try {
     const ruta = await guardarPdfEnCarpeta(id);
-    res.json({ success: true, ruta });
+    const whatsapp = await enviarWhatsapp(ruta);
+    res.json({ success: true, ruta, whatsapp });
   } catch (e) {
     console.error('⚠️ No se pudo guardar el PDF de', liberacion.consecutivo, 'en la carpeta de formatos:', e.message);
     const ocupado = e.code === 'EBUSY' || e.code === 'EPERM';
+    const whatsapp = await enviarWhatsapp(null);
     res.status(500).json({
+      whatsapp,
       error: ocupado
         ? `No se pudo reemplazar ${liberacion.consecutivo}.pdf porque está abierto en otro equipo o programa. Ciérralo y vuelve a intentar.`
         : `No se pudo guardar el PDF en la carpeta de formatos (${e.code || e.message}). Revisa que la unidad P: esté conectada.`,
     });
   }
+}));
+
+// PDF en memoria (para mandarlo por WhatsApp).
+async function pdfLiberacionBuffer(liberacionId) {
+  const completa = await lib.obtenerLiberacionCompleta(liberacionId);
+  const { PassThrough } = require('stream');
+  const salida = new PassThrough();
+  const partes = [];
+  salida.on('data', c => partes.push(c));
+  await generarPdfLiberacion(completa, CARPETA_FOTOS, salida);
+  return Buffer.concat(partes);
+}
+
+// "Enviar a mi WhatsApp" (02/12/2026): el PDF al teléfono de quien lo pide.
+router.post('/liberaciones/:id/whatsapp', validarToken, puedeEntrar, asyncHandler(async (req, res) => {
+  const liberacion = await cargarParaVer(req, res);
+  if (!liberacion) return;
+  const buffer = await pdfLiberacionBuffer(liberacion.id);
+  const r = await whatsappUsuario.enviarAhora(req.usuario, { buffer, mimetype: 'application/pdf', nombre: `${liberacion.consecutivo}.pdf` }, liberacion.consecutivo);
+  if (!r.enviado) return res.status(r.sinTelefono ? 400 : 503).json({ error: r.motivo || 'No se pudo enviar por WhatsApp' });
+  res.json({ success: true });
 }));
 
 router.get('/liberaciones/:id/pdf', validarToken, puedeEntrar, asyncHandler(async (req, res) => {

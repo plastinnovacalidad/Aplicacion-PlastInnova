@@ -1,0 +1,51 @@
+/* ========================================================================
+   Inventario de almacenes (03/12/2026, pedido por Julio). La base (botones,
+   tarjetas, estado, sugerencias, resumen) viene de css/lotes_directo.css;
+   aquí solo van los filtros y la tabla. Design system Plast Innova: azul
+   #2C43A2, bordes #DFE3EA, Rubik. Tablet 768 / 820 / 1024.
+   ======================================================================== */
+.iv-app { max-width: 1100px; }
+
+.iv-filtros { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-top: 12px; }
+.iv-filtro { display: flex; flex-direction: column; gap: 4px; flex: 1 1 200px; min-width: 0; }
+.iv-filtro span { font-size: 13px; font-weight: 600; color: var(--lt-titulo); }
+.iv-filtro select {
+  min-height: 48px; padding: 8px 12px; border: 1px solid var(--lt-borde); border-radius: 12px; background: #fff;
+  font-family: var(--lt-ui); font-size: 16px; color: var(--lt-titulo);
+}
+.iv-filtro select:focus { outline: none; border-color: var(--lt-azul); box-shadow: 0 0 0 3px rgba(44,67,162,.2); }
+.iv-filtros .lt-btn { min-height: 48px; }
+
+.iv-tabla-caja { background: #fff; border: 1px solid var(--lt-borde); border-radius: 16px; box-shadow: var(--lt-sombra); overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.iv-tabla { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.iv-tabla th, .iv-tabla td { padding: 10px 12px; border-bottom: 1px solid #EEF0F4; text-align: left; white-space: nowrap; }
+.iv-tabla thead th { position: sticky; top: 0; background: #F7F8FA; font-size: 12px; font-weight: 600; color: var(--lt-muted); text-transform: uppercase; letter-spacing: .03em; }
+.iv-tabla thead th.iv-grupo { text-align: center; color: var(--lt-titulo); font-size: 13px; border-bottom: 1px solid var(--lt-borde); }
+.iv-tabla .num { text-align: right; }
+.iv-tabla td.iv-cod { font-weight: 600; color: var(--lt-titulo); letter-spacing: .01em; }
+.iv-tabla tbody tr:hover td { background: #FAFBFD; }
+.iv-tabla .iv-a15 { background-clip: padding-box; }
+.iv-tabla th.iv-a3, .iv-tabla td.iv-a3 { background: #F8F9FD; }
+.iv-tabla thead th.iv-a3 { background: var(--lt-azul-suave); }
+.iv-tabla thead th.iv-a15.iv-grupo, .iv-tabla thead th.iv-a3.iv-grupo { color: var(--lt-azul); }
+.iv-tabla td.iv-a15:first-of-type, .iv-tabla th.iv-a15 { border-left: 1px solid var(--lt-borde); }
+.iv-tabla td.iv-can { color: var(--lt-muted); }
+.iv-tabla tfoot th, .iv-tabla tfoot td { font-weight: 700; color: var(--lt-titulo); border-top: 2px solid var(--lt-borde); border-bottom: none; background: #F7F8FA; }
+.iv-tabla tfoot td.iv-can { color: var(--lt-titulo); }
+.iv-color { display: inline-block; min-width: 36px; text-align: center; padding: 2px 8px; border-radius: 999px; background: var(--lt-azul-suave); color: var(--lt-azul); font-size: 12px; font-weight: 600; }
+.iv-nota { display: block; font-size: 11px; font-weight: 500; color: var(--lt-alerta); letter-spacing: 0; }
+
+@media (max-width: 820px) {
+  .iv-tabla th, .iv-tabla td { padding: 9px 8px; }
+  .iv-tabla { font-size: 13px; }
+}
+@media (max-width: 640px) {
+  .iv-filtros .lt-btn { flex: 1 1 100%; }
+}
+@media print {
+  .header, .lt-estado, .lt-origenes, .lt-busqueda, .lt-toast { display: none !important; }
+  .iv-tabla-caja { box-shadow: none; overflow: visible; }
+  .iv-tabla th, .iv-tabla td { padding: 4px 6px; }
+  .iv-tabla thead { display: table-header-group; }
+  .iv-tabla tr { break-inside: avoid; }
+}

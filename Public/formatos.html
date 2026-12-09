@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Formularios digitales - Calidad & Circuitos SMD</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/comun.css">
+  <link rel="stylesheet" href="css/formatos.css">
+</head>
+<body>
+
+  <!-- Formularios digitales (MIGRACIÓN #73, 01/12/2026, pedido por Julio):
+       SG-F-011 Control y Entrega de Producto Nuevo / Modificado, traído de
+       la app de formatos del puerto 3000 con el estilo Plast Innova (el
+       01/12/2026 se quitaron SG-F-006 y Explicación de procesos).
+       Lógica en js/formatos/app.js; backend en routes/formatos.js. Los PDF
+       se guardan en la carpeta de formatos de Calidad (4.Entregas de
+       producto), una subcarpeta por formulario. -->
+
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <img src="/marca/logo-vertical.png" alt="Plast Innova" class="login-logo">
+      <h2><i class="fa-solid fa-file-signature"></i> Formularios digitales</h2>
+      <input type="text" id="loginUser" placeholder="Usuario" autocomplete="username">
+      <input type="password" id="loginPass" placeholder="Contraseña" autocomplete="current-password">
+      <button onclick="doLogin()">Iniciar Sesión</button>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
+
+  <div class="header" id="appHeader" style="display:none;">
+    <div class="header-brand">
+      <img src="/marca/logo-horizontal-ng.png" alt="Plast Innova" class="header-logo">
+      <div>
+        <h1><i class="fa-solid fa-file-signature"></i> Formularios digitales</h1>
+        <p>SG-F-011 Control y Entrega</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span id="userNameDisplay">Usuario</span>
+      <a href="index.html" class="btn-header" id="btnVolverPortal"><i class="fa-solid fa-arrow-left"></i> Volver al Portal</a>
+      <button class="btn-logout" onclick="doLogout()">Cerrar Sesión</button>
+    </div>
+  </div>
+
+  <div id="appMain" style="display:none;">
+    <div class="fd-app">
+
+      <div class="page form-view" id="view-guardados" style="display:none;">
+        <button type="button" class="btn btn-secondary no-print back-btn fd-solo-registrar" onclick="goHome()"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Volver al formulario</button>
+        <div class="hub-shell">
+          <div class="hub-header">
+            <div>
+              <p class="eyebrow">Plast Innova</p>
+              <h1>Formularios guardados</h1>
+            </div>
+          </div>
+          <div class="section-body">
+            <div class="field">
+              <label>Buscar por referencia, área o estado</label>
+              <input type="text" id="saved-search" placeholder="Ej: CIR/1029H, Ensamble, Crítico..." oninput="renderSavedList()">
+            </div>
+            <div id="saved-list" class="saved-list"></div>
+            <p id="saved-empty" class="status-line" style="display:none;">Todavía no hay formularios guardados. Se guardan solos cuando generas el PDF o limpias un formulario con datos.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="page form-view" id="view-sgf011" style="display:none;">
+        <button type="button" class="btn btn-secondary no-print back-btn" onclick="openSavedList()"><i class="fa-solid fa-folder-open" aria-hidden="true"></i> Formularios guardados</button>
+        <form id="mainForm" class="sheet">
+          <div class="brand-bar">
+            <svg viewBox="0 0 900 64" preserveAspectRatio="none">
+              <path d="M0,64 L0,20 C220,60 620,-10 900,30 L900,64 Z" fill="rgba(255,255,255,.12)"></path>
+            </svg>
+            <span class="brand-url">www.plast-innova.com.co</span>
+          </div>
+          <div class="doc-header">
+            <div class="brand-mark">
+              <img src="/marca/logo-horizontal.png" alt="Plast Innova">
+            </div>
+            <div class="title-block">
+              <p class="eyebrow">Formato integrado</p>
+              <h1>Control y Entrega de Producto Nuevo / Modificado</h1>
+            </div>
+            <table class="doc-meta">
+              <tbody><tr><td class="k">Código</td><td>SG-F-011</td></tr>
+              <tr><td class="k">Versión</td><td>01</td></tr>
+              <tr><td class="k">Fecha</td><td>12/03/2024</td></tr>
+            </tbody></table>
+          </div>
+
+          <!-- 1. INFORMACIÓN GENERAL -->
+          <div class="section">
+            <div class="section-head"><span class="num">1</span>Información general</div>
+            <div class="section-body">
+              <div class="row">
+                <div class="field">
+                  <label>Referencia</label>
+                  <input type="text" id="referencia" name="referencia">
+                </div>
+                <div class="field">
+                  <label>Fecha de lanzamiento</label>
+                  <input type="date" name="fecha_lanzamiento">
+                </div>
+                <div class="field">
+                  <label>Área</label>
+                  <input type="text" name="area">
+                </div>
+              </div>
+              <div class="field">
+                <label>Tipo</label>
+                <div class="check-group">
+                  <label class="check-item"><input type="checkbox" name="tipo_nuevo"> Nuevo</label>
+                  <label class="check-item"><input type="checkbox" name="tipo_actualizado"> Actualizado</label>
+                </div>
+              </div>
+              <div class="field">
+                <label>Descripción del cambio</label>
+                <textarea name="descripcion_cambio"></textarea>
+              </div>
+              <div class="row">
+                <div class="field">
+                  <label>Responsable calidad</label>
+                  <input type="text" name="resp_calidad">
+                </div>
+                <div class="field">
+                  <label>Responsable líder</label>
+                  <input type="text" name="resp_lider">
+                </div>
+                <div class="field">
+                  <label>Responsable producción</label>
+                  <input type="text" name="resp_produccion">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. PREPARACIÓN -->
+          <div class="section">
+            <div class="section-head"><span class="num">2</span>Preparación (antes de ir a planta)</div>
+            <div class="section-body">
+              <table>
+                <thead><tr><th>Ítem</th><th class="col-narrow">Sí / No</th><th>Observaciones</th></tr></thead>
+                <tbody id="prep-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 3. RIESGOS Y CONDICIONES ESPECIALES -->
+          <div class="section">
+            <div class="section-head"><span class="num">3</span>Riesgos y condiciones especiales</div>
+            <div class="section-body">
+              <table>
+                <thead><tr><th>Riesgo</th><th>Acción definida</th><th>Responsable</th><th class="col-remove no-print"></th></tr></thead>
+                <tbody id="riesgos-body"></tbody>
+              </table>
+              <button type="button" class="add-row-btn no-print" onclick="addRiesgoRow(); scheduleAutosave();"><i class="fa-solid fa-plus" aria-hidden="true"></i> Agregar fila</button>
+            </div>
+          </div>
+
+          <!-- 4. CAPACITACIÓN EN PLANTA -->
+          <div class="section">
+            <div class="section-head"><span class="num">4</span>Capacitación en planta (checklist)</div>
+            <div class="section-body">
+              <table>
+                <thead><tr><th>Ítem</th><th class="col-narrow">Sí / No</th><th>Responsable</th><th>Observaciones</th></tr></thead>
+                <tbody id="capacitacion-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 5. PRODUCCIÓN DE PRUEBA -->
+          <div class="section">
+            <div class="section-head"><span class="num">5</span>Producción de prueba / arranque controlado</div>
+            <div class="section-body">
+              <table>
+                <thead><tr><th>Ítem</th><th class="col-narrow">Sí / No</th><th>Observaciones</th></tr></thead>
+                <tbody id="arranque-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 6. RESULTADOS INICIALES -->
+          <div class="section">
+            <div class="section-head"><span class="num">6</span>Resultados iniciales</div>
+            <div class="section-body">
+              <table>
+                <thead><tr><th>Indicador</th><th>Resultado</th><th>Meta</th><th class="col-narrow">Cumple</th><th class="col-remove no-print"></th></tr></thead>
+                <tbody id="resultados-body"></tbody>
+              </table>
+              <button type="button" class="add-row-btn no-print" onclick="addResultadoRow(); scheduleAutosave();"><i class="fa-solid fa-plus" aria-hidden="true"></i> Agregar fila</button>
+            </div>
+          </div>
+
+          <!-- 7. MÉTODO FINAL DEFINIDO -->
+          <div class="section">
+            <div class="section-head"><span class="num">7</span>Método final definido</div>
+            <div class="section-body">
+              <div class="field">
+                <label>Producción</label>
+                <textarea name="metodo_produccion" style="min-height:120px;"></textarea>
+              </div>
+              <div class="field">
+                <label>Inspección</label>
+                <textarea name="metodo_inspeccion"></textarea>
+              </div>
+              <div class="field">
+                <label>Condiciones especiales</label>
+                <textarea name="metodo_condiciones"></textarea>
+              </div>
+              <div class="field" id="metodo-imgs-field">
+                <label>Imágenes del método (opcional)</label>
+                <div id="metodo-imgs" class="metodo-imgs"></div>
+                <input type="file" id="metodo-imgs-input" accept="image/*" multiple="" style="display:none;">
+                <button type="button" class="add-row-btn no-print" onclick="document.getElementById('metodo-imgs-input').click()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Agregar imágenes</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 8. ESTADO DE LA REFERENCIA -->
+          <div class="section">
+            <div class="section-head"><span class="num">8</span>Estado de la referencia</div>
+            <div class="section-body">
+              <div class="check-group">
+                <label class="check-item"><input type="radio" name="estado" value="Crítico"> Crítico</label>
+                <label class="check-item"><input type="radio" name="estado" value="En ajuste"> En ajuste</label>
+                <label class="check-item"><input type="radio" name="estado" value="Estable"> Estable</label>
+              </div>
+            </div>
+          </div>
+
+          <!-- 9. CRITERIOS PARA PASAR A ESTABLE -->
+          <div class="section">
+            <div class="section-head"><span class="num">9</span>Criterios para pasar a "Estable"</div>
+            <div class="section-body">
+              <div class="check-group" style="flex-direction:column;gap:10px;">
+                <label class="check-item"><input type="checkbox" name="crit_operarios"> 100% operarios capacitados</label>
+                <label class="check-item"><input type="checkbox" name="crit_metodo"> Método estandarizado</label>
+                <label class="check-item"><input type="checkbox" name="crit_resultados"> Resultados cumplen meta</label>
+                <label class="check-item"><input type="checkbox" name="crit_reprocesos"> Sin reprocesos recurrentes</label>
+              </div>
+
+              <div class="signature-block" style="margin-top:22px;">
+                <div class="sig">
+                  <label>Firma calidad</label>
+                  <canvas id="sig1" width="600" height="200" class="sig-target" onclick="openSigModal('sig1','Firma calidad')"></canvas>
+                  <button type="button" class="sig-clear no-print" onclick="clearSig('sig1')">Limpiar firma</button>
+                </div>
+                <div class="sig">
+                  <label>Firma líder</label>
+                  <canvas id="sig2" width="600" height="200" class="sig-target" onclick="openSigModal('sig2','Firma líder')"></canvas>
+                  <button type="button" class="sig-clear no-print" onclick="clearSig('sig2')">Limpiar firma</button>
+                </div>
+                <div class="sig">
+                  <label>Firma producción</label>
+                  <canvas id="sig3" width="600" height="200" class="sig-target" onclick="openSigModal('sig3','Firma producción')"></canvas>
+                  <button type="button" class="sig-clear no-print" onclick="clearSig('sig3')">Limpiar firma</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 10. VALIDACIÓN POR OPERARIO -->
+          <div class="section">
+            <div class="section-head"><span class="num">10</span>Validación por operario</div>
+            <div class="section-body">
+              <table>
+                <thead><tr>
+                  <th>Operario</th><th class="col-narrow">Ejecuta correctamente</th>
+                  <th class="col-narrow">Inspecciona bien</th><th class="col-narrow">Aprobado</th>
+                  <th class="col-sig">Firma</th><th class="col-remove no-print"></th>
+                </tr></thead>
+                <tbody id="operarios-body"></tbody>
+              </table>
+              <button type="button" class="add-row-btn no-print" onclick="addOperarioRow(); scheduleAutosave();"><i class="fa-solid fa-plus" aria-hidden="true"></i> Agregar operario</button>
+            </div>
+          </div>
+
+          <!-- 11. COBERTURA DE CAPACITACIÓN -->
+          <div class="section">
+            <div class="section-head"><span class="num">11</span>Cobertura de capacitación</div>
+            <div class="section-body">
+              <table>
+                <thead><tr><th>Total operarios</th><th>Capacitados</th><th>Pendientes</th><th class="col-narrow">% Cobertura</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><input type="number" min="0" id="cob-total" oninput="calcCobertura()"></td>
+                    <td><input type="number" min="0" id="cob-capacitados" oninput="calcCobertura()"></td>
+                    <td><input type="text" id="cob-pendientes" readonly="" style="color:var(--text-muted);"></td>
+                    <td><input type="text" id="cob-pct" readonly="" style="color:var(--text-muted);"></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 12. OBSERVACIONES DEPARTAMENTO DE ELECTRÓNICA -->
+          <!-- data-named: se guarda por nombre (no por posición) para no descuadrar los borradores ya guardados -->
+          <div class="section">
+            <div class="section-head"><span class="num">12</span>Observaciones del departamento de electrónica</div>
+            <div class="section-body">
+              <div class="field">
+                <label>Observaciones</label>
+                <textarea name="obs_electronica" data-named="" style="min-height:130px;"></textarea>
+              </div>
+              <div class="row">
+                <div class="field">
+                  <label>Nombre de quien revisa (electrónica)</label>
+                  <input type="text" name="nombre_electronica" data-named="">
+                </div>
+              </div>
+              <div class="signature-block">
+                <div class="sig">
+                  <label>Firma departamento de electrónica</label>
+                  <canvas id="sig4" width="600" height="200" class="sig-target" onclick="openSigModal('sig4','Firma departamento de electrónica')"></canvas>
+                  <button type="button" class="sig-clear no-print" onclick="clearSig('sig4')">Limpiar firma</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CONTROL DE CAMBIOS -->
+          <div class="section">
+            <div class="section-head">Control de cambios</div>
+            <div class="section-body">
+              <table>
+                <thead><tr><th class="col-narrow">Versión</th><th class="col-narrow">Fecha de aprobación</th><th>Sección modificada</th><th>Descripción de las modificaciones</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><input type="text" value="01"></td>
+                    <td><input type="text" value="12/03/2024"></td>
+                    <td><input type="text" value="Inicial"></td>
+                    <td><input type="text" value="-"></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- PIE DE APROBACIÓN -->
+          <div class="section approval-footer">
+            <div class="section-body" style="padding-top:14px;">
+              <table>
+                <thead><tr><th class="col-narrow">Fecha</th><th>Elaboró</th><th>Revisó</th><th>Autorizó</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><input type="date"></td>
+                    <td><input type="text"></td>
+                    <td><input type="text"></td>
+                    <td><input type="text"></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </form>
+
+        <div class="contact-footer no-print" style="border-radius:0 0 10px 10px;margin-top:8px;">
+          <span><strong>PBX</strong> 601 2043513</span>
+          <span><strong>Correo</strong> sig@plast-innova.com.co</span>
+          <span><strong>Dirección</strong> Carrera 69A No. 37B - 33 Sur, Barrio Carvajal, Bogotá D.C.</span>
+        </div>
+
+        <p class="fd-solo-lectura no-print" style="display:none;"><i class="fa-solid fa-lock" aria-hidden="true"></i> Estás viendo un formulario de otra persona: solo lectura.</p>
+        <div class="toolbar no-print fd-toolbar">
+          <button type="button" class="btn btn-secondary" onclick="confirmClear()"><i class="fa-solid fa-broom" aria-hidden="true"></i> Limpiar formulario</button>
+          <button type="button" class="btn btn-primary" id="generateBtn" onclick="generatePdf()"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> <span>Generar PDF y guardar</span></button>
+        </div>
+        <p class="print-hint no-print" id="printHint">El PDF se genera y se guarda automáticamente, sin preguntar formato.</p>
+        <p class="folder-status folder-status-widget no-print" id="folderStatus"></p>
+        <p class="folder-status no-print" id="draftStatus"></p>
+      </div>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+      <div class="sig-modal-overlay no-print" id="sigModalOverlay" role="dialog" aria-modal="true" aria-labelledby="sigModalTitle">
+        <div class="sig-modal">
+          <h3 id="sigModalTitle">Firma</h3>
+          <canvas id="sigModalCanvas" width="900" height="320"></canvas>
+          <div class="sig-modal-actions">
+            <button type="button" class="btn btn-secondary" onclick="modalClearSig()"><i class="fa-solid fa-eraser" aria-hidden="true"></i> Borrar</button>
+            <button type="button" class="btn btn-secondary" onclick="closeSigModal(false)">Cancelar</button>
+            <button type="button" class="btn btn-primary" onclick="closeSigModal(true)"><i class="fa-solid fa-check" aria-hidden="true"></i> Guardar firma</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="js/comun.js"></script>
+  <script src="js/vendor/jspdf.2.5.1.umd.min.js"></script>
+  <script src="js/vendor/jspdf.plugin.autotable.3.5.25.min.js"></script>
+  <script src="js/formatos/app.js"></script>
+</body>
+</html>

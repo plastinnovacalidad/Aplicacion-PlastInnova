@@ -246,9 +246,27 @@
 
 /* ========== DISPLAYS (Revisión / Prueba Mínimo / Prueba Máximo) ========== */
 .vc-displays-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; flex-shrink: 0; }
+/* 03/12/2026 (Julio): con permisos por sección pueden salir menos fotos o
+   cuadros. Si hay 1 foto, o 1-2 cuadros, quedan centrados y del mismo
+   ancho de siempre (media fila / un tercio), sin estirarse. */
+.vc-fotos-row.vc-n-1 { grid-template-columns: minmax(0, calc((100% - 1rem) / 2)); justify-content: center; }
+.vc-displays-row.vc-n-1 { grid-template-columns: minmax(0, calc((100% - 2rem) / 3)); justify-content: center; }
+.vc-displays-row.vc-n-2 { grid-template-columns: repeat(2, minmax(0, calc((100% - 2rem) / 3))); justify-content: center; }
+/* 07/12/2026: hasta 1024 px la lista de la izquierda se oculta (buscador
+   arriba, ver js/buscador-referencias.js), así que la ficha usa todo el
+   ancho: en tablet los 3 cuadros y las 2 fotos siguen lado a lado; en el
+   celular la ficha va toda seguida hacia abajo, en el mismo orden. Antes
+   aquí todo pasaba a una columna desde 1024 px. */
 @media (max-width: 1024px) {
-    .vc-displays-row { grid-template-columns: 1fr; }
-    .vc-fotos-row { grid-template-columns: 1fr; }
+    .vc-app { padding: 10px; gap: 10px; }
+}
+@media (max-width: 700px) {
+    .vc-displays-row, .vc-displays-row.vc-n-1, .vc-displays-row.vc-n-2 { grid-template-columns: 1fr; }
+    .vc-ficha-header { padding: 0.75rem 1rem; }
+    .vc-ficha-scroll { padding: 0.75rem 0.75rem 1.5rem; }
+}
+@media (max-width: 480px) {
+    .vc-fotos-row, .vc-fotos-row.vc-n-1 { grid-template-columns: 1fr; }
 }
 
 .vc-display-box { background: #0a0a0a; border-radius: 0.75rem; border: 1px solid var(--vc-border); overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }

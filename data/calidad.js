@@ -178,9 +178,12 @@ async function obtenerResumenMetrologia() {
 
   const ultimasFueraTolerancia = await db.all(`
     SELECT r.codigo_base as referencia, i.fecha, i.responsable, i.lote,
-           c.cota, m.medida_real, c.medida_estandar, c.tolerancia_minima, c.tolerancia_maxima
+           COALESCE(m.insp_cota, c.cota) AS cota, m.medida_real,
+           COALESCE(m.insp_medida_estandar, c.medida_estandar) AS medida_estandar,
+           COALESCE(m.insp_tolerancia_minima, c.tolerancia_minima) AS tolerancia_minima,
+           COALESCE(m.insp_tolerancia_maxima, c.tolerancia_maxima) AS tolerancia_maxima
     FROM moldes_medidas_detalle m
-    JOIN moldes_cotas c ON m.cota_id = c.id
+    LEFT JOIN moldes_cotas c ON m.cota_id = c.id
     JOIN moldes_inspecciones i ON m.inspeccion_id = i.id
     JOIN moldes_referencias r ON i.referencia_id = r.id
     WHERE m.estado = 'FUERA DE TOLERANCIA'
@@ -306,17 +309,18 @@ async function topReferenciasGarantias(desdeUTC, hastaUTC, limite = 10) {
 async function fueraToleranciaDetallePeriodo(desdeUTC, hastaUTC, limite = 10) {
   const db = getDb();
   return db.all(`
-    SELECT r.codigo_base as referencia, c.cota, m.medida_real,
-           c.tolerancia_minima, c.tolerancia_maxima, i.fecha, i.lote,
-           CASE WHEN m.medida_real > c.tolerancia_maxima THEN m.medida_real - c.tolerancia_maxima
-                ELSE m.medida_real - c.tolerancia_minima END as desviacion
+    SELECT r.codigo_base as referencia, COALESCE(m.insp_cota, c.cota) AS cota, m.medida_real,
+           COALESCE(m.insp_tolerancia_minima, c.tolerancia_minima) AS tolerancia_minima,
+           COALESCE(m.insp_tolerancia_maxima, c.tolerancia_maxima) AS tolerancia_maxima, i.fecha, i.lote,
+           CASE WHEN m.medida_real > COALESCE(m.insp_tolerancia_maxima, c.tolerancia_maxima) THEN m.medida_real - COALESCE(m.insp_tolerancia_maxima, c.tolerancia_maxima)
+                ELSE m.medida_real - COALESCE(m.insp_tolerancia_minima, c.tolerancia_minima) END as desviacion
     FROM moldes_medidas_detalle m
-    JOIN moldes_cotas c ON m.cota_id = c.id
+    LEFT JOIN moldes_cotas c ON m.cota_id = c.id
     JOIN moldes_inspecciones i ON m.inspeccion_id = i.id
     JOIN moldes_referencias r ON i.referencia_id = r.id
     WHERE m.estado = 'FUERA DE TOLERANCIA' AND i.created_at >= ? AND i.created_at < ?
-    ORDER BY ABS(CASE WHEN m.medida_real > c.tolerancia_maxima THEN m.medida_real - c.tolerancia_maxima
-                       ELSE m.medida_real - c.tolerancia_minima END) DESC
+    ORDER BY ABS(CASE WHEN m.medida_real > COALESCE(m.insp_tolerancia_maxima, c.tolerancia_maxima) THEN m.medida_real - COALESCE(m.insp_tolerancia_maxima, c.tolerancia_maxima)
+                       ELSE m.medida_real - COALESCE(m.insp_tolerancia_minima, c.tolerancia_minima) END) DESC
     LIMIT ?
   `, [desdeUTC, hastaUTC, limite]);
 }

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reporte informativo - Calidad & Circuitos SMD</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/comun.css">
+  <link rel="stylesheet" href="css/informativo.css">
+</head>
+<body>
+
+  <!-- Reporte informativo (MIGRACIÓN #76, 03/12/2026, pedido por Julio):
+       comunicados de Calidad con título, texto y una foto. Al guardar se
+       arma una imagen que va a la carpeta 20.Reporte Informativo y al
+       WhatsApp de quien guardó. Lógica en js/informativo/app.js; backend en
+       routes/informativo.js. -->
+
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <img src="/marca/logo-vertical.png" alt="Plast Innova" class="login-logo">
+      <h2><i class="fa-solid fa-bullhorn"></i> Reporte informativo</h2>
+      <input type="text" id="loginUser" placeholder="Usuario" autocomplete="username">
+      <input type="password" id="loginPass" placeholder="Contraseña" autocomplete="current-password">
+      <button onclick="doLogin()">Iniciar Sesión</button>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
+
+  <div class="header" id="appHeader" style="display:none;">
+    <div class="header-brand">
+      <img src="/marca/logo-horizontal-ng.png" alt="Plast Innova" class="header-logo">
+      <div>
+        <h1><i class="fa-solid fa-bullhorn"></i> Reporte informativo</h1>
+        <p>Comunicados de Calidad</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span id="userNameDisplay">Usuario</span>
+      <a href="index.html" class="btn-header" id="btnVolverPortal"><i class="fa-solid fa-arrow-left"></i> <span class="ri-ocultar-movil">Volver al Portal</span></a>
+      <button class="btn-logout" onclick="doLogout()"><span class="ri-ocultar-movil">Cerrar Sesión</span><i class="fa-solid fa-right-from-bracket ri-solo-movil"></i></button>
+    </div>
+  </div>
+
+  <div id="appMain" style="display:none;">
+    <div class="ri-app">
+
+      <!-- ===================== HISTORIAL ===================== -->
+      <section id="riVistaLista">
+        <div class="ri-barra">
+          <h2 class="ri-total" id="riTotal">Reportes</h2>
+          <button type="button" class="ri-btn ri-btn-cta" id="riBtnNuevo"><i class="fa-solid fa-plus"></i> Nuevo reporte</button>
+        </div>
+        <div class="ri-filtros">
+          <input type="search" id="riFiltroTexto" placeholder="Buscar consecutivo, título, texto o quién lo publicó…" autocomplete="off" aria-label="Buscar">
+          <label class="ri-fecha">Desde <input type="date" id="riFiltroDesde"></label>
+          <label class="ri-fecha">Hasta <input type="date" id="riFiltroHasta"></label>
+        </div>
+        <div class="ri-lista" id="riLista"></div>
+      </section>
+
+      <!-- ===================== FORMULARIO ===================== -->
+      <section id="riVistaForm" style="display:none;">
+        <div class="ri-volver">
+          <button type="button" class="ri-btn ri-btn-sec" id="riFormVolver"><i class="fa-solid fa-arrow-left"></i> Volver</button>
+          <h2 id="riFormTitulo">Nuevo reporte</h2>
+        </div>
+        <div class="ri-card">
+          <label class="ri-campo">
+            <span>Título <em>*</em> <small id="riContTitulo">0/120</small></span>
+            <input type="text" id="riTitulo" maxlength="120" autocomplete="off" placeholder="Ej.: Cambio en el empaque de la referencia 1029H">
+          </label>
+          <label class="ri-campo">
+            <span>Texto <em>*</em> <small id="riContTexto">0/600</small></span>
+            <textarea id="riTexto" rows="6" maxlength="600" placeholder="Qué deben saber, desde cuándo aplica y qué hacer."></textarea>
+          </label>
+          <div class="ri-campo">
+            <span>Fotos <small style="margin-left:0">(opcional, hasta 4)</small> <small id="riContFotos">0 de 4</small></span>
+            <div class="ri-foto-form" id="riFotoForm"></div>
+            <div class="ri-foto-botones">
+              <label class="ri-btn ri-btn-sec"><i class="fa-solid fa-camera"></i> Tomar foto
+                <input type="file" id="riCamara" accept="image/*" capture="environment" hidden></label>
+              <label class="ri-btn ri-btn-sec"><i class="fa-solid fa-image"></i> Elegir de la galería
+                <input type="file" id="riGaleria" accept="image/*" multiple hidden></label>
+            </div>
+          </div>
+          <p class="ri-ayuda"><i class="fa-solid fa-circle-info"></i> Al guardar se arma la imagen con el título, las fotos y el texto; se guarda en la carpeta 20.Reporte Informativo y se envía a tu WhatsApp.</p>
+          <div class="ri-form-pie">
+            <button type="button" class="ri-btn ri-btn-cta ri-btn-grande" id="riGuardar"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== DETALLE ===================== -->
+      <section id="riVistaDetalle" style="display:none;">
+        <div class="ri-volver">
+          <button type="button" class="ri-btn ri-btn-sec" id="riDetVolver"><i class="fa-solid fa-arrow-left"></i> Volver</button>
+          <h2 id="riDetTitulo">Reporte</h2>
+        </div>
+        <div id="riDetalle"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Visor de la imagen en tamaño completo -->
+  <div class="ri-visor" id="riVisor" style="display:none;" role="dialog" aria-modal="true" aria-label="Imagen del reporte">
+    <button type="button" class="ri-visor-cerrar" id="riVisorCerrar" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+    <img id="riVisorImg" alt="Imagen del reporte">
+  </div>
+
+  <div class="ri-toast" id="riToast" role="status" aria-live="polite"></div>
+
+  <script src="js/comun.js"></script>
+  <script src="js/informativo/app.js"></script>
+</body>
+</html>

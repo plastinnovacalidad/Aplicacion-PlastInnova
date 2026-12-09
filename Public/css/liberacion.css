@@ -106,6 +106,7 @@ body { font-family: var(--lb-ui); background: var(--lb-fondo); color: var(--lb-t
 .lb-ref input::placeholder, .lb-campo input.lb-dato::placeholder { font-family: var(--lb-ui); font-weight: 400; text-transform: none; color: #9AA3B2; }
 .lb-ref-desc { font-size: 12px; font-weight: 400; color: var(--lb-muted); text-transform: none; letter-spacing: 0; min-height: 16px; }
 .lb-ref-desc.fuera { color: #A35A00; }
+.lb-sinenlace { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #FDEEDB; color: #A35A00; font-family: inherit; font-size: 11px; font-weight: 600; letter-spacing: 0; vertical-align: middle; white-space: nowrap; }
 .lb-sugerencias {
   position: absolute; left: 0; right: 0; top: 74px; z-index: 30; max-height: 280px; overflow-y: auto;
   background: #fff; border: 1px solid var(--lb-borde); border-radius: 12px; box-shadow: 0 12px 28px rgba(17,27,67,.16);

@@ -36,4 +36,15 @@ async function validarOBorrar(req, res, filePath) {
   return true;
 }
 
-module.exports = { contenidoRealValido, validarOBorrar, MIMES_PERMITIDOS };
+// Igual que contenidoRealValido, pero solo acepta imágenes (no PDF). La usa
+// la foto de forma de cableado (auditoría 01/12/2026, H-11).
+async function contenidoImagenValido(filePath) {
+  try {
+    const tipo = await FileType.fromFile(filePath);
+    return !!tipo && tipo.mime.startsWith('image/') && MIMES_PERMITIDOS.includes(tipo.mime);
+  } catch (e) {
+    return false;
+  }
+}
+
+module.exports = { contenidoRealValido, contenidoImagenValido, validarOBorrar, MIMES_PERMITIDOS };

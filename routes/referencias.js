@@ -3,13 +3,20 @@ const fs = require('fs');
 const path = require('path');
 
 const { CARPETAS_FOTOS, OBSOLETAS_DIR } = require('../settings/paths');
-const { validarToken, requerirPermiso } = require('../middleware/auth');
+const { validarToken, requerirPermiso, requerirPermisoAlternativo } = require('../middleware/auth');
+
+// 04/12/2026 (pedido por Julio): Crear referencia aparece con cualquiera de
+// sus permisos (crear, editar, subir versiones o eliminar). Para trabajar ahí
+// hace falta poder LEER la lista de referencias y su foto, así que estas
+// consultas aceptan también esos permisos. Guardar y eliminar siguen pidiendo
+// su permiso propio, igual que antes.
+const puedeLeerReferencias = requerirPermisoAlternativo(['referencias.ver', 'referencias.crear', 'referencias.editar', 'versiones.crear', 'referencias.eliminar']);
 const { upload } = require('../utils/upload');
 const { sanitizeFilename, nombreBaseParaArchivo, obtenerCarpetaDestino, moverArchivo, buscarArchivoRecursivo, escanearRecursivo } = require('../utils/archivos');
 const { aplicarMarcaDeAgua } = require('../utils/logo');
 const { validarOBorrar } = require('../utils/validarArchivo');
 const { siguienteVersionAutomatica } = require('../utils/versiones');
-const { asyncHandler } = require('../middleware/errores');
+const { asyncHandler, responderError } = require('../middleware/errores');
 const { enTransaccion, getDb } = require('../db/connection');
 const refData = require('../data/referencias');
 const valoresData = require('../data/valoresCableado');
@@ -87,13 +94,18 @@ router.post('/referencias', validarToken, requerirPermiso('referencias.crear'), 
 
   let carpetaDestino;
   try { carpetaDestino = obtenerCarpetaDestino(req); }
-  catch (e) { if (req.file) fs.unlinkSync(req.file.path); return res.status(500).json({ error: e.message }); }
+  catch (e) { if (req.file) fs.unlinkSync(req.file.path); return responderError(req, res, e); }
 
   try {
     const { refId, destinoFinal, versionId } = await enTransaccion(async () => {
       const existente = await refData.existeReferenciaPorCodigo(codigo_base);
       if (existente) {
-        const error = new Error('Ya existe esa referencia');
+        // 02/12/2026 (Julio): si la que existe está en la papelera (borrado
+        // suave), se dice para que la restaure en vez de crearla de nuevo.
+        const previa = await refData.buscarReferenciaPorId(existente.id);
+        const error = new Error(previa && previa.activa === 0
+          ? 'Esa referencia está eliminada. Restáurala desde la papelera de Crear referencias para volver a usarla.'
+          : 'Ya existe esa referencia');
         error.status = 409;
         throw error;
       }
@@ -126,7 +138,7 @@ router.post('/referencias', validarToken, requerirPermiso('referencias.crear'), 
     res.status(201).json({ success: true, referencia: { id: refId, codigo_base }, version: 'V1', version_id: versionId, imagen_ruta: destinoFinal });
   } catch (error) {
     if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-    res.status(error.status || 500).json({ error: error.message });
+    responderError(req, res, error);
   }
 });
 
@@ -150,7 +162,7 @@ router.post('/referencias-codigo/:codigo_base/versiones', validarToken, requerir
 
   let carpetaDestino;
   try { carpetaDestino = obtenerCarpetaDestino(req); }
-  catch (e) { if (req.file) fs.unlinkSync(req.file.path); return res.status(500).json({ error: e.message }); }
+  catch (e) { if (req.file) fs.unlinkSync(req.file.path); return responderError(req, res, e); }
 
   try {
     const { resultVer, nuevaVersion, destinoFinal } = await enTransaccion(async () => {
@@ -256,7 +268,7 @@ router.post('/referencias-codigo/:codigo_base/versiones', validarToken, requerir
     res.status(201).json({ success: true, version: { id: resultVer.lastID, version: nuevaVersion, imagen_ruta: destinoFinal, estado: 'activa' } });
   } catch (error) {
     if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-    res.status(error.status || 500).json({ error: error.message });
+    responderError(req, res, error);
   }
 });
 
@@ -440,11 +452,11 @@ router.post('/referencias/:codigo_base/modificar-version', validarToken, requeri
     res.json({ success: true, message: `Versión ${versionActiva.version} modificada correctamente`, imagen_ruta: destinoFinal, foto_anterior: obsoleta });
   } catch (error) {
     if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-    res.status(error.status || 500).json({ error: error.message });
+    responderError(req, res, error);
   }
 });
 
-router.get('/referencias/:id', validarToken, requerirPermiso('referencias.ver'), asyncHandler(async (req, res) => {
+router.get('/referencias/:id', validarToken, puedeLeerReferencias, asyncHandler(async (req, res) => {
   const referenciaId = parseInt(req.params.id, 10);
   if (isNaN(referenciaId)) return res.status(400).json({ error: 'ID inválido' });
 
@@ -455,7 +467,7 @@ router.get('/referencias/:id', validarToken, requerirPermiso('referencias.ver'),
   res.json({ referencia: ref, version_activa: activa || null, historial: versiones });
 }));
 
-router.get('/referencias', validarToken, requerirPermiso('referencias.ver'), asyncHandler(async (req, res) => {
+router.get('/referencias', validarToken, puedeLeerReferencias, asyncHandler(async (req, res) => {
   const refs = await refData.listarCodigosReferencias();
   // 'necesita_prueba' se manda aparte (no se mezcla en el array principal)
   // para no romper a quien ya espera 'referencias' como una lista plana de
@@ -501,7 +513,7 @@ router.get('/fotos/*', validarToken, requerirPermiso('referencias.ver'), asyncHa
 // /api/valores-cableado/foto-circuito/:version_id porque ese endpoint exige
 // el permiso 'valores_cableado.ver', que es de un módulo distinto y no todo
 // el que puede ver Circuitos SMD lo tiene necesariamente.
-router.get('/fotos-version/:version_id', validarToken, requerirPermiso('referencias.ver'), asyncHandler(async (req, res) => {
+router.get('/fotos-version/:version_id', validarToken, puedeLeerReferencias, asyncHandler(async (req, res) => {
   const versionId = parseInt(req.params.version_id, 10);
   if (isNaN(versionId)) return res.status(400).json({ error: 'ID de versión inválido' });
 
@@ -521,7 +533,7 @@ router.get('/fotos-version/:version_id', validarToken, requerirPermiso('referenc
 }));
 
 // GET datos de referencia para edición (simplificado)
-router.get('/imagen/:referencia', validarToken, requerirPermiso('referencias.ver'), asyncHandler(async (req, res) => {
+router.get('/imagen/:referencia', validarToken, puedeLeerReferencias, asyncHandler(async (req, res) => {
   // Mismo motivo que las rutas de arriba.
   const codigoBase = req.params.referencia || '';
   const ref = await refData.buscarReferenciaConCreador(codigoBase);

@@ -1,26 +1,56 @@
+// ========================================================================
+// Historial (MIGRACIÓN #58: un solo módulo; #59: solo Auditoría Final). Dos vistas:
+//   - Muestreos: un renglón por muestreo con las columnas de la planilla de
+//     Calidad (Id, Responsable, Fecha, Hora, Lote, Referencia, Cantidad
+//     total, Plan, Tipo de inspección, Nivel, Letra, Muestra, NCA, Cantidad
+//     muestra, Ac, Re, No conformes, Aceptación, % no conformidad,
+//     Criticidad, Tratamiento, Observación). Exporta a CSV. La cantidad
+//     total es la que tenía el lote al hacer esa auditoría. El proveedor,
+//     si aplica, va en la observación.
+//   - Lotes: la tabla de siempre con sus acciones (ver, PDF, cerrar,
+//     reclasificar, reparar).
+// ========================================================================
 const Iso2859Historial = {
   lotes: [],
+  muestreos: [],
+  vista: 'muestreos',
+
+  _nca(v) { return v == null ? '' : Number(v).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 3 }); },
+  _fecha(fh) { return fh ? String(fh).replace('T', ' ').split(' ')[0] : ''; },
+  _hora(fh) { const p = fh ? String(fh).replace('T', ' ').split(' ') : []; return p[1] ? p[1].slice(0, 5) : ''; },
+  _tratamiento(m) {
+    if (m.estado_final === 'Reclasificado') return 'Reclasificado';
+    if (m.estado_final === 'Reparacion') return 'En reparación';
+    return '';
+  },
+  _porcentaje(m) {
+    const n = Number(m.cantidad_muestreada) || 0;
+    return n ? (Number(m.no_conformes || 0) * 100 / n) : 0;
+  },
 
   async render() {
     const cont = document.getElementById('iso2859Content');
-    const esProduccion = Iso2859App.modulo === 'Produccion';
-    const titulo = esProduccion ? '⚙️ Historial de Producción' : '📦 Historial de Recepción';
-
     cont.innerHTML = `
       <div class="card">
-        <h2>${titulo}</h2>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.8rem; margin-bottom: 1.5rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; margin-bottom:1rem;">
+          <h2 style="margin:0;"><i class="fa-solid fa-table-list"></i> Historial</h2>
+          <div class="iso-segmento" id="hi-vista" style="margin:0; min-width:320px;">
+            <button type="button" data-vista="muestreos" class="${this.vista === 'muestreos' ? 'activo' : ''}"><i class="fa-solid fa-vial"></i> Muestreos</button>
+            <button type="button" data-vista="lotes" class="${this.vista === 'lotes' ? 'activo' : ''}"><i class="fa-solid fa-boxes-stacked"></i> Lotes</button>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:0.8rem; margin-bottom:1.2rem;">
           <div class="form-group" style="margin-bottom:0">
             <label>Buscar</label>
-            <input type="text" id="hi-q" placeholder="Lote o referencia..." oninput="Iso2859Historial.filtrar()">
+            <input type="text" id="hi-q" placeholder="Lote, referencia, máquina u observación..." oninput="Iso2859Historial.filtrar()">
           </div>
-          <div class="form-group" style="margin-bottom:0">
-            <label>Estado</label>
+          <div class="form-group" style="margin-bottom:0" id="hi-filtro-estado">
+            <label>Estado del lote</label>
             <select id="hi-estado" onchange="Iso2859Historial.filtrar()">
               <option value="Todos">Todos</option>
               <option value="Pendiente">Pendiente</option>
               <option value="Aceptado">Aceptado</option>
-              <option value="Aceptado_con_obs">Aceptado con Obs.</option>
+              <option value="Aceptado_con_obs">Aceptado con obs.</option>
               <option value="Rechazado">Rechazado</option>
               <option value="Reclasificado">Reclasificado</option>
               <option value="Reparacion">En reparación</option>
@@ -35,23 +65,119 @@ const Iso2859Historial = {
             <label>Hasta</label>
             <input type="date" id="hi-hasta" onchange="Iso2859Historial.filtrar()">
           </div>
-          <div style="display: flex; align-items: flex-end; padding-bottom: 4px;">
-            <button onclick="Iso2859Historial.exportarCSV()" class="btn-primary" style="width:100%">📥 Exportar CSV</button>
+          <div style="display:flex; align-items:flex-end; padding-bottom:2px;">
+            <button onclick="Iso2859Historial.exportarCSV()" class="btn-primary" style="width:100%; min-height:44px;"><i class="fa-solid fa-file-csv"></i> Exportar CSV</button>
           </div>
         </div>
         <div id="hi-tabla-container"><p>Cargando...</p></div>
       </div>
       <div id="hi-detalle-lote-container"></div>
     `;
+    document.querySelectorAll('#hi-vista button').forEach(b => b.addEventListener('click', () => {
+      this.vista = b.dataset.vista;
+      document.querySelectorAll('#hi-vista button').forEach(x => x.classList.toggle('activo', x === b));
+      this.cargar();
+    }));
+    await this.cargar();
+  },
 
-    const res = await isoFetch(`/api/iso2859/lotes?modulo=${Iso2859App.modulo}&limit=200`);
-    this.lotes = await res.json();
-    this.renderTabla(this.lotes);
+  async cargar() {
+    const container = document.getElementById('hi-tabla-container');
+    if (!container) return;
+    container.innerHTML = '<p>Cargando...</p>';
+    try {
+      if (this.vista === 'muestreos') {
+        const res = await isoFetch('/api/iso2859/muestreos/historial?tipo=Final&limit=2000');
+        this.muestreos = res.ok ? await res.json() : [];
+      } else {
+        const res = await isoFetch('/api/iso2859/lotes?limit=500');
+        this.lotes = res.ok ? await res.json() : [];
+      }
+      this.filtrar();
+    } catch (e) {
+      container.innerHTML = '<p style="color:#c53030;">No se pudo cargar el historial.</p>';
+    }
+  },
+
+  renderTablaMuestreos(filas) {
+    const container = document.getElementById('hi-tabla-container');
+    const puedeReportes = tienePermiso('iso2859.reportes') || tienePermiso('iso2859.gestion');
+    const puedeMuestrear = tienePermiso('iso2859.muestrear') || tienePermiso('iso2859.gestion');
+    if (filas.length === 0) {
+      container.innerHTML = '<p style="color:#718096;">No se encontraron muestreos con esos filtros.</p>';
+      return;
+    }
+    container.innerHTML = `
+      <div class="iso-tabla-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Id</th><th>Responsable</th><th>Fecha</th><th>Hora</th><th>Lote</th><th>Referencia</th><th>Máquina</th><th>Área</th>
+              <th>Cantidad total</th><th>Plan de muestreo</th><th>Tipo inspección</th><th>Nivel</th><th>Letra</th><th>Muestra</th>
+              <th>NCA may./men.</th><th>Cantidad muestra</th><th>Ac may./men.</th><th>Re may./men.</th><th>No conformes</th>
+              <th>Aceptación del lote</th><th>% no conformidad</th><th>Criticidad</th><th>Tratamiento</th><th>Observación</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filas.map((m, i) => {
+              const conPlan = !!m.letra;
+              const pct = this._porcentaje(m);
+              const crit = m.criticidad || '';
+              return `
+              <tr class="iso-clic" data-i="${i}">
+                <td>${m.id_muestreo}</td>
+                <td>${escapeHtml(m.analista || '')}</td>
+                <td>${this._fecha(m.fecha_hora)}</td>
+                <td>${this._hora(m.fecha_hora)}</td>
+                <td><strong>${escapeHtml(m.id_lote)}</strong></td>
+                <td>${escapeHtml(m.referencia || '')}</td>
+                <td>${escapeHtml(m.maquina || '-')}</td>
+                <td>${escapeHtml(m.area || '-')}</td>
+                <td>${m.cantidad_total ?? ''}</td>
+                <td>${conPlan ? escapeHtml(m.plan_muestreo || 'Simple') : '-'}</td>
+                <td>${conPlan ? `<span class="iso-chip ${escapeHtml(m.tipo_inspeccion || '')}">${escapeHtml(m.tipo_inspeccion || '')}</span>` : '-'}</td>
+                <td>${conPlan ? escapeHtml(m.nivel_inspeccion || '') : '-'}</td>
+                <td>${conPlan ? escapeHtml(m.letra) : '-'}</td>
+                <td>${conPlan ? (m.muestra_tabla ?? '') : '-'}</td>
+                <td>${conPlan ? this._nca(m.nca_mayores) + ' / ' + this._nca(m.nca_menores) : '-'}</td>
+                <td>${m.cantidad_muestreada ?? ''}</td>
+                <td>${conPlan ? m.ac_mayor + ' / ' + m.ac_menor : '-'}</td>
+                <td>${conPlan ? m.re_mayor + ' / ' + m.re_menor : '-'}</td>
+                <td>${m.no_conformes ?? 0}</td>
+                <td><span class="badge badge-${(m.decision || '').toLowerCase().replace(/_/g, '')}">${escapeHtml((m.decision || '').replace(/_/g, ' '))}</span></td>
+                <td>${pct.toLocaleString('es-CO', { maximumFractionDigits: 2 })} %</td>
+                <td>${crit ? `<span class="badge badge-${crit === 'Crítico' ? 'critico' : crit.toLowerCase()}">${escapeHtml(crit)}</span>` : '-'}</td>
+                <td>${escapeHtml(this._tratamiento(m) || '-')}</td>
+                <td class="iso-obs">${escapeHtml(m.observaciones || '')}</td>
+                <td class="iso-acciones"><button type="button" data-imagen="${m.id_muestreo}" title="Imagen para compartir" aria-label="Imagen para compartir"><i class="fa-solid fa-image"></i></button>${puedeMuestrear ? `<button type="button" data-carpeta="${m.id_muestreo}" title="Guardar de nuevo en la carpeta de formatos" aria-label="Guardar en la carpeta de formatos"><i class="fa-solid fa-folder-open"></i></button>` : ''}${puedeReportes ? `<button type="button" data-pdf="${m.id_muestreo}" title="Ver reporte" aria-label="Ver reporte PDF"><i class="fa-solid fa-file-pdf"></i></button>` : ''}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+      <p style="margin-top:0.5rem; color:#718096; font-size:0.85rem;">Mostrando ${filas.length} muestreo(s). Toca un renglón para ver el lote.</p>
+    `;
+    container.querySelectorAll('tbody tr').forEach(tr => {
+      tr.addEventListener('click', (ev) => {
+        const m = filas[Number(tr.dataset.i)];
+        const btnImg = ev.target.closest('[data-imagen]');
+        if (btnImg) { IsoImagen.abrirVisor(Number(btnImg.dataset.imagen)); return; }
+        const btnCarpeta = ev.target.closest('[data-carpeta]');
+        if (btnCarpeta) {
+          btnCarpeta.disabled = true;
+          IsoImagen.reintentarCarpeta(Number(btnCarpeta.dataset.carpeta)).then(r => { btnCarpeta.disabled = false; alert(IsoImagen.textoCarpeta(r)); });
+          return;
+        }
+        const btnPdf = ev.target.closest('[data-pdf]');
+        if (btnPdf) { Iso2859Reportes.verPreview(Number(btnPdf.dataset.pdf)); return; }
+        this.verMuestreos(m.id_lote);
+      });
+    });
   },
 
   renderTabla(lotes) {
     const container = document.getElementById('hi-tabla-container');
-    const esProduccion = Iso2859App.modulo === 'Produccion';
     const puedeReportes = tienePermiso('iso2859.reportes') || tienePermiso('iso2859.gestion');
     const puedeCerrar = tienePermiso('iso2859.muestrear') || tienePermiso('iso2859.gestion');
 
@@ -61,37 +187,49 @@ const Iso2859Historial = {
     }
 
     container.innerHTML = `
+      <div class="iso-tabla-wrap">
       <table>
         <thead>
           <tr>
-            <th>Fecha</th><th>Lote</th><th>Referencia</th>
-            ${esProduccion ? '<th>Máquina</th>' : '<th>Proveedor</th>'}
-            <th>Cantidad</th><th>Plan</th><th>Estado</th><th>Acciones</th>
+            <th>Fecha</th><th>Lote</th><th>Referencia</th><th>Máquina</th>
+            <th>Cantidad</th><th>Tipo inspección</th><th>Estado</th><th>Acciones</th>
           </tr>
         </thead>
         <tbody>
-          ${lotes.map(l => `
-            <tr>
+          ${lotes.map((l, i) => `
+            <tr data-i="${i}">
               <td>${l.fecha_creacion ? l.fecha_creacion.split(' ')[0] : '-'}</td>
               <td><strong>${escapeHtml(l.id_lote)}</strong></td>
               <td>${escapeHtml(l.referencia)}</td>
-              <td>${escapeHtml((esProduccion ? l.maquina : l.proveedor) || '-')}</td>
+              <td>${escapeHtml(l.maquina || '-')}</td>
               <td>${l.cantidad_total}</td>
-              <td>${l.plan_actual || 'Normal'}</td>
-              <td><span class="badge badge-${(l.estado_final || 'pendiente').toLowerCase().replace(/_/g, '')}">${l.estado_final === 'Reparacion' ? 'En reparación' : (l.estado_final || 'Pendiente').replace(/_/g, ' ')}</span></td>
-              <td>
-                <button onclick="Iso2859Historial.verMuestreos('${escapeHtml(l.id_lote)}')">👁 Ver</button>
-                ${puedeReportes ? `<button onclick="Iso2859Historial.descargarPdf('/api/iso2859/reportes/lote/${encodeURIComponent(l.id_lote)}')">PDF</button>` : ''}
-                ${puedeCerrar && (!l.estado_final || l.estado_final === 'Pendiente') ? `<button onclick="Iso2859Historial.cerrarLote('${escapeHtml(l.id_lote)}')" title="Cerrar sin llegar a hacer la Auditoría Final">🔒 Cerrar</button>` : ''}
-                ${puedeCerrar && l.estado_final === 'Rechazado' ? `<button onclick="Iso2859Historial.cambiarTratamiento('${escapeHtml(l.id_lote)}', 'Reclasificado')" title="Darle otro destino en vez de desecharlo">🔄 Reclasificar</button>` : ''}
-                ${puedeCerrar && l.estado_final === 'Rechazado' ? `<button onclick="Iso2859Historial.cambiarTratamiento('${escapeHtml(l.id_lote)}', 'Reparacion')" title="Mandarlo a reparación en vez de desecharlo">🔧 Reparar</button>` : ''}
+              <td>${escapeHtml(l.plan_actual || 'Normal')}</td>
+              <td><span class="badge badge-${(l.estado_final || 'pendiente').toLowerCase().replace(/_/g, '')}">${l.estado_final === 'Reparacion' ? 'En reparación' : escapeHtml((l.estado_final || 'Pendiente').replace(/_/g, ' '))}</span></td>
+              <td class="iso-acciones">
+                <button type="button" data-accion="ver"><i class="fa-solid fa-eye"></i> Ver</button>
+                ${puedeReportes ? `<button type="button" data-accion="pdf"><i class="fa-solid fa-file-pdf"></i> PDF</button>` : ''}
+                ${puedeCerrar && (!l.estado_final || l.estado_final === 'Pendiente') ? `<button type="button" data-accion="cerrar" title="Cerrar sin llegar a hacer la Auditoría Final"><i class="fa-solid fa-lock"></i> Cerrar</button>` : ''}
+                ${puedeCerrar && l.estado_final === 'Rechazado' ? `<button type="button" data-accion="reclasificar" title="Darle otro destino en vez de desecharlo"><i class="fa-solid fa-arrows-rotate"></i> Reclasificar</button>` : ''}
+                ${puedeCerrar && l.estado_final === 'Rechazado' ? `<button type="button" data-accion="reparar" title="Mandarlo a reparación en vez de desecharlo"><i class="fa-solid fa-screwdriver-wrench"></i> Reparar</button>` : ''}
               </td>
             </tr>
           `).join('')}
         </tbody>
       </table>
+      </div>
       <p style="margin-top: 0.5rem; color: #718096; font-size: 0.85rem;">Mostrando ${lotes.length} lote(s)</p>
     `;
+    container.querySelectorAll('button[data-accion]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const l = lotes[Number(btn.closest('tr').dataset.i)];
+        const accion = btn.dataset.accion;
+        if (accion === 'ver') this.verMuestreos(l.id_lote);
+        else if (accion === 'pdf') this.descargarPdf('/api/iso2859/reportes/lote/' + encodeURIComponent(l.id_lote));
+        else if (accion === 'cerrar') this.cerrarLote(l.id_lote);
+        else if (accion === 'reclasificar') this.cambiarTratamiento(l.id_lote, 'Reclasificado');
+        else if (accion === 'reparar') this.cambiarTratamiento(l.id_lote, 'Reparacion');
+      });
+    });
   },
 
   // Cierre manual: para cuando la producción de un lote ya terminó en la
@@ -110,7 +248,7 @@ const Iso2859Historial = {
     });
     if (res.ok) {
       alert('Lote cerrado.');
-      this.render();
+      this.cargar();
     } else {
       const data = await res.json().catch(() => ({}));
       alert('No se pudo cerrar el lote: ' + (data.error || 'error desconocido'));
@@ -135,8 +273,10 @@ const Iso2859Historial = {
       method: 'POST', body: JSON.stringify({ tratamiento, motivo: motivo.trim() }),
     });
     if (res.ok) {
-      alert(tratamiento === 'Reparacion' ? 'Lote marcado como En reparación.' : 'Lote reclasificado.');
-      this.render();
+      const dataTrat = await res.json().catch(() => ({}));
+      const aviso = dataTrat.carpeta && !dataTrat.carpeta.ok ? `\n\n${IsoImagen.textoCarpeta(dataTrat.carpeta)}\nUsa el botón de la carpeta en la vista Muestreos para reintentar.` : '';
+      alert((tratamiento === 'Reparacion' ? 'Lote marcado como En reparación.' : 'Lote reclasificado.') + aviso);
+      this.cargar();
     } else {
       const data = await res.json().catch(() => ({}));
       alert('No se pudo cambiar el tratamiento: ' + (data.error || 'error desconocido'));
@@ -179,8 +319,8 @@ const Iso2859Historial = {
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
             <div>
               <strong>${m.tipo.replace(/_/g, ' ')}</strong> — ${m.fecha_hora}<br>
-              Inspector: ${escapeHtml(m.analista)} | Muestra: ${m.cantidad_muestreada} | <span class="badge badge-${(m.decision || '').toLowerCase().replace(/_/g, '')}">${m.decision}</span><br>
-              ${m.area ? `Área: ${escapeHtml(m.area)} | ` : ''}${m.turno ? `Turno: ${escapeHtml(m.turno)} | ` : ''}${m.operario ? `Operario: ${escapeHtml(m.operario)}` : ''}
+              Inspector: ${escapeHtml(m.analista)} | ${m.cantidad_lote != null ? `Cantidad lote: ${m.cantidad_lote} | ` : ''}Muestra: ${m.cantidad_muestreada} | <span class="badge badge-${(m.decision || '').toLowerCase().replace(/_/g, '')}">${m.decision}</span><br>
+              ${m.area ? `Área: ${escapeHtml(m.area)} | ` : ''}${m.turno ? `Turno: ${escapeHtml(m.turno === 'Manana' ? 'Mañana' : m.turno)} | ` : ''}${m.operario ? `Operario: ${escapeHtml(m.operario)}` : ''}
               ${m.observaciones ? `<br><em>Obs: ${escapeHtml(m.observaciones)}</em>` : ''}
               ${piezasHtml}
             </div>
@@ -257,42 +397,75 @@ const Iso2859Historial = {
     if (e.key === 'Escape') Iso2859Historial.cerrarDetalle();
   },
 
+  _filtros() {
+    return {
+      q: document.getElementById('hi-q').value.toLowerCase().trim(),
+      estado: document.getElementById('hi-estado').value,
+      desde: document.getElementById('hi-desde').value,
+      hasta: document.getElementById('hi-hasta').value,
+    };
+  },
+
   _filtrados() {
-    const q = document.getElementById('hi-q').value.toLowerCase();
-    const estado = document.getElementById('hi-estado').value;
-    const desde = document.getElementById('hi-desde').value;
-    const hasta = document.getElementById('hi-hasta').value;
+    const f = this._filtros();
+    if (this.vista === 'muestreos') {
+      return this.muestreos.filter(m => {
+        const texto = [m.id_lote, m.referencia, m.maquina, m.observaciones].map(v => String(v || '').toLowerCase());
+        const fecha = this._fecha(m.fecha_hora);
+        return (!f.q || texto.some(t => t.includes(f.q)))
+          && (f.estado === 'Todos' || (m.estado_final || 'Pendiente') === f.estado)
+          && (!f.desde || fecha >= f.desde)
+          && (!f.hasta || fecha <= f.hasta);
+      });
+    }
     return this.lotes.filter(l => {
-      const matchQ = !q || l.id_lote.toLowerCase().includes(q) || l.referencia.toLowerCase().includes(q);
-      const matchEstado = estado === 'Todos' || l.estado_final === estado;
+      const matchQ = !f.q || l.id_lote.toLowerCase().includes(f.q) || String(l.referencia || '').toLowerCase().includes(f.q) || String(l.maquina || '').toLowerCase().includes(f.q);
+      const matchEstado = f.estado === 'Todos' || (l.estado_final || 'Pendiente') === f.estado;
       const fecha = l.fecha_creacion ? l.fecha_creacion.split(' ')[0] : '';
-      const matchDesde = !desde || fecha >= desde;
-      const matchHasta = !hasta || fecha <= hasta;
-      return matchQ && matchEstado && matchDesde && matchHasta;
+      return matchQ && matchEstado && (!f.desde || fecha >= f.desde) && (!f.hasta || fecha <= f.hasta);
     });
   },
 
   filtrar() {
-    this.renderTabla(this._filtrados());
+    if (!document.getElementById('hi-tabla-container')) return;
+    if (this.vista === 'muestreos') this.renderTablaMuestreos(this._filtrados());
+    else this.renderTabla(this._filtrados());
   },
 
   exportarCSV() {
     const filtrados = this._filtrados();
     if (filtrados.length === 0) { alert('No hay datos para exportar'); return; }
-    const esProduccion = Iso2859App.modulo === 'Produccion';
-
-    const headers = ['Fecha', 'Lote', 'Referencia', esProduccion ? 'Maquina' : 'Proveedor', 'Cantidad', 'Plan', 'Estado'];
-    const rows = filtrados.map(l => [
-      l.fecha_creacion ? l.fecha_creacion.split(' ')[0] : '',
-      l.id_lote, l.referencia, (esProduccion ? l.maquina : l.proveedor) || '',
-      l.cantidad_total, l.plan_actual || 'Normal', l.estado_final,
-    ]);
-
-    const csv = [headers.join(','), ...rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n');
+    let headers, rows;
+    if (this.vista === 'muestreos') {
+      headers = ['Id', 'Responsable', 'Fecha', 'Hora', 'Lote', 'Referencia', 'Maquina', 'Area', 'Turno', 'Cantidad total', 'Plan de muestreo',
+        'Tipo inspeccion', 'Nivel de inspeccion', 'Letra', 'Muestra', 'NCA mayores', 'NCA menores', 'Cantidad muestra',
+        'Ac criticos', 'Re criticos', 'Ac mayores', 'Re mayores', 'Ac menores', 'Re menores', 'Cantidad no conforme',
+        'Aceptacion del lote', '% no conformidad', 'Criticidad', 'Tratamiento', 'Observacion'];
+      rows = filtrados.map(m => {
+        const p = !!m.letra;
+        return [m.id_muestreo, m.analista, this._fecha(m.fecha_hora), this._hora(m.fecha_hora),
+          m.id_lote, m.referencia, m.maquina || '', m.area || '', m.turno === 'Manana' ? 'Mañana' : (m.turno || ''), m.cantidad_total,
+          p ? (m.plan_muestreo || 'Simple') : '', p ? m.tipo_inspeccion : '', p ? m.nivel_inspeccion : '', p ? m.letra : '', p ? m.muestra_tabla : '',
+          p ? this._nca(m.nca_mayores) : '', p ? this._nca(m.nca_menores) : '', m.cantidad_muestreada,
+          p ? m.ac_critico : '', p ? m.re_critico : '', p ? m.ac_mayor : '', p ? m.re_mayor : '', p ? m.ac_menor : '', p ? m.re_menor : '',
+          m.no_conformes || 0, (m.decision || '').replace(/_/g, ' '), this._porcentaje(m).toFixed(2).replace('.', ','),
+          m.criticidad || '', this._tratamiento(m), m.observaciones || ''];
+      });
+    } else {
+      headers = ['Fecha', 'Lote', 'Referencia', 'Maquina', 'Cantidad', 'Tipo inspeccion', 'Estado'];
+      rows = filtrados.map(l => [
+        l.fecha_creacion ? l.fecha_creacion.split(' ')[0] : '',
+        l.id_lote, l.referencia, l.maquina || '',
+        l.cantidad_total, l.plan_actual || 'Normal', (l.estado_final || 'Pendiente').replace(/_/g, ' '),
+      ]);
+    }
+    // Separador ";" y BOM: Excel en español (Colombia) lo abre en columnas.
+    const celda = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+    const csv = '﻿' + [headers.map(celda).join(';'), ...rows.map(r => r.map(celda).join(';'))].join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `historial_iso2859_${Iso2859App.modulo}_${new Date().toISOString().split('T')[0]}.csv`;
+    link.download = `historial_iso2859_${this.vista}_${new Date().toISOString().split('T')[0]}.csv`;
     link.click();
   },
 };

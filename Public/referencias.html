@@ -6,6 +6,7 @@
   <title>Crear Referencia - Plast-Innova</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="css/comun.css">
+  <link rel="stylesheet" href="css/buscador-referencias.css">
   <style>
     body { font-family: 'Rubik', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #eef2f7; color: #333; min-height: 100vh; }
 
@@ -83,6 +84,14 @@
     .info-grid { display: grid; grid-template-columns: 160px 1fr; gap: 10px 18px; align-items: center; max-width: 700px; margin-bottom: 20px; }
     .info-grid label { font-size: 13px; font-weight: 600; color: #555; text-align: right; }
     .info-grid .readonly { padding: 10px 12px; background: #f8f9fa; border: 1px solid #eee; border-radius: 8px; font-size: 14px; color: #666; font-family: 'Segoe UI', Tahoma, Verdana, sans-serif; }
+    /* 07/12/2026: en el celular la etiqueta de 160 px más el campo no cabían
+       y el formulario se salía por la derecha: la etiqueta pasa arriba. */
+    @media (max-width: 600px) {
+      .form-grid, .info-grid, .edit-detalle-panel .info-grid { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+      .form-grid label, .info-grid label { text-align: left; margin-top: 8px; }
+      .form-actions { flex-wrap: wrap; }
+      .content-area { padding: 16px; }
+    }
     .badge-activa { background: #d4edda; color: #155724; padding: 2px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; display: inline-block; }
     .badge-obsoleta { background: #f8d7da; color: #721c24; padding: 2px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; display: inline-block; }
 
@@ -363,7 +372,7 @@
           <div id="papeleraLista"></div>
         </div>
 
-        <div class="editar-vacio" id="editVacio"><i class="fa-solid fa-hand-pointer"></i> Escoge una referencia de la lista de la izquierda.</div>
+        <div class="editar-vacio" id="editVacio"><i class="fa-solid fa-hand-pointer"></i> Escoge o busca una referencia para editarla.</div>
 
         <div id="editFormContainer" style="display:none;">
           <div class="edit-tabs-header">
@@ -557,15 +566,21 @@
       // Entra quien pueda crear o editar referencias (los mismos permisos
       // que exige el servidor para guardar). Antes pedía 'gestion.ver', que
       // es de Administración y no tiene que ver con este módulo.
-      if (!tienePermiso('referencias.crear') && !tienePermiso('referencias.editar')) {
+      // 04/12/2026 (pedido por Julio): entra con cualquier permiso del módulo
+      // (crear, corregir, subir versiones o eliminar); adentro solo salen las
+      // pestañas que se le dieron.
+      const puedeEntrarEditar = ['referencias.editar', 'versiones.crear', 'referencias.eliminar'].some(p => tienePermiso(p));
+      if (!tienePermiso('referencias.crear') && !puedeEntrarEditar) {
         alert('No tienes permiso para acceder a administración de referencias.');
         location.href = 'index.html';
         return;
       }
       if (tienePermiso('referencias.crear')) document.getElementById('navCrear').classList.remove('hidden');
       else document.getElementById('navCrear').classList.add('hidden');
-      if (tienePermiso('referencias.editar')) document.getElementById('navEditar').classList.remove('hidden');
+      if (puedeEntrarEditar) document.getElementById('navEditar').classList.remove('hidden');
       else document.getElementById('navEditar').classList.add('hidden');
+      document.getElementById('editTabModif').classList.toggle('hidden', !tienePermiso('referencias.editar'));
+      document.getElementById('editTabNueva').classList.toggle('hidden', !tienePermiso('versiones.crear'));
 
       document.getElementById('editTabAuditoria').classList.toggle('hidden', !tienePermiso('referencias.ver'));
 
@@ -1196,6 +1211,7 @@
     // aparecía). El botón "Limpiar" sigue ocultando el mensaje como antes.
     function limpiarCrear(preservarMsg) {
       document.getElementById('crearCodigo').value = '';
+      if (window.limpiarAvisoMaestro) limpiarAvisoMaestro('crearCodigo');
       document.getElementById('crearImagen').value = '';
       document.getElementById('crearMotivo').value = '';
       if (!preservarMsg) document.getElementById('crearMsg').style.display = 'none';
@@ -1738,6 +1754,29 @@
         msg.textContent = 'Error de conexión';
       }
     }
+  </script>
+  <!-- 30/11/2026: sugerencias de la tabla única de referencias en el código base. -->
+  <script src="js/sugerencias-maestro.js"></script>
+  <script>enlazarSugerenciasMaestro('crearCodigo');</script>
+  <!-- 07/12/2026 (opción elegida por Julio): hasta 1024 px la lista de la izquierda se oculta y arriba va el buscador con ‹ › (js/buscador-referencias.js). En el computador no cambia nada. -->
+  <script src="js/buscador-referencias.js"></script>
+  <script>
+    BuscadorReferencias.montar({
+      id: 'crear-referencia',
+      lista: '#editRefList',
+      item: '.edit-ref-item',
+      codigo: (n) => n.textContent,
+      panel: '#secEditar .editar-sidebar',
+      antesDe: '#secEditar .editar-main',
+      busquedaLista: '#editSearchRef',
+      // La papelera vive al pie de la lista: en tablet se ofrece desde el buscador.
+      pie: {
+        texto: 'Ver referencias eliminadas',
+        icono: 'fa-trash-can',
+        visible: () => { const t = document.getElementById('papeleraToggle'); return !!t && t.style.display !== 'none'; },
+        alHacer: () => togglePapelera()
+      }
+    });
   </script>
 </body>
 </html>

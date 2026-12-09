@@ -23,12 +23,252 @@ function listarAreas(modulo) {
 // primer lote razonable para que la página no tenga que traer y renderizar
 // todo de entrada; el buscador (`q`) sigue trayendo resultados exactos
 // mientras la persona escribe.
-function buscarReferencias(q) {
-  const db = getDb();
-  if (q) {
-    return db.all(`SELECT nombre, tipo_producto FROM iso_referencias WHERE nombre LIKE ? ORDER BY nombre LIMIT 20`, [`%${q}%`]);
+// MIGRACIÓN #58: primero salen las referencias del maestro de Caja roja
+// (en_maestro = 1) y luego las antiguas; las marcadas "Inactivo" en el
+// catálogo ya no se ofrecen. También busca por la descripción del ERP.
+// Rendimiento (02/12/2026, pedido por Julio: el autocompletar de la
+// referencia en Muestreo tardaba): las referencias activas quedan en memoria
+// del servidor (se recargan cada minuto o cuando cambian por la tabla única,
+// Gestión -> Catálogos o un cambio de plan) y la búsqueda se hace ahí, con
+// la misma regla que el LIKE de SQLite (contiene, sin distinguir
+// mayúsculas/minúsculas de la A a la Z; NULL no coincide) y el mismo orden.
+// Si el texto trae % o _ (comodines del LIKE) se usa la consulta SQL de antes.
+const TTL_CACHE_REFERENCIAS = 60 * 1000;
+let cacheReferencias = null; // { filas, en }
+function invalidarCacheReferencias() { cacheReferencias = null; }
+const minusculasAscii = (t) => String(t).replace(/[A-Z]+/g, (m) => m.toLowerCase());
+async function referenciasActivasEnMemoria() {
+  if (cacheReferencias && Date.now() - cacheReferencias.en < TTL_CACHE_REFERENCIAS) return cacheReferencias.filas;
+  const filas = await getDb().all(
+    `SELECT nombre, tipo_producto, tipo_inspeccion, descripcion, en_maestro FROM iso_referencias
+     WHERE (estado IS NULL OR estado <> 'Inactivo') ORDER BY en_maestro DESC, nombre`);
+  for (const f of filas) {
+    Object.defineProperty(f, '_n', { value: f.nombre == null ? null : minusculasAscii(f.nombre) });
+    Object.defineProperty(f, '_d', { value: f.descripcion == null ? null : minusculasAscii(f.descripcion) });
   }
-  return db.all(`SELECT nombre, tipo_producto FROM iso_referencias ORDER BY nombre LIMIT 50`);
+  cacheReferencias = { filas, en: Date.now() };
+  return filas;
+}
+async function buscarReferencias(q) {
+  if (q && !/[%_]/.test(q)) {
+    const t = minusculasAscii(q);
+    const filas = await referenciasActivasEnMemoria();
+    const salida = [];
+    for (const f of filas) {
+      if ((f._n !== null && f._n.includes(t)) || (f._d !== null && f._d.includes(t))) {
+        salida.push(f);
+        if (salida.length === 20) break;
+      }
+    }
+    return salida;
+  }
+  return buscarReferenciasSql(q);
+}
+
+function buscarReferenciasSql(q) {
+  const db = getDb();
+  const campos = `nombre, tipo_producto, tipo_inspeccion, descripcion, en_maestro`;
+  const activa = `(estado IS NULL OR estado <> 'Inactivo')`;
+  if (q) {
+    return db.all(
+      `SELECT ${campos} FROM iso_referencias WHERE ${activa} AND (nombre LIKE ? OR descripcion LIKE ?)
+       ORDER BY en_maestro DESC, nombre LIMIT 20`,
+      [`%${q}%`, `%${q}%`]
+    );
+  }
+  return db.all(`SELECT ${campos} FROM iso_referencias WHERE ${activa} ORDER BY en_maestro DESC, nombre LIMIT 50`);
+}
+
+// ======================== REFERENCIAS DEL MAESTRO (MIGRACIÓN #58) ========================
+// Julio pidió que la tabla de referencias de los muestreos sea la misma del
+// maestro (ítems del ERP). iso_referencias se conserva porque ahí vive el
+// plan de cada referencia (tipo de producto y tipo de inspección).
+//
+// 30/11/2026 (tabla única de referencias, paso 3, decidido por Julio): ya no
+// se lee el JSON viejo de Caja roja sino maestro_items (las del ERP y las
+// pendientes de crear en el ERP; las bases no). Cuando la tabla única cambia
+// (se carga un CSV del ERP):
+//   - las referencias nuevas se agregan con el plan 'General' y tipo de
+//     inspección Normal, enlazadas por maestro_id;
+//   - las que ya existen conservan su plan; solo se actualizan la
+//     descripción, el enlace y en_maestro (1 si está activa en la tabla única);
+//   - si el ERP le cambió el nombre (mismo maestro_id, nombre nuevo), se
+//     renombra también aquí y en los lotes y revisiones de Muestreo, para que
+//     el historial siga junto. Queda en registro_cambios.
+// Nada se borra: las que salen del ERP quedan con en_maestro = 0 y su historial.
+let versionMaestroSincronizada = null;
+// 02/12/2026: el autocompletar revisa la tabla única como máximo una vez por
+// minuto (antes en cada letra que se escribía, con la base en la red).
+let ultimaRevisionMaestro = 0;
+async function sincronizarMaestroCadaMinuto() {
+  if (Date.now() - ultimaRevisionMaestro < TTL_CACHE_REFERENCIAS) return { agregadas: 0 };
+  ultimaRevisionMaestro = Date.now();
+  return sincronizarMaestro();
+}
+
+async function versionTablaUnica(db) {
+  const m = await db.get(
+    `SELECT MAX(actualizado_en) AS act, COUNT(*) AS n, SUM(CASE WHEN activa = 1 THEN 1 ELSE 0 END) AS activas
+     FROM maestro_items WHERE origen IN ('ERP', 'PENDIENTE_ERP')`);
+  return m ? `${m.act || ''}|${m.n || 0}|${m.activas || 0}` : '';
+}
+
+// Cambia el nombre de una referencia de Muestreo. iso_lotes apunta a
+// iso_referencias(nombre), así que se crea la fila con el nombre nuevo, se
+// pasan los lotes y revisiones y después se borra la fila vieja.
+async function renombrarReferenciaIso(db, de, a, maestroId, descripcion, enMaestro) {
+  await db.run(
+    `INSERT INTO iso_referencias (nombre, tipo_producto, estado, tipo_inspeccion, en_maestro, descripcion, maestro_id)
+     SELECT ?, tipo_producto, estado, tipo_inspeccion, ?, ?, ? FROM iso_referencias WHERE nombre = ?`,
+    [a, enMaestro, descripcion, maestroId, de]
+  );
+  const lotes = await db.run('UPDATE iso_lotes SET referencia = ? WHERE referencia = ?', [a, de]);
+  await db.run('UPDATE iso_revisiones SET referencia = ? WHERE referencia = ?', [a, de]);
+  await db.run('DELETE FROM iso_referencias WHERE nombre = ?', [de]);
+  await db.run(
+    `INSERT INTO registro_cambios (modulo, entidad, entidad_id, accion, detalle, hecho_por, hecho_por_nombre, fecha)
+     VALUES ('Muestreo', 'iso_referencias', NULL, 'Edición', ?, NULL, 'Sistema (tabla única de referencias)', ?)`,
+    [`Referencia renombrada como en el ERP: ${de} -> ${a} (${(lotes && lotes.changes) || 0} lote(s) actualizados; el plan se conserva).`, new Date().toISOString()]
+  );
+}
+
+async function sincronizarMaestro() {
+  const version = await versionTablaUnica(getDb());
+  if (!version || versionMaestroSincronizada === version) return { agregadas: 0 };
+  const resultado = await enTransaccion(async (db) => {
+    const maestro = await db.all(
+      `SELECT id, clave, descripcion, activa FROM maestro_items
+       WHERE origen IN ('ERP', 'PENDIENTE_ERP') ORDER BY clave`);
+    const existentes = await db.all('SELECT nombre, en_maestro, descripcion, maestro_id FROM iso_referencias');
+    const porNombre = new Map(existentes.map(r => [String(r.nombre).toUpperCase(), r]));
+    const porMaestroId = new Map(existentes.filter(r => r.maestro_id != null).map(r => [Number(r.maestro_id), r]));
+    let agregadas = 0, marcadas = 0, renombradas = 0;
+    for (const m of maestro) {
+      const enMaestro = Number(m.activa) === 1 ? 1 : 0;
+      // Primero la que ya tiene ese nombre; si no hay, la enlazada (posible renombre).
+      const actual = porNombre.get(m.clave) || porMaestroId.get(Number(m.id));
+      if (!actual) {
+        if (!enMaestro) continue; // las inactivas que nunca estuvieron no se agregan
+        await db.run(
+          `INSERT INTO iso_referencias (nombre, tipo_producto, estado, tipo_inspeccion, en_maestro, descripcion, maestro_id)
+           VALUES (?, 'General', 'Activo', 'Normal', 1, ?, ?)`,
+          [m.clave, m.descripcion || null, m.id]
+        );
+        const fila = { nombre: m.clave, en_maestro: 1, descripcion: m.descripcion || null, maestro_id: m.id };
+        porNombre.set(m.clave, fila); porMaestroId.set(Number(m.id), fila);
+        agregadas++;
+        continue;
+      }
+      // Las pendientes no traen descripción: se deja la que había.
+      const desc = m.descripcion || actual.descripcion || null;
+      const nombreActual = String(actual.nombre);
+      if (nombreActual.toUpperCase() !== m.clave && !porNombre.has(m.clave)) {
+        await renombrarReferenciaIso(db, nombreActual, m.clave, m.id, desc, enMaestro);
+        porNombre.delete(nombreActual.toUpperCase());
+        const fila = { nombre: m.clave, en_maestro: enMaestro, descripcion: desc, maestro_id: m.id };
+        porNombre.set(m.clave, fila); porMaestroId.set(Number(m.id), fila);
+        renombradas++;
+        continue;
+      }
+      if (Number(actual.en_maestro) !== enMaestro || (actual.descripcion || null) !== desc || Number(actual.maestro_id) !== Number(m.id)) {
+        await db.run('UPDATE iso_referencias SET en_maestro = ?, descripcion = ?, maestro_id = ? WHERE nombre = ?', [enMaestro, desc, m.id, actual.nombre]);
+        Object.assign(actual, { en_maestro: enMaestro, descripcion: desc, maestro_id: m.id });
+        marcadas++;
+      }
+    }
+    return { agregadas, marcadas, renombradas };
+  });
+  versionMaestroSincronizada = version;
+  ultimaRevisionMaestro = Date.now();
+  if (resultado.agregadas || resultado.marcadas || resultado.renombradas) invalidarCacheReferencias();
+  if (resultado.agregadas || resultado.marcadas || resultado.renombradas) {
+    console.log(`🔗 Muestreo: ${resultado.agregadas} referencia(s) nuevas de la tabla única, ${resultado.marcadas} actualizada(s) y ${resultado.renombradas} renombrada(s).`);
+  }
+  return resultado;
+}
+
+// Plan con el que se calcula el muestreo de una referencia: el plan de su
+// tipo de producto (nivel y NCA) y su tipo de inspección actual. Si la
+// referencia no existe o su plan no está, se usa el 'General'.
+async function planDeReferencia(referencia) {
+  const db = getDb();
+  const fila = await db.get(
+    `SELECT r.nombre, r.tipo_producto, r.tipo_inspeccion, p.nivel_inspeccion, p.nca_mayores, p.nca_menores, p.nca_criticos
+     FROM iso_referencias r LEFT JOIN iso_planes_muestreo p ON p.producto = r.tipo_producto
+     WHERE r.nombre = ?`,
+    [referencia]
+  );
+  let plan = fila && fila.nivel_inspeccion ? fila : null;
+  if (!plan) {
+    const general = await db.get(`SELECT * FROM iso_planes_muestreo WHERE producto = 'General'`);
+    plan = { ...(general || {}), tipo_inspeccion: fila ? fila.tipo_inspeccion : 'Normal', tipo_producto: fila ? fila.tipo_producto : 'General' };
+  }
+  return {
+    referencia,
+    existe: !!fila,
+    plan: plan.tipo_producto || 'General',
+    nivel: plan.nivel_inspeccion || 'II',
+    ncaMayores: plan.nca_mayores != null ? Number(plan.nca_mayores) : 1.0,
+    ncaMenores: plan.nca_menores != null ? Number(plan.nca_menores) : 2.5,
+    tipoInspeccion: plan.tipo_inspeccion || 'Normal',
+  };
+}
+
+// ---- Catálogo "Referencias ISO" (Gestión → Catálogos) ----
+function _filtroReferencias(f = {}) {
+  const cond = ['1=1'];
+  const params = [];
+  if (f.q) { cond.push('(r.nombre LIKE ? OR r.descripcion LIKE ?)'); params.push(`%${f.q}%`, `%${f.q}%`); }
+  if (f.prefijo) { cond.push('r.nombre LIKE ?'); params.push(`${f.prefijo}/%`); }
+  if (f.origen === 'maestro') cond.push('r.en_maestro = 1');
+  if (f.origen === 'otras') cond.push('(r.en_maestro IS NULL OR r.en_maestro <> 1)');
+  if (f.plan) { cond.push('r.tipo_producto = ?'); params.push(f.plan); }
+  if (f.tipo) { cond.push('r.tipo_inspeccion = ?'); params.push(f.tipo); }
+  if (f.estado === 'Activo') cond.push("(r.estado IS NULL OR r.estado <> 'Inactivo')");
+  if (f.estado === 'Inactivo') cond.push("r.estado = 'Inactivo'");
+  return { where: cond.join(' AND '), params };
+}
+
+async function listarReferenciasCatalogo(f = {}) {
+  const db = getDb();
+  const { where, params } = _filtroReferencias(f);
+  const porPagina = 100;
+  const pagina = Math.max(1, parseInt(f.pagina, 10) || 1);
+  const total = await db.get(`SELECT COUNT(*) AS n FROM iso_referencias r WHERE ${where}`, params);
+  const filas = await db.all(
+    `SELECT r.nombre, r.descripcion, r.tipo_producto, r.tipo_inspeccion, r.estado, r.en_maestro,
+            p.nivel_inspeccion, p.nca_mayores, p.nca_menores
+     FROM iso_referencias r LEFT JOIN iso_planes_muestreo p ON p.producto = r.tipo_producto
+     WHERE ${where}
+     ORDER BY r.en_maestro DESC, r.nombre
+     LIMIT ? OFFSET ?`,
+    [...params, porPagina, (pagina - 1) * porPagina]
+  );
+  return { total: Number(total.n) || 0, pagina, porPagina, filas };
+}
+
+// Cambio en bloque: a una lista de referencias (nombres) o a todas las que
+// cumplan el filtro. cambios: { tipo_producto, tipo_inspeccion, estado }.
+async function actualizarReferenciasCatalogo({ nombres, filtro, cambios }) {
+  const db = getDb();
+  const sets = [];
+  const valores = [];
+  if (cambios.tipo_producto) { sets.push('tipo_producto = ?'); valores.push(cambios.tipo_producto); }
+  if (cambios.tipo_inspeccion) { sets.push('tipo_inspeccion = ?'); valores.push(cambios.tipo_inspeccion); }
+  if (cambios.estado) { sets.push('estado = ?'); valores.push(cambios.estado); }
+  if (!sets.length) return 0;
+  if (Array.isArray(nombres) && nombres.length) {
+    let total = 0;
+    for (let i = 0; i < nombres.length; i += 500) {
+      const parte = nombres.slice(i, i + 500);
+      const r = await db.run(`UPDATE iso_referencias SET ${sets.join(', ')} WHERE nombre IN (${parte.map(() => '?').join(',')})`, [...valores, ...parte]);
+      total += (r && r.changes) || 0;
+    }
+    return total;
+  }
+  const { where, params } = _filtroReferencias(filtro || {});
+  const r = await db.run(`UPDATE iso_referencias SET ${sets.join(', ')} WHERE nombre IN (SELECT r.nombre FROM iso_referencias r WHERE ${where})`, [...valores, ...params]);
+  return (r && r.changes) || 0;
 }
 
 // Se excluyen los códigos marcados "Inactivo" desde la pestaña de
@@ -117,16 +357,14 @@ function eliminarDefectoCatalogo(id) {
 // borrar un defecto ya usado en muestreos, problemas, reportes o el
 // catálogo de causas de trazabilidad haría fallar el DELETE. Se cuenta
 // antes de intentar borrar, para avisar en vez de tirar un error crudo.
-// Ojo: iso_defectos_encontrados referencia por "codigo", no por "id" --
-// las otras tres tablas sí usan el "id".
+// Ojo: iso_defectos_encontrados referencia por "codigo", no por "id".
+// 24/11/2026 (MIGRACIÓN #63): ya no se cuentan problemas, reportes ni el
+// catálogo de causas de trazabilidad -- esas tablas se eliminaron.
 async function contarUsosDeDefecto(id, codigo) {
   const db = getDb();
   const filas = await db.all(
-    `SELECT 'muestreos' AS tabla, COUNT(*) AS total FROM iso_defectos_encontrados WHERE codigo_defecto = ?
-     UNION ALL SELECT 'problemas', COUNT(*) FROM problemas WHERE defecto_id = ?
-     UNION ALL SELECT 'reportes', COUNT(*) FROM reportes WHERE defecto_id = ?
-     UNION ALL SELECT 'catálogo de causas de trazabilidad', COUNT(*) FROM trazabilidad_catalogo_causas WHERE defecto_id = ?`,
-    [codigo, id, id, id]
+    `SELECT 'muestreos' AS tabla, COUNT(*) AS total FROM iso_defectos_encontrados WHERE codigo_defecto = ?`,
+    [codigo]
   );
   const total = filas.reduce((acc, f) => acc + f.total, 0);
   return { total, detalle: filas.filter(f => f.total > 0) };
@@ -160,15 +398,14 @@ function actualizarAreaCatalogo(id, nombre, modulo, estado, encargado) {
 // en vez de tirar un error crudo (las 18 filas viejas documentadas de
 // whatsapp_registros con área_id 1/2 son justamente el caso que esto
 // evita que rompa algo si alguien intenta borrar esas áreas viejas).
+// 24/11/2026 (MIGRACIÓN #63): ya no se cuentan problemas ni reportes --
+// esas tablas se eliminaron.
 async function contarUsosDeArea(id) {
   const db = getDb();
   const filas = await db.all(
     `SELECT 'registros de WhatsApp' AS tabla, COUNT(*) AS total FROM whatsapp_registros WHERE area_id = ?
-     UNION ALL SELECT 'sesiones activas de WhatsApp', COUNT(*) FROM whatsapp_sesiones_activas WHERE area_id = ?
-     UNION ALL SELECT 'problemas', COUNT(*) FROM problemas WHERE area_origen_id = ?
-     UNION ALL SELECT 'reportes', COUNT(*) FROM reportes WHERE area_origen_id = ?
-     UNION ALL SELECT 'destinos de reportes', COUNT(*) FROM reportes_destinos WHERE area_id = ?`,
-    Array(5).fill(id)
+     UNION ALL SELECT 'sesiones activas de WhatsApp', COUNT(*) FROM whatsapp_sesiones_activas WHERE area_id = ?`,
+    Array(2).fill(id)
   );
   const total = filas.reduce((acc, f) => acc + f.total, 0);
   return { total, detalle: filas.filter(f => f.total > 0) };
@@ -223,8 +460,9 @@ function obtenerPlanActualPorReferencia(referencia) {
 // estado que ya tenía.
 async function upsertLote({ id_lote, referencia, modulo, cantidad_total, metodo_en_proceso, id_revision, proveedor, oc_factura, maquina }) {
   const db = getDb();
-  const planRow = await obtenerPlanActualPorReferencia(referencia);
-  const plan = planRow ? planRow.plan_actual : 'Normal';
+  // MIGRACIÓN #58: el tipo de inspección vive en la referencia; el lote
+  // guarda el que tenía la referencia al crearlo.
+  const plan = (await planDeReferencia(referencia)).tipoInspeccion;
   await db.run(
     `INSERT INTO iso_lotes (id_lote, referencia, modulo, cantidad_total, metodo_en_proceso, plan_actual, id_revision, proveedor, oc_factura, maquina)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -245,7 +483,7 @@ async function upsertLote({ id_lote, referencia, modulo, cantidad_total, metodo_
 
 function buscarLotes(q, modulo) {
   if (!q) return Promise.resolve([]);
-  let sql = `SELECT id_lote, referencia, cantidad_total, maquina FROM iso_lotes WHERE id_lote LIKE ?`;
+  let sql = `SELECT id_lote, referencia, cantidad_total, maquina, modulo, proveedor, oc_factura, estado_final FROM iso_lotes WHERE id_lote LIKE ?`;
   const params = [`%${q}%`];
   if (modulo) { sql += ` AND modulo = ?`; params.push(modulo); }
   sql += ` ORDER BY fecha_creacion DESC LIMIT 10`;
@@ -304,15 +542,15 @@ async function dashboardResumen(modulo) {
   return { ...resumen, alertas_hoy: [] };
 }
 
-function dashboardTendencias(dias) {
+function dashboardTendencias(dias, modulo = 'Recepcion') {
   const d = Number.isFinite(dias) ? dias : 7;
   return getDb().all(
     `SELECT date(fecha_creacion) as fecha, COUNT(*) as total,
             SUM(CASE WHEN estado_final = 'Rechazado' THEN 1 ELSE 0 END) as rechazados,
             SUM(CASE WHEN estado_final = 'Aceptado' THEN 1 ELSE 0 END) as aceptados
-     FROM iso_lotes WHERE fecha_creacion >= date('now', ?) AND modulo = 'Recepcion'
+     FROM iso_lotes WHERE fecha_creacion >= date('now', ?) AND modulo = ?
      GROUP BY date(fecha_creacion) ORDER BY fecha`,
-    [`-${d} days`]
+    [`-${d} days`, modulo === 'Produccion' ? 'Produccion' : 'Recepcion']
   );
 }
 
@@ -339,6 +577,42 @@ function dashboardBitacora() {
   );
 }
 
+// Dashboard único (MIGRACIÓN #59): solo auditorías finales.
+async function dashboardGeneral() {
+  const db = getDb();
+  const hoy = await db.get(
+    `SELECT COUNT(*) AS auditorias,
+            SUM(CASE WHEN decision = 'Rechazado' THEN 1 ELSE 0 END) AS rechazadas
+     FROM iso_muestreos WHERE tipo = 'Final' AND date(fecha_hora) = date('now', 'localtime')`
+  );
+  const semana = await db.get(
+    `SELECT COUNT(*) AS auditorias,
+            SUM(CASE WHEN decision = 'Rechazado' THEN 1 ELSE 0 END) AS rechazadas
+     FROM iso_muestreos WHERE tipo = 'Final' AND fecha_hora >= date('now', 'localtime', '-6 days')`
+  );
+  const pendientes = await db.get(`SELECT COUNT(*) AS n FROM iso_lotes WHERE estado_final = 'Pendiente'`);
+  const tendencia = await db.all(
+    `SELECT date(fecha_hora) AS fecha, COUNT(*) AS total,
+            SUM(CASE WHEN decision = 'Rechazado' THEN 1 ELSE 0 END) AS rechazadas,
+            SUM(CASE WHEN decision <> 'Rechazado' THEN 1 ELSE 0 END) AS aceptadas
+     FROM iso_muestreos WHERE tipo = 'Final' AND fecha_hora >= date('now', 'localtime', '-13 days')
+     GROUP BY date(fecha_hora) ORDER BY fecha`
+  );
+  const recientes = await db.all(
+    `SELECT m.id_muestreo, m.fecha_hora, m.analista, m.decision, m.cantidad_muestreada, m.no_conformes, m.area,
+            COALESCE(m.cantidad_lote, l.cantidad_total) AS cantidad_lote, l.id_lote, l.referencia, l.maquina, l.estado_final
+     FROM iso_muestreos m JOIN iso_lotes l ON l.id_lote = m.id_lote
+     WHERE m.tipo = 'Final'
+     ORDER BY m.fecha_hora DESC, m.id_muestreo DESC LIMIT 20`
+  );
+  return {
+    hoy: { auditorias: Number(hoy.auditorias) || 0, rechazadas: Number(hoy.rechazadas) || 0 },
+    semana: { auditorias: Number(semana.auditorias) || 0, rechazadas: Number(semana.rechazadas) || 0 },
+    pendientes: Number(pendientes.n) || 0,
+    tendencia, recientes,
+  };
+}
+
 function dashboardLotesActivos() {
   return getDb().all(
     `SELECT l.id_lote, l.referencia, l.cantidad_total, l.maquina, l.estado_final,
@@ -363,12 +637,27 @@ function obtenerSeveridadesDefectos(codigos) {
 // Inserta el muestreo + sus defectos encontrados (si los hay) en una sola
 // transacción, para que un muestreo nunca quede guardado sin sus defectos
 // (o viceversa) si algo falla a la mitad.
-async function crearMuestreo({ id_lote, tipo, analista, cantidad_muestreada, decision, observaciones, turno, area, operario, defectos, piezas_reclasificadas, piezas_reparadas, piezas_rechazadas }) {
+// `plan` (MIGRACIÓN #58): con qué se calculó el muestreo (solo Auditoría
+// Final) -- se guarda tal cual para que el historial no cambie si después
+// se cambia el plan de la referencia. `resumen`: no conformes y criticidad.
+// `cantidad_lote` (MIGRACIÓN #59): la cantidad del lote con la que se
+// calculó esta auditoría (un lote en proceso puede auditarse varias veces
+// con cantidades distintas).
+async function crearMuestreo({ id_lote, tipo, analista, cantidad_muestreada, decision, observaciones, turno, area, operario, defectos, piezas_reclasificadas, piezas_reparadas, piezas_rechazadas, plan, resumen, cantidad_lote }) {
+  const p = plan || null;
+  const r = resumen || {};
   return enTransaccion(async (db) => {
     const result = await db.run(
-      `INSERT INTO iso_muestreos (id_lote, tipo, analista, cantidad_muestreada, decision, observaciones, turno, area, operario, piezas_reclasificadas, piezas_reparadas, piezas_rechazadas)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id_lote, tipo, analista, cantidad_muestreada, decision, observaciones || null, turno || null, area || null, operario || null, piezas_reclasificadas || 0, piezas_reparadas || 0, piezas_rechazadas || 0]
+      `INSERT INTO iso_muestreos (id_lote, tipo, analista, cantidad_muestreada, decision, observaciones, turno, area, operario, piezas_reclasificadas, piezas_reparadas, piezas_rechazadas,
+         plan_muestreo, tipo_inspeccion, nivel_inspeccion, letra, muestra_tabla, nca_criticos, nca_mayores, nca_menores,
+         ac_critico, re_critico, ac_mayor, re_mayor, ac_menor, re_menor, no_conformes, criticidad, cantidad_lote)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id_lote, tipo, analista, cantidad_muestreada, decision, observaciones || null, turno || null, area || null, operario || null, piezas_reclasificadas || 0, piezas_reparadas || 0, piezas_rechazadas || 0,
+       p ? p.plan_muestreo : null, p ? p.tipo_inspeccion : null, p ? p.nivel : null, p ? p.letra : null, p ? p.n : null,
+       p ? p.nca.critico : null, p ? p.nca.mayor : null, p ? p.nca.menor : null,
+       p ? p.ac.critico : null, p ? p.re.critico : null, p ? p.ac.mayor : null, p ? p.re.mayor : null, p ? p.ac.menor : null, p ? p.re.menor : null,
+       r.no_conformes != null ? r.no_conformes : null, r.criticidad || null,
+       cantidad_lote != null ? cantidad_lote : null]
     );
     const idMuestreo = result.lastID;
     if (defectos && defectos.length > 0) {
@@ -457,12 +746,53 @@ async function cerrarLotesInactivos(dias) {
 // mano el usuario logueado) — antes también se guardaba aparte en
 // iso_historial_planes, tabla que ya no existe (ver migración #9 en
 // db/init.js), para no tener el mismo dato en dos lugares.
+// MIGRACIÓN #58: el tipo de inspección (Normal/Reforzada/Reducida) se
+// guarda en la referencia y es el que usa el cálculo de ahí en adelante,
+// para lotes de proveedor y de producción. Los lotes pendientes de esa
+// referencia también lo toman.
 async function cambiarPlan({ referencia, plan_nuevo, justificacion, analista }) {
   const db = getDb();
-  const planRow = await obtenerPlanActualPorReferencia(referencia);
-  const planAnterior = planRow ? planRow.plan_actual : 'Normal';
-  await db.run(`UPDATE iso_lotes SET plan_actual = ? WHERE referencia = ? AND modulo = 'Recepcion' AND estado_final = 'Pendiente'`, [plan_nuevo, referencia]);
+  const planAnterior = (await planDeReferencia(referencia)).tipoInspeccion;
+  await db.run(`UPDATE iso_referencias SET tipo_inspeccion = ? WHERE nombre = ?`, [plan_nuevo, referencia]);
+  invalidarCacheReferencias();
+  await db.run(`UPDATE iso_lotes SET plan_actual = ? WHERE referencia = ? AND estado_final = 'Pendiente'`, [plan_nuevo, referencia]);
   return { plan_anterior: planAnterior, plan_nuevo };
+}
+
+// Historial con las columnas del formato de Julio: un renglón por muestreo
+// con los datos de su lote. Para muestreos viejos (antes de la MIGRACIÓN
+// #58) las columnas del plan quedan vacías y los no conformes y la
+// criticidad se calculan de los defectos registrados.
+function listarMuestreosHistorial(f = {}) {
+  const cond = ['1=1'];
+  const params = [];
+  if (f.modulo === 'Recepcion' || f.modulo === 'Produccion') { cond.push('l.modulo = ?'); params.push(f.modulo); }
+  if (f.tipo) { cond.push('m.tipo = ?'); params.push(f.tipo); }
+  if (f.desde) { cond.push('date(m.fecha_hora) >= ?'); params.push(f.desde); }
+  if (f.hasta) { cond.push('date(m.fecha_hora) <= ?'); params.push(f.hasta); }
+  if (f.q) { cond.push('(l.id_lote LIKE ? OR l.referencia LIKE ? OR l.proveedor LIKE ?)'); params.push(`%${f.q}%`, `%${f.q}%`, `%${f.q}%`); }
+  const lim = Math.min(2000, Math.max(1, parseInt(f.limit, 10) || 1000));
+  return getDb().all(
+    `SELECT m.id_muestreo, m.fecha_hora, m.analista, m.tipo, m.cantidad_muestreada, m.decision, m.observaciones,
+            m.turno, m.area, m.operario, m.piezas_reclasificadas, m.piezas_reparadas, m.piezas_rechazadas,
+            m.plan_muestreo, m.tipo_inspeccion, m.nivel_inspeccion, m.letra, m.muestra_tabla,
+            m.nca_criticos, m.nca_mayores, m.nca_menores, m.ac_critico, m.re_critico, m.ac_mayor, m.re_mayor, m.ac_menor, m.re_menor,
+            COALESCE(m.no_conformes, (SELECT SUM(de.cantidad) FROM iso_defectos_encontrados de WHERE de.id_muestreo = m.id_muestreo), 0) AS no_conformes,
+            COALESCE(m.criticidad, (
+              SELECT CASE
+                WHEN SUM(CASE WHEN td.severidad = 'Crítico' THEN 1 ELSE 0 END) > 0 THEN 'Crítico'
+                WHEN SUM(CASE WHEN td.severidad = 'Mayor' THEN 1 ELSE 0 END) > 0 THEN 'Mayor'
+                WHEN COUNT(*) > 0 THEN 'Menor' END
+              FROM iso_defectos_encontrados de JOIN iso_tipificacion_defectos td ON td.codigo = de.codigo_defecto
+              WHERE de.id_muestreo = m.id_muestreo)) AS criticidad,
+            l.id_lote, l.referencia, l.modulo, COALESCE(m.cantidad_lote, l.cantidad_total) AS cantidad_total, l.proveedor, l.oc_factura, l.maquina, l.estado_final, l.plan_actual,
+            l.cierre_motivo
+     FROM iso_muestreos m JOIN iso_lotes l ON l.id_lote = m.id_lote
+     WHERE ${cond.join(' AND ')}
+     ORDER BY m.fecha_hora DESC, m.id_muestreo DESC
+     LIMIT ?`,
+    [...params, lim]
+  );
 }
 
 // ======================== REVISIONES ========================
@@ -514,9 +844,17 @@ async function obtenerRevisionPorId(id) {
 }
 
 // ======================== REPORTES ========================
+// Última auditoría final de un lote (la que lleva el tratamiento).
+async function ultimoMuestreoFinal(idLote) {
+  const r = await getDb().get(`SELECT MAX(id_muestreo) AS id FROM iso_muestreos WHERE id_lote = ? AND tipo = 'Final'`, [idLote]);
+  return r && r.id ? r.id : null;
+}
+
 function obtenerMuestreoConLote(id) {
   return getDb().get(
-    `SELECT m.*, l.referencia, l.cantidad_total, l.modulo, l.proveedor, l.maquina
+    `SELECT m.*, l.referencia, l.cantidad_total, l.modulo, l.proveedor, l.maquina,
+            l.estado_final, l.cierre_motivo,
+            (SELECT MAX(u.id_muestreo) FROM iso_muestreos u WHERE u.id_lote = m.id_lote AND u.tipo = 'Final') AS ultimo_final_id
      FROM iso_muestreos m JOIN iso_lotes l ON m.id_lote = l.id_lote
      WHERE m.id_muestreo = ?`,
     [id]
@@ -586,11 +924,21 @@ function consultarUltimosMuestreos(n, { soloRechazados, orden } = {}) {
 module.exports = {
   listarAreas,
   buscarReferencias,
+  buscarReferenciasSql,
+  invalidarCacheReferencias,
+  sincronizarMaestroCadaMinuto,
   buscarReferenciasConMuestreos,
   buscarLotesConMuestreos,
   buscarDefectos,
   obtenerPlanPorProducto,
   obtenerPlanActualPorReferencia,
+  sincronizarMaestro,
+  planDeReferencia,
+  listarReferenciasCatalogo,
+  actualizarReferenciasCatalogo,
+  listarMuestreosHistorial,
+  dashboardGeneral,
+  ultimoMuestreoFinal,
   upsertLote,
   buscarLotes,
   obtenerLotePorId,

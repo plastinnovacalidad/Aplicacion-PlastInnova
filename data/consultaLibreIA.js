@@ -61,7 +61,10 @@ const TABLAS_PERMITIDAS = [
   'registro_cambios',
   // Asistencia — confirmado con Julio que también debe poder consultarse
   // (ej. "quién entró tarde hoy").
-  'whatsapp_registros', 'whatsapp_numeros',
+  // Auditoría 01/12/2026 (H-08): se quitó 'whatsapp_numeros' (teléfonos y
+  // nombres de las personas autorizadas en el bot): son datos personales que
+  // terminarían en un chat de WhatsApp.
+  'whatsapp_registros',
 ];
 
 // Índice en minúsculas para comparar sin importar mayúsculas/minúsculas
@@ -69,6 +72,12 @@ const TABLAS_PERMITIDAS = [
 const TABLAS_PERMITIDAS_LOWER = new Set(TABLAS_PERMITIDAS.map(t => t.toLowerCase()));
 
 const LIMITE_MAXIMO_FILAS = 50;
+
+// Auditoría 01/12/2026 (H-07): tiempo máximo de una consulta libre. Si se
+// pasa, se interrumpe, se responde con un error controlado y esa conexión
+// de solo lectura se descarta (la siguiente consulta abre una nueva), para
+// que una consulta pesada no deje en cola a las demás.
+const TIEMPO_MAXIMO_CONSULTA_MS = 5000;
 
 let dbSoloLecturaPromise = null;
 function obtenerDbSoloLectura() {
@@ -102,7 +111,11 @@ async function obtenerEsquemaPermitido() {
 // que dejar que SQLite lo rechace a medio camino, y cierra la puerta a
 // trucos como "ATTACH DATABASE" (que no escribe en ESTA base, pero podría
 // intentar leer o adjuntar otro archivo).
-const PALABRAS_PROHIBIDAS = /\b(insert|update|delete|drop|alter|create|attach|detach|pragma|replace|truncate|vacuum|reindex|trigger|grant|revoke)\b/i;
+const PALABRAS_PROHIBIDAS = /\b(insert|update|delete|drop|alter|create|attach|detach|pragma|truncate|vacuum|reindex|trigger|grant|revoke)\b/i;
+// Auditoría 01/12/2026 (H-18): REPLACE solo se acepta como función de texto,
+// REPLACE(columna, 'a', 'b'), que es de lectura. La palabra suelta (como en
+// "REPLACE INTO") se sigue rechazando. La conexión además es de solo lectura.
+const REPLACE_QUE_NO_ES_FUNCION = /\breplace\b(?!\s*\()/i;
 
 // Extrae los nombres de tabla que aparecen después de FROM o JOIN, para
 // verificarlos contra la lista blanca. No es un parser SQL completo (no
@@ -132,7 +145,7 @@ function validarConsultaSql(sql) {
 
   const unico = partes[0] || limpio;
   if (!/^select\b/i.test(unico)) throw new Error('no empieza con SELECT');
-  if (PALABRAS_PROHIBIDAS.test(unico)) throw new Error('contiene una palabra no permitida (solo se permite leer, nunca escribir)');
+  if (PALABRAS_PROHIBIDAS.test(unico) || REPLACE_QUE_NO_ES_FUNCION.test(unico)) throw new Error('contiene una palabra no permitida (solo se permite leer, nunca escribir)');
 
   const tablas = extraerTablasReferenciadas(unico);
   if (tablas.length === 0) throw new Error('no se pudo identificar ninguna tabla en el FROM/JOIN');
@@ -149,14 +162,44 @@ function validarConsultaSql(sql) {
 // trae ninguno, se le agrega. Así, pase lo que pase con lo que escribió la
 // IA, nunca se puede traer más filas de las que el bot puede mostrar bien
 // en un mensaje de WhatsApp.
+//
+// Auditoría 01/12/2026 (H-07): antes solo se reconocía un LIMIT al final; un
+// "LIMIT 10 OFFSET 100000" o un LIMIT dentro de una subconsulta se escapaban
+// del tope. Ahora la consulta de la IA va siempre envuelta y el tope se
+// aplica afuera: SELECT * FROM (<consulta>) LIMIT 50. Lo que haya adentro
+// (LIMIT, OFFSET, ORDER BY) se respeta, pero nunca salen más de 50 filas.
+// Los comentarios SQL se rechazan antes: podrían anular el paréntesis final.
 function conLimiteAplicado(sql) {
-  const matchLimit = sql.match(/\blimit\s+(\d+)\s*$/i);
-  if (matchLimit) {
-    const pedido = parseInt(matchLimit[1], 10);
-    const topado = Math.min(pedido, LIMITE_MAXIMO_FILAS);
-    return sql.slice(0, matchLimit.index) + `LIMIT ${topado}`;
+  const sinPuntoYComa = sql.trim().replace(/;\s*$/, '');
+  if (/--|\/\*/.test(sinPuntoYComa)) throw new Error('contiene comentarios SQL');
+  return `SELECT * FROM (${sinPuntoYComa}) AS consulta_ia LIMIT ${LIMITE_MAXIMO_FILAS}`;
+}
+
+// Corre la consulta con tiempo máximo (ver TIEMPO_MAXIMO_CONSULTA_MS).
+async function ejecutarConTiempoMaximo(db, sql) {
+  let temporizador = null;
+  let vencido = false;
+  const consulta = db.all(sql);
+  const limite = new Promise((_, rechazar) => {
+    temporizador = setTimeout(() => {
+      vencido = true;
+      try { db.getDatabaseInstance().interrupt(); } catch (e) { /* ya terminó */ }
+      const error = new Error(`la consulta superó ${TIEMPO_MAXIMO_CONSULTA_MS / 1000} s y se canceló`);
+      error.code = 'TIEMPO_AGOTADO';
+      rechazar(error);
+    }, TIEMPO_MAXIMO_CONSULTA_MS);
+  });
+  try {
+    return await Promise.race([consulta, limite]);
+  } finally {
+    clearTimeout(temporizador);
+    if (vencido) {
+      // Se descarta esta conexión: la próxima consulta abre una nueva y no
+      // queda esperando detrás de la cancelada. Se cierra cuando termine.
+      if (dbSoloLecturaPromise && (await dbSoloLecturaPromise.catch(() => null)) === db) dbSoloLecturaPromise = null;
+      consulta.catch(() => {}).finally(() => { db.close().catch(() => {}); });
+    }
   }
-  return `${sql} LIMIT ${LIMITE_MAXIMO_FILAS}`;
 }
 
 // Punto de entrada: valida, aplica el límite, ejecuta contra la conexión
@@ -165,12 +208,25 @@ function conLimiteAplicado(sql) {
 // propósito, quien llama a esto debe decidir qué hacer con ese error (ver
 // whatsapp_bot_service.js: cae al mensaje de "no entendí", nunca se le
 // muestra el error crudo a la persona por WhatsApp).
+//
+// Auditoría 01/12/2026 (H-08): el log ya no guarda el texto de la pregunta
+// ni el SQL (pueden traer nombres o teléfonos); solo datos para diagnóstico:
+// largo de la pregunta, tablas consultadas, filas y tiempo.
 async function ejecutarConsultaSql(sql, fraseOriginal) {
   const sqlValidado = validarConsultaSql(sql);
   const sqlConLimite = conLimiteAplicado(sqlValidado);
-  console.log(`🔎 Modo consulta (SQL libre) — pregunta: "${fraseOriginal}" — SQL: ${sqlConLimite}`);
+  const tablas = [...new Set(extraerTablasReferenciadas(sqlValidado).map(t => t.toLowerCase()))].join(', ');
+  const largoPregunta = String(fraseOriginal || '').length;
+  const inicio = Date.now();
   const db = await obtenerDbSoloLectura();
-  return db.all(sqlConLimite);
+  try {
+    const filas = await ejecutarConTiempoMaximo(db, sqlConLimite);
+    console.log(`🔎 Modo consulta (SQL libre): pregunta de ${largoPregunta} caracteres, tablas: ${tablas}, ${filas.length} fila(s), ${Date.now() - inicio} ms.`);
+    return filas;
+  } catch (e) {
+    console.warn(`🔎 Modo consulta (SQL libre) falló: pregunta de ${largoPregunta} caracteres, tablas: ${tablas}, ${Date.now() - inicio} ms (${e.code || 'error de SQLite'}).`);
+    throw e;
+  }
 }
 
 module.exports = {

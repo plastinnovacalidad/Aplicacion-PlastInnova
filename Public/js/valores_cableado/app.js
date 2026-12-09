@@ -26,6 +26,8 @@ const ValoresCableadoApp = (() => {
   };
 
   let allData = [];
+  // Partes de la ficha que puede ver (las manda el servidor, MIGRACIÓN #78).
+  let secciones = { especificaciones: false, fotoCircuito: false, fotoCableado: false, revision: false, minimo: false, maximo: false, observaciones: false };
   let refsData = {};
   let selectedKey = null;
   let selectedVersion = null;
@@ -46,6 +48,9 @@ const ValoresCableadoApp = (() => {
       const res = await fetch(`${API}/productos`, { headers: { 'Authorization': 'Bearer ' + token } });
       const json = await res.json();
       allData = json.data || [];
+      // Qué partes de la ficha puede ver (MIGRACIÓN #78). Lo que no, el
+      // servidor ni siquiera lo manda; aquí solo se arma la ficha con lo visible.
+      if (json.secciones) secciones = json.secciones;
       construirSidebar();
     } catch (err) {
       console.error('Error cargando datos de Valores y Cableado:', err);
@@ -173,15 +178,18 @@ const ValoresCableadoApp = (() => {
   };
   const cablesDePrueba = (funcion, va) => ['blanco', 'azul', ...(funcion === 'altas' ? ['rojo'] : []), ...va.extra];
 
+  // 03/12/2026 (MIGRACIÓN #78): solo cuenta lo que la persona puede ver.
   function contarCamposFaltantes(p) {
     const noAplicaMedias = (p.no_aplica_medias === 1 || p.no_aplica_medias === true || p.no_aplica_medias === '1');
+    const s = secciones;
     const campos = [
-      'voltaje_revision', 'amperaje_altas', 'potencia_altas',
-      'voltaje_min', 'amperaje_min_altas', 'potencia_min_altas',
-      'voltaje_max', 'amperaje_max', 'potencia_max',
-      'cortar_puntas', 'posicion_punto', 'empujar_cables', 'forma_cableado', 'referencia_cable',
-      ...(noAplicaMedias ? [] : CAMPOS_MEDIAS_BAJAS),
+      ...(s.revision ? ['voltaje_revision', 'amperaje_altas', 'potencia_altas', ...(noAplicaMedias ? [] : ['amperaje_medias', 'potencia_medias'])] : []),
+      ...(s.minimo ? ['voltaje_min', 'amperaje_min_altas', 'potencia_min_altas', ...(noAplicaMedias ? [] : ['amperaje_min_medias', 'potencia_min_medias'])] : []),
+      ...(s.maximo ? ['voltaje_max', 'amperaje_max', 'potencia_max'] : []),
+      ...(s.especificaciones ? ['cortar_puntas', 'posicion_punto', 'empujar_cables', 'referencia_cable'] : []),
+      ...(s.fotoCableado ? ['forma_cableado'] : []),
     ];
+    const pruebaVisible = { rev: s.revision, min: s.minimo, max: s.maximo };
     const vacio = (v) => v === null || v === undefined || v === '';
     let faltan = campos.filter(c => vacio(p[c])).length;
     // Variantes extra del tipo de circuito (Color 2, Stop, Direccional):
@@ -190,6 +198,7 @@ const ValoresCableadoApp = (() => {
     for (const va of variantesDe(p)) {
       if (va.k === 'p') continue;
       for (const prueba of ['rev', 'min', 'max']) {
+        if (!pruebaVisible[prueba]) continue;
         for (const funcion of ['bajas', 'altas']) {
           if (funcion === 'bajas' && (prueba === 'max' || noAplicaMedias)) continue;
           for (const medida of ['amperaje', 'potencia']) {
@@ -209,7 +218,7 @@ const ValoresCableadoApp = (() => {
         <div class="vc-empty-state">
           <div class="vc-empty-icon">⚡</div>
           <h2>Selecciona una referencia</h2>
-          <p>Elige una referencia del panel izquierdo para ver su ficha de valores y cableado</p>
+          <p>Elige o busca una referencia para ver su ficha de valores y cableado</p>
         </div>`;
       return;
     }
@@ -349,7 +358,8 @@ const ValoresCableadoApp = (() => {
     const puedeVerRec = tienePermiso('recomendaciones.ver') || tienePermiso('recomendaciones.crear');
     const puedeCrearRec = tienePermiso('recomendaciones.crear');
     const puedeEliminarRec = tienePermiso('recomendaciones.eliminar');
-    const mostrarObsRec = puedeVerObs || puedeVerRec;
+    // 03/12/2026 (MIGRACIÓN #78): además hace falta valores_cableado.observaciones.
+    const mostrarObsRec = secciones.observaciones && (puedeVerObs || puedeVerRec);
     // Si la pestaña recordada ya no aplica (por ejemplo el usuario perdió el
     // permiso, o nunca lo tuvo), cae a la primera pestaña disponible.
     if (tabObsRec === 'obs' && !puedeVerObs) tabObsRec = puedeVerRec ? 'rec' : 'obs';
@@ -414,6 +424,7 @@ const ValoresCableadoApp = (() => {
           <!-- Orden pedido por Julio: primero las especificaciones de
                cableado, luego las fotos, luego los valores y al final
                observaciones/recomendaciones. -->
+          ${secciones.especificaciones ? `
           <div class="vc-specs-card">
             <div class="vc-specs-header">⚙️ Especificaciones de Cableado</div>
             <div class="vc-specs-grid">
@@ -422,26 +433,32 @@ const ValoresCableadoApp = (() => {
               <div class="vc-cell"><label>Posición Punto</label><div class="vc-val">${fmt(p.posicion_punto)}</div></div>
               <div class="vc-cell"><label>Empujar Cables</label><div class="vc-val">${boolVal(p.empujar_cables)}</div></div>
             </div>
-          </div>
+          </div>` : ''}
 
-          <div class="vc-fotos-row">
+          ${secciones.fotoCircuito || secciones.fotoCableado ? `
+          <div class="vc-fotos-row vc-n-${[secciones.fotoCircuito, secciones.fotoCableado].filter(Boolean).length}">
+            ${secciones.fotoCircuito ? `
             <div class="vc-foto-box" id="vc-foto-circuito">
               <div class="vc-foto-content" id="vc-foto-circuito-content">
                 ${imgCircuito ? `<span class="vc-foto-placeholder">Cargando…</span>` : '<span class="vc-foto-placeholder">Sin imagen de circuito</span>'}
               </div>
-            </div>
+            </div>` : ''}
+            ${secciones.fotoCableado ? `
             <div class="vc-foto-box" id="vc-foto-cableado">
               <div class="vc-foto-content" id="vc-foto-cableado-content">
                 ${imgCableado ? `<span class="vc-foto-placeholder">Cargando…</span>` : '<span class="vc-foto-placeholder">Sin imagen de cableado</span>'}
               </div>
-            </div>
-          </div>
+            </div>` : ''}
+          </div>` : ''}
 
-          <div class="vc-displays-row">
-            ${cuadroDisplay('green', '🔧 Revisión (14V)', 'rev', p.voltaje_revision)}
-            ${cuadroDisplay('blue', '🔽 Prueba Mínimo', 'min', p.voltaje_min)}
-            ${cuadroDisplay('orange', '🔼 Prueba Máximo', 'max', p.voltaje_max)}
-          </div>
+          ${secciones.revision || secciones.minimo || secciones.maximo ? `
+          <div class="vc-displays-row vc-n-${[secciones.revision, secciones.minimo, secciones.maximo].filter(Boolean).length}">
+            ${secciones.revision ? cuadroDisplay('green', '🔧 Revisión (14V)', 'rev', p.voltaje_revision) : ''}
+            ${secciones.minimo ? cuadroDisplay('blue', '🔽 Prueba Mínimo', 'min', p.voltaje_min) : ''}
+            ${secciones.maximo ? cuadroDisplay('orange', '🔼 Prueba Máximo', 'max', p.voltaje_max) : ''}
+          </div>` : ''}
+
+          ${!Object.values(secciones).some(Boolean) ? '<div class="vc-empty-state"><h2>Sin datos para mostrar</h2><p>Tu usuario no tiene permiso para ver ninguna parte de la ficha. Pídelo en Gestión → Roles.</p></div>' : ''}
 
           ${obsRecHtml}
 
@@ -458,8 +475,8 @@ const ValoresCableadoApp = (() => {
       btn.addEventListener('click', () => cambiarVersion(btn.dataset.version));
     });
 
-    if (imgCircuito) cargarFotoCircuito(imgCircuito.version_id);
-    if (imgCableado) cargarFotoCableado(imgCableado.forma_cableado);
+    if (imgCircuito && secciones.fotoCircuito) cargarFotoCircuito(imgCircuito.version_id);
+    if (imgCableado && secciones.fotoCableado) cargarFotoCableado(imgCableado.forma_cableado);
 
     if (mostrarObsRec) {
       wireObsRecPanel();

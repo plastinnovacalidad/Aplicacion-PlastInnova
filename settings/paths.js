@@ -50,6 +50,14 @@ const CARPETAS_FOTOS = process.env.CARPETAS_FOTOS
 const CARPETA_FOTOS_CABLEADO = process.env.CARPETA_FOTOS_CABLEADO
   || 'P:\\1. Equipo Produccion\\15.3 Calidad\\Proyectos aplicaciones\\Forma de cablear';
 
+// 04/12/2026 (pedido por Julio): carpeta de red donde están los planos de
+// producto de inyección (una subcarpeta por número: "🟢 1001", "🟢 1002"…).
+// Metrología puede mostrar los planos que estén aquí, y la carga de cotas
+// desde Excel enlaza cada referencia con su PDF de esta carpeta.
+// Configurable en .env (CARPETA_PLANOS_PRODUCTO).
+const CARPETA_PLANOS_PRODUCTO = process.env.CARPETA_PLANOS_PRODUCTO
+  || 'P:\\30. Inyeccion\\30.14 Planos de producto';
+
 // Rutas de los CSV de importación inicial de metrología (configurables en .env)
 const RUTAS_CSV_PATH = process.env.RUTAS_CSV_PATH || 'C:\\Users\\produ\\OneDrive\\Escritorio\\Rutas.csv';
 const COTAS_CSV_PATH = process.env.COTAS_CSV_PATH || 'C:\\Users\\produ\\OneDrive\\Escritorio\\cotas.csv';
@@ -71,16 +79,26 @@ function parseNumerosWhatsApp(raw) {
   return { ALLOWED_NUMBERS, NOMBRES };
 }
 
+// Auditoría 01/12/2026 (H-14): ya no hay números ni nombres reales de
+// respaldo en el código. Si el .env no define WHATSAPP_NUMEROS, no se
+// autoriza ningún número por defecto y se avisa al arrancar. (Hoy el bot
+// toma los números autorizados de la tabla whatsapp_numeros, que se
+// administra en la pantalla del bot; esta variable solo sirve para sembrar
+// esa tabla la primera vez.)
 const WHATSAPP_NUMEROS = process.env.WHATSAPP_NUMEROS
   ? parseNumerosWhatsApp(process.env.WHATSAPP_NUMEROS)
-  : {
-      ALLOWED_NUMBERS: ['199939468558544@lid', '573202502529@c.us'],
-      NOMBRES: { '199939468558544@lid': 'Julio', '573202502529@c.us': 'Compañero 1' },
-    };
+  : { ALLOWED_NUMBERS: [], NOMBRES: {} };
+if (!process.env.WHATSAPP_NUMEROS) {
+  console.warn('⚠️ WHATSAPP_NUMEROS no está en el .env: no se autoriza ningún número de WhatsApp por defecto.');
+}
 
 // Número que recibe el resumen diario y puede usar el comando "cerrar <numero>".
-// Debe ser uno de los números listados arriba en WHATSAPP_NUMEROS.
-const WHATSAPP_ADMIN_NUMERO = process.env.WHATSAPP_ADMIN_NUMERO || '199939468558544@lid';
+// Debe ser uno de los números listados arriba en WHATSAPP_NUMEROS. Sin valor
+// por defecto (auditoría 01/12/2026, H-14).
+const WHATSAPP_ADMIN_NUMERO = (process.env.WHATSAPP_ADMIN_NUMERO || '').trim();
+if (!WHATSAPP_ADMIN_NUMERO) {
+  console.warn('⚠️ WHATSAPP_ADMIN_NUMERO no está en el .env: no hay número administrador por defecto.');
+}
 
 // Mensaje de despedida al cerrar el registro del día (admite {nombre}).
 const WHATSAPP_MENSAJE_SALIDA = process.env.WHATSAPP_MENSAJE_SALIDA
@@ -179,6 +197,7 @@ module.exports = {
   CARPETA_FOTOS_CABLEADO,
   RUTAS_CSV_PATH,
   COTAS_CSV_PATH,
+  CARPETA_PLANOS_PRODUCTO,
   OBSOLETAS_DIR,
   TMP_DIR,
   EVIDENCIAS_DIR,

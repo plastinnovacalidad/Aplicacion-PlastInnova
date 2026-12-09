@@ -20,66 +20,261 @@
     .header h1 { font-size: 24px; font-weight: 700; }
     .header p { font-size: 13px; opacity: 0.9; margin-top: 3px; }
 
-    .main-portal { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 20px; max-width: 1200px; margin: 0 auto; width: 100%; }
-    .portal-title { text-align: center; margin-bottom: 40px; }
-    .portal-title h2 { font-size: 26px; color: #12151A; font-weight: 700; margin-bottom: 6px; letter-spacing: -0.015em; }
-    .portal-title p { font-size: 14px; color: #6E7787; }
-
-    /* Julio agregó el manual de marca de la empresa ("Plast Innova design
-       system") y pidió que la app lo cumpla. Ese manual recreó este mismo
-       portal como referencia (ui_kits/portal/) y señaló que se sentía
-       "visualmente muy sencilla y poco entendible" — el espacio entre
-       secciones (18px) y el tamaño de cada ícono (130px) eran parte del
-       problema, además de los emoji. Se abre el espaciado (48px entre
-       secciones, tiles de 150px) y cada sección ahora explica qué es y
-       cuántos módulos tiene, en vez de un rótulo suelto con una rayita. */
-    .portal-sections { display: flex; flex-direction: column; gap: 48px; width: 100%; max-width: 1180px; }
-
-    .portal-section .section-title {
-      display: flex; align-items: center; gap: 16px;
-      margin-bottom: 24px; padding-bottom: 16px;
-      border-bottom: 2px solid #DFE3EA;
+    /* 01/12/2026 (Julio, foto desde el celular): en el celular el logo, el
+       título, el nombre del usuario y los botones se montaban unos sobre
+       otros. En pantallas angostas el encabezado queda en una sola fila
+       limpia: logo a la izquierda y botones a la derecha; el título y el
+       nombre del usuario se ocultan (el nombre pasa a la ayuda del botón
+       Cerrar sesión). */
+    @media (max-width: 640px) {
+      .header { --header-padding: 10px 16px; gap: 10px; }
+      .header-brand > div, #userNameDisplay { display: none; }
+      .header-logo { height: 30px; }
+      .header-right { gap: 8px; }
+      .header-right .btn-logout { padding: 8px 12px; white-space: nowrap; }
     }
-    .portal-section .section-icon {
-      width: 36px; height: 36px; flex: none; border-radius: 10px;
-      background: #EEF1FA; color: #2C43A2;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 16px;
-    }
-    .portal-section .section-heading { flex: 1; min-width: 0; }
-    .portal-section .section-heading h3 {
-      font-size: 13px; font-weight: 700; color: #12151A; text-transform: uppercase;
-      letter-spacing: 0.08em; margin: 0;
-    }
-    .portal-section .section-heading p { font-size: 12px; color: #6E7787; margin-top: 2px; }
-    .section-count {
-      flex: none; display: inline-flex; align-items: center; padding: 4px 12px;
-      border-radius: 999px; background: #EEF0F4; color: #363D4A;
-      font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+    @media (max-width: 360px) {
+      .btn-logout .txt-logout { display: none; }
     }
 
-    /* Íconos cuadrados: cada módulo es un tile fijo (el banner ocupa el
-       cuadro completo), en vez de una tarjeta ancha con una franja de
-       ícono. 150px (antes 130px) según la recreación del manual de marca. */
-    .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, 150px); justify-content: center; gap: 20px; width: 100%; }
+    /* ====================================================================
+       Inicio rediseñado (04/12/2026, opción C1 elegida por Julio en los
+       mockups): menú de 6 áreas a la izquierda, inicio con avisos y
+       "Usados hace poco", una frase por módulo e íconos Font Awesome en un
+       cuadro suave (sin bloques de color grandes).
+       Regla acordada: si la persona tiene 4 módulos o menos, o todos son de
+       una sola área, el inicio sale SIN menú lateral (modo sencillo). Es
+       automático según los permisos; no cambia la base de datos.
+       Los permisos de cada tarjeta se siguen aplicando igual que antes, por
+       el id de cada tarjeta (ver checkSession).
+       ==================================================================== */
+    .portal { flex: 1; display: flex; width: 100%; max-width: 1400px; margin: 0 auto; min-height: 0; }
+    .portal-rail {
+      width: 264px; flex: none; background: #FFFFFF; border-right: 1px solid #DFE3EA;
+      padding: 16px 12px; display: flex; flex-direction: column; gap: 2px;
+    }
+    .portal.modo-sencillo .portal-rail { display: none; }
+    .rail-label { font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #4E5666; padding: 14px 12px 6px; }
+    .rail-btn {
+      display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 8px 12px; width: 100%;
+      border: none; border-radius: 12px; background: transparent; font-family: inherit; text-align: left; cursor: pointer;
+      transition: background 0.14s;
+    }
+    .rail-btn:hover { background: #F7F8FA; }
+    .rail-btn.activo { background: #EEF1FA; }
+    .rail-btn:focus-visible, .portal-card:focus-visible, .reciente:focus-visible, .aviso:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(44,67,162,.45); }
+    .rail-ic { width: 34px; height: 34px; flex: none; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 15px; background: var(--area-t, #EEF1FA); color: var(--area-c, #2C43A2); }
+    .rail-btn[data-vista="inicio"] .rail-ic { background: #2C43A2; color: #FFFFFF; }
+    .rail-txt { flex: 1; font-size: 14px; font-weight: 500; line-height: 1.3; color: #12151A; }
+    .rail-btn.activo .rail-txt { font-weight: 600; }
+    .rail-num { font-size: 12px; color: #4E5666; }
+    .rail-badge { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: #DF0000; color: #FFFFFF; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+    .rail-badge[hidden] { display: none; }
 
+    .portal-main { flex: 1; min-width: 0; padding: 28px 32px 48px; display: flex; flex-direction: column; gap: 24px; }
+
+    /* Colores por área (no por tarjeta): se reconoce el área de un vistazo. */
+    [data-area="planta"] { --area-c: #00753A; --area-t: #E0F2E8; }
+    [data-area="garantias"] { --area-c: #B00000; --area-t: #FFECEC; }
+    [data-area="graficas"] { --area-c: #A35208; --area-t: #FDEEDB; }
+    [data-area="electronica"] { --area-c: #233685; --area-t: #EEF1FA; }
+    [data-area="piezas"] { --area-c: #005E9C; --area-t: #E0EEF8; }
+    [data-area="consultas"] { --area-c: #22272F; --area-t: #EEF0F4; }
+    [data-area="bot"] { --area-c: #0E7490; --area-t: #E0F2F4; }
+
+    .vista-inicio { display: flex; flex-direction: column; gap: 22px; }
+    .portal.modo-menu.ver-area .vista-inicio { display: none; }
+    .saludo-fecha { font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #4E5666; }
+    .saludo h2 { font-size: 28px; font-weight: 700; color: #111B43; letter-spacing: -0.02em; margin-top: 4px; }
+    .saludo p.saludo-sub { font-size: 15px; color: #4E5666; margin-top: 4px; }
+    .saludo-sub strong { color: #B00000; font-weight: 600; }
+
+    .avisos { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+    .aviso {
+      background: #FFFFFF; border: 1px solid #DFE3EA; border-radius: 16px; padding: 16px 18px;
+      display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: inherit;
+      transition: transform 0.22s cubic-bezier(.2,0,0,1), box-shadow 0.22s cubic-bezier(.2,0,0,1);
+    }
+    a.aviso:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(17,27,67,.14); }
+    .aviso-top { display: flex; align-items: center; gap: 10px; }
+    .aviso-mod { flex: 1; font-size: 13px; font-weight: 500; color: #4E5666; display: flex; align-items: center; gap: 8px; }
+    .aviso-nivel { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .aviso-nivel.vencido { background: #FFECEC; color: #B00000; }
+    .aviso-nivel.semana { background: #FDEEDB; color: #A35208; }
+    .aviso-titulo { font-size: 18px; font-weight: 600; color: #12151A; letter-spacing: -0.01em; }
+    .aviso-pie { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: #4E5666; }
+    .aviso-ir { font-size: 14px; font-weight: 600; color: #2C43A2; display: inline-flex; align-items: center; gap: 6px; }
+    .aviso.al-dia { flex-direction: row; align-items: center; gap: 16px; grid-column: 1 / -1; }
+    .aviso.al-dia .al-dia-ic { width: 48px; height: 48px; flex: none; border-radius: 999px; background: #E0F2E8; color: #00753A; font-size: 22px; display: flex; align-items: center; justify-content: center; }
+    .aviso.al-dia strong { display: block; font-size: 16px; font-weight: 600; color: #12151A; }
+    .aviso.al-dia span { font-size: 14px; color: #4E5666; }
+
+    .bloque-titulo { font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #4E5666; display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .recientes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+    .reciente {
+      background: #FFFFFF; border: 1px solid #DFE3EA; border-radius: 12px; padding: 12px 14px;
+      display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; min-height: 44px;
+      transition: border-color 0.14s, box-shadow 0.14s;
+    }
+    .reciente:hover { border-color: #B0BCE6; box-shadow: 0 6px 16px rgba(17,27,67,.10); }
+    .reciente .pc-ic { width: 40px; height: 40px; font-size: 17px; border-radius: 10px; }
+    .reciente-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .reciente-txt b { font-size: 15px; font-weight: 600; color: #12151A; }
+    .reciente-txt small { font-size: 13px; color: #4E5666; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .recientes-vacio { font-size: 14px; color: #4E5666; }
+    .portal.modo-sencillo .bloque-recientes { display: none; }
+
+    .portal-sin-modulos {
+      width: 100%; max-width: 520px; text-align: center; align-self: center;
+      background: #FFFFFF; border: 1px solid #DFE3EA; border-radius: 16px;
+      padding: 32px 24px; box-shadow: 0 1px 3px rgba(17,27,67,.08);
+    }
+    .portal-sin-modulos i { font-size: 28px; color: #2C43A2; margin-bottom: 12px; }
+    .portal-sin-modulos h3 { font-size: 18px; color: #111B43; margin-bottom: 6px; }
+    .portal-sin-modulos p { font-size: 14px; color: #4E5666; }
+
+    /* Secciones (áreas). Con menú: solo se ve el área elegida. Sin menú
+       (modo sencillo): se ven todas las tarjetas juntas, sin títulos. */
+    .portal-sections { display: flex; flex-direction: column; gap: 32px; }
+    .portal.modo-menu .portal-section { display: none !important; }
+    .portal.modo-menu .portal-section.activa { display: block !important; }
+    .portal.modo-menu.ver-inicio .portal-sections { display: none; }
+    .portal.modo-sencillo .section-title { display: none; }
+    /* Sin menú, las tarjetas de todas las áreas van en una sola cuadrícula. */
+    .portal.modo-sencillo .portal-sections { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+    .portal.modo-sencillo .portal-section, .portal.modo-sencillo .cards-grid { display: contents; }
+
+    .section-title { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+    .section-icon { width: 48px; height: 48px; flex: none; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; background: var(--area-t); color: var(--area-c); }
+    .section-heading { flex: 1; min-width: 0; }
+    .section-heading h3 { font-size: 26px; font-weight: 700; color: #111B43; letter-spacing: -0.02em; margin: 0; }
+    .section-heading p { font-size: 14px; color: #4E5666; margin-top: 2px; }
+    .section-count { flex: none; padding: 5px 12px; border-radius: 999px; background: #EEF0F4; color: #363D4A; font-size: 12px; font-weight: 600; }
+
+    .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
     .portal-card {
-      background: white; border-radius: 16px; overflow: hidden;
-      box-shadow: 0 1px 3px rgba(17,27,67,.08), 0 1px 2px rgba(17,27,67,.05);
-      transition: transform 0.22s cubic-bezier(.16,1,.3,1), box-shadow 0.22s cubic-bezier(.16,1,.3,1);
-      display: flex; flex-direction: column; cursor: pointer;
-      border: 1px solid #DFE3EA; text-decoration: none; color: inherit; width: 150px;
+      position: relative; background: #FFFFFF; border: 1px solid #DFE3EA; border-radius: 16px; padding: 18px;
+      flex-direction: column; gap: 12px; min-height: 168px; text-decoration: none; color: inherit; cursor: pointer;
+      box-shadow: 0 1px 3px rgba(17,27,67,.06);
+      transition: transform 0.22s cubic-bezier(.2,0,0,1), box-shadow 0.22s cubic-bezier(.2,0,0,1), border-color 0.14s;
     }
-    .portal-card:hover { transform: translateY(-4px); box-shadow: 0 12px 28px rgba(17,27,67,.16); }
+    .portal-card:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(17,27,67,.14); border-color: #B0BCE6; }
+    .portal-card:active { transform: scale(.98); }
+    .pc-ic { width: 48px; height: 48px; flex: none; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 21px; background: var(--area-t); color: var(--area-c); }
+    .pc-nombre { font-size: 17px; font-weight: 600; color: #12151A; margin: 0; line-height: 1.25; }
+    .pc-desc { font-size: 14px; line-height: 1.4; color: #4E5666; margin: 0; }
+    .pc-textos { display: flex; flex-direction: column; gap: 5px; }
+    .pc-chip { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #EEF0F4; color: #363D4A; font-size: 12px; margin-top: auto; }
 
-    .card-banner { height: 150px; width: 150px; display: flex; align-items: center; justify-content: center; color: white; font-size: 44px; flex-shrink: 0; }
-    .card-banner.smd { background: linear-gradient(135deg, #1046B1 0%, #2C43A2 100%); }
-    .card-banner.garantias { background: linear-gradient(135deg, #FF0000 0%, #DF0000 100%); }
+    /* Aviso de pendientes sobre una tarjeta (Salidas no conformes:
+       verificaciones de eficacia próximas o vencidas y acciones vencidas,
+       MIGRACIÓN #69). El JS de abajo lo agrega igual que antes. */
+    .card-aviso { position: absolute; top: 16px; right: 16px; min-width: 26px; height: 26px; padding: 0 10px; border-radius: 999px; background: #DF0000; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px; }
 
-    /* Solo el ícono y el título — la descripción larga y el "Abrir Módulo..."
-       ya no van, hacían la tarjeta más grande de lo necesario. */
-    .card-body { padding: 10px 8px; min-height: 52px; display: flex; align-items: center; justify-content: center; }
-    .card-body h3 { font-size: 12px; color: #12151A; margin: 0; font-weight: 600; text-align: center; line-height: 1.3; }
+    /* ====================================================================
+       Celular y tablet (07/12/2026, opción elegida por Julio en los
+       mockups): hasta 1024 px, en vertical y en horizontal, el menú lateral
+       se oculta y abajo queda la barra Inicio / Áreas / Recientes / Buscar.
+       En el computador (más de 1024 px) sigue el menú lateral de siempre.
+       Antes: en tablet el menú angosto al lado y en celular una fila de
+       botones arriba que se deslizaba de lado.
+       En el modo sencillo (4 módulos o menos, o una sola área) no hay barra:
+       todas las tarjetas ya se ven juntas.
+       ==================================================================== */
+    .barra-inferior, .bloque-areas, .vista-buscar, .volver-areas { display: none; }
+    /* "Usados hace poco" guarda hasta 8; en el inicio se ven 4 y en la
+       pestaña Recientes todos. */
+    .portal:not(.bi-recientes) .recientes-grid .reciente:nth-child(n+5) { display: none; }
+    @media (min-width: 1025px) { #recientesGrid .reciente:nth-child(n+5) { display: none; } }
+    /* Sin esto, en el celular la frase larga (que se corta con "…") empujaba
+       el renglón más allá del borde de la pantalla. */
+    .recientes-grid > * { min-width: 0; }
+    .solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    @media (max-width: 1024px) {
+      .portal-main { padding: 24px 20px 40px; }
+      .cards-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+      .section-heading h3 { font-size: 22px; }
+
+      .portal.modo-menu .portal-rail { display: none; }
+      .portal.modo-menu .portal-main { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
+
+      .portal.modo-menu .barra-inferior {
+        display: flex; justify-content: center; position: fixed; left: 0; right: 0; bottom: 0; z-index: 900;
+        padding: 6px 8px calc(10px + env(safe-area-inset-bottom)); background: #FFFFFF;
+        border-top: 1px solid #DFE3EA; box-shadow: 0 -4px 12px rgba(17,27,67,.06);
+      }
+      .bi-fila { display: flex; width: 100%; max-width: 560px; }
+      .bi-btn {
+        flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+        min-height: 58px; padding: 0; border: none; background: transparent; font-family: inherit;
+        font-size: 13px; font-weight: 500; color: #4E5666; cursor: pointer;
+      }
+      .bi-ic { position: relative; display: flex; align-items: center; justify-content: center; width: 60px; height: 32px; border-radius: 999px; font-size: 19px; transition: background 0.14s; }
+      .bi-btn:hover .bi-ic { background: #F7F8FA; }
+      .bi-btn.activo { color: #2C43A2; font-weight: 600; }
+      .bi-btn.activo .bi-ic { background: #EEF1FA; }
+      .bi-btn:focus-visible { outline: none; }
+      .bi-btn:focus-visible .bi-ic { box-shadow: 0 0 0 3px rgba(44,67,162,.45); }
+      .bi-ic .rail-badge { position: absolute; top: -6px; right: 4px; min-width: 20px; height: 20px; font-size: 11px; }
+
+      /* Inicio: saludo, avisos, áreas en cuadros y usados hace poco. */
+      .portal.modo-menu .bloque-areas { display: block; }
+      .areas-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+      .area-tile {
+        position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+        min-height: 112px; padding: 16px; background: #FFFFFF; border: 1px solid #DFE3EA; border-radius: 16px;
+        font-family: inherit; text-align: left; cursor: pointer;
+        transition: transform 0.22s cubic-bezier(.2,0,0,1), box-shadow 0.22s cubic-bezier(.2,0,0,1), border-color 0.14s;
+      }
+      .area-tile:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(17,27,67,.14); border-color: #B0BCE6; }
+      .area-tile:active { transform: scale(.98); }
+      .area-tile:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(44,67,162,.45); }
+      .area-tile .rail-ic { width: 44px; height: 44px; border-radius: 12px; font-size: 19px; }
+      .area-tile-txt { display: flex; flex-direction: column; gap: 2px; }
+      .area-tile-txt b { font-size: 16px; font-weight: 600; color: #12151A; line-height: 1.25; }
+      .area-tile-txt small { font-size: 13px; color: #4E5666; }
+      .area-tile .rail-badge { position: absolute; top: 12px; right: 12px; }
+
+      /* Pestañas de la barra: cada una deja ver solo su parte del inicio. */
+      .portal.modo-menu.bi-areas .saludo, .portal.modo-menu.bi-areas #avisosInicio, .portal.modo-menu.bi-areas .bloque-recientes,
+      .portal.modo-menu.bi-recientes .saludo, .portal.modo-menu.bi-recientes #avisosInicio, .portal.modo-menu.bi-recientes .bloque-areas { display: none; }
+      .portal.modo-menu.bi-buscar .vista-inicio { display: none; }
+      .portal.modo-menu.bi-buscar.ver-inicio .vista-buscar { display: flex; }
+
+      /* Dentro de un área: botón para volver a los cuadros. */
+      .portal.modo-menu.ver-area .volver-areas {
+        display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; min-height: 44px;
+        padding: 0 16px 0 12px; border: 1px solid #DFE3EA; border-radius: 999px; background: #FFFFFF;
+        font-family: inherit; font-size: 14px; font-weight: 600; color: #2C43A2; cursor: pointer;
+      }
+      .volver-areas:hover { background: #EEF1FA; }
+      .volver-areas:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(44,67,162,.45); }
+
+      /* Buscar módulo. */
+      .vista-buscar { flex-direction: column; gap: 14px; }
+      .buscar-campo {
+        display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border: 1px solid #C6CCD8;
+        border-radius: 12px; background: #FFFFFF; color: #4E5666;
+      }
+      .buscar-campo:focus-within { border-color: #2C43A2; box-shadow: 0 0 0 3px rgba(44,67,162,.28); }
+      .buscar-campo input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font-family: inherit; font-size: 16px; color: #12151A; }
+    }
+    @media (max-width: 600px) {
+      .portal-main { padding: 20px 16px 40px; }
+      .areas-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .area-tile { min-height: 104px; padding: 14px; }
+      .area-tile-txt b { font-size: 15px; }
+    }
+    /* En tablet vertical el nombre del usuario no cabe junto al título: pasa a
+       la ayuda del botón Cerrar sesión (igual que ya pasaba en el celular). */
+    @media (max-width: 900px) { #userNameDisplay { display: none; } .header h1 { font-size: 20px; } }
+    @media (max-width: 480px) {
+      .saludo h2 { font-size: 24px; }
+      .cards-grid, .recientes-grid, .avisos { grid-template-columns: 1fr; }
+      .portal-card { min-height: 0; }
+    }
+
 
     /* Login Overlay: diseño propio de esta página (tiene un subtítulo extra
        que las demás no tienen), pero el color ya usa la misma variable
@@ -97,6 +292,10 @@
     .login-box button { width: 100%; padding: 12px; background: var(--header-bg, linear-gradient(135deg, #1046B1 0%, #2C43A2 100%)); color: white; border: none; border-radius: 999px; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; box-shadow: 0 10px 24px rgba(44,67,162,.28); transition: opacity 0.2s; }
     .login-box button:hover { opacity: 0.9; }
     .login-error { color: #DF0000; font-size: 13px; text-align: center; margin-top: 10px; display: none; }
+    /* Cambio obligatorio de contraseña (auditoría 01/12/2026): misma caja del login. */
+    .login-info { color: #1E7A3C; font-size: 13px; text-align: center; margin-top: 10px; display: none; }
+    .login-box .login-enlace { background: none; box-shadow: none; color: #2C43A2; text-transform: none; letter-spacing: 0; font-weight: 600; margin-top: 6px; min-height: 44px; }
+    @media (max-width: 480px) { .login-box { width: calc(100vw - 32px); padding: 28px 20px; } }
   </style>
 </head>
 <body>
@@ -111,6 +310,25 @@
       <input type="password" id="loginPass" placeholder="Contraseña" autocomplete="current-password">
       <button onclick="doLogin()">Ingresar al Sistema</button>
       <div class="login-error" id="loginError"></div>
+      <div class="login-info" id="loginInfo"></div>
+    </div>
+  </div>
+
+  <!-- Cambio obligatorio de contraseña (auditoría 01/12/2026, H-01): aparece
+       cuando el usuario tiene la marca "debe cambiar la contraseña" o entró
+       con una contraseña inicial. Mientras tanto el servidor no deja usar
+       ningún módulo. -->
+  <div class="login-overlay" id="cambioClaveOverlay">
+    <div class="login-box">
+      <img src="/marca/logo-vertical.png" alt="Plast Innova" class="login-logo">
+      <h2>Cambia tu contraseña</h2>
+      <p>Por seguridad, antes de continuar debes elegir una contraseña nueva (mínimo 8 caracteres).</p>
+      <input type="password" id="ccActual" placeholder="Contraseña actual" autocomplete="current-password">
+      <input type="password" id="ccNueva" placeholder="Contraseña nueva" autocomplete="new-password">
+      <input type="password" id="ccConfirmar" placeholder="Repite la contraseña nueva" autocomplete="new-password">
+      <button type="button" id="ccGuardar" onclick="cambiarContrasenaObligatoria()">Cambiar contraseña</button>
+      <button type="button" class="login-enlace" onclick="doLogout()">Cerrar sesión</button>
+      <div class="login-error" id="ccError"></div>
     </div>
   </div>
 
@@ -119,240 +337,366 @@
       <img src="/marca/logo-horizontal-ng.png" alt="Plast Innova" class="header-logo">
       <div>
         <h1>Sistema de Calidad y Control</h1>
-        <p>Plataforma Centralizada · Circuitos SMD &amp; Garantías</p>
+        <p>Calidad · Producción · Garantías</p>
       </div>
     </div>
     <div class="header-right">
       <span id="userNameDisplay">Usuario</span>
       <button class="btn-logout" onclick="window.location.href='gestion.html'" title="Gestión y Permisos" style="padding: 8px 12px; display:none;" id="btnGestionHeader"><i class="fa-solid fa-gear"></i></button>
-      <button class="btn-logout" onclick="doLogout()"><i class="fa-solid fa-right-from-bracket"></i> Cerrar Sesión</button>
+      <button class="btn-logout" id="btnLogoutPortal" onclick="doLogout()" aria-label="Cerrar sesión"><i class="fa-solid fa-right-from-bracket"></i> <span class="txt-logout">Cerrar Sesión</span></button>
     </div>
   </div>
 
-  <!-- Oculto hasta confirmar la sesión y aplicar los permisos (ver
-       checkSession): así no se ven por un instante tarjetas de módulos que
-       la persona no tiene, mientras responde /api/me. -->
-  <div class="main-portal" id="mainPortal" style="visibility: hidden;">
-    <div class="portal-title">
-      <h2>Seleccione un Módulo de Trabajo</h2>
-      <p>Solo se muestran los módulos habilitados para su rol</p>
-    </div>
-
-    <div class="portal-sections">
-
-      <!-- Sección Electrónica: Circuitos SMD (sin gating, como siempre) y
-           Valores y Cableado (con permiso propio 'valores_cableado.ver').
-           La sección en sí no necesita ocultarse nunca: la tarjeta de SMD
-           siempre está visible. -->
-      <section class="portal-section" data-section="electronica">
-        <div class="section-title">
-          <span class="section-icon"><i class="fa-solid fa-bolt"></i></span>
-          <div class="section-heading">
-            <h3>Electrónica</h3>
-            <p>Captura y consulta de circuitos</p>
-          </div>
-          <span class="section-count"></span>
+  <!-- Inicio rediseñado (04/12/2026, opción C1 de los mockups): menú de
+       áreas + inicio con avisos y "Usados hace poco". Oculto hasta
+       confirmar la sesión y aplicar los permisos (ver checkSession). Cada
+       tarjeta conserva su id; los permisos se aplican igual que antes. -->
+  <div class="portal modo-menu ver-inicio" id="mainPortal" style="visibility: hidden;">
+    <nav class="portal-rail" id="portalRail" aria-label="Menú del inicio">
+      <button type="button" class="rail-btn activo" data-vista="inicio" aria-current="page">
+        <span class="rail-ic"><i class="fa-solid fa-house" aria-hidden="true"></i></span>
+        <span class="rail-txt">Inicio</span>
+        <span class="rail-badge" id="railBadgeInicio" hidden></span>
+      </button>
+      <span class="rail-label">Áreas</span>
+      <button type="button" class="rail-btn" data-vista="planta" data-area="planta">
+        <span class="rail-ic"><i class="fa-solid fa-flask" aria-hidden="true"></i></span>
+        <span class="rail-txt">Calidad en planta</span>
+        <span class="rail-num"></span>
+        <span class="rail-badge" hidden></span>
+      </button>
+      <button type="button" class="rail-btn" data-vista="garantias" data-area="garantias">
+        <span class="rail-ic"><i class="fa-solid fa-file-arrow-up" aria-hidden="true"></i></span>
+        <span class="rail-txt">Garantías</span>
+        <span class="rail-num"></span>
+        <span class="rail-badge" hidden></span>
+      </button>
+      <button type="button" class="rail-btn" data-vista="graficas" data-area="graficas">
+        <span class="rail-ic"><i class="fa-solid fa-chart-column" aria-hidden="true"></i></span>
+        <span class="rail-txt">Gráficas</span>
+        <span class="rail-num"></span>
+        <span class="rail-badge" hidden></span>
+      </button>
+      <button type="button" class="rail-btn" data-vista="electronica" data-area="electronica">
+        <span class="rail-ic"><i class="fa-solid fa-bolt" aria-hidden="true"></i></span>
+        <span class="rail-txt">Electrónica</span>
+        <span class="rail-num"></span>
+        <span class="rail-badge" hidden></span>
+      </button>
+      <button type="button" class="rail-btn" data-vista="piezas" data-area="piezas">
+        <span class="rail-ic"><i class="fa-solid fa-ruler-combined" aria-hidden="true"></i></span>
+        <span class="rail-txt">Piezas plásticas</span>
+        <span class="rail-num"></span>
+        <span class="rail-badge" hidden></span>
+      </button>
+      <button type="button" class="rail-btn" data-vista="consultas" data-area="consultas">
+        <span class="rail-ic"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></span>
+        <span class="rail-txt">Consultas</span>
+        <span class="rail-num"></span>
+        <span class="rail-badge" hidden></span>
+      </button>
+      <button type="button" class="rail-btn" data-vista="bot" data-area="bot">
+        <span class="rail-ic"><i class="fa-solid fa-comment-dots" aria-hidden="true"></i></span>
+        <span class="rail-txt">Bot</span>
+        <span class="rail-num"></span>
+        <span class="rail-badge" hidden></span>
+      </button>
+    </nav>
+    <main class="portal-main">
+      <section class="vista-inicio" id="vistaInicio" aria-labelledby="saludoTexto">
+        <div class="saludo">
+          <p class="saludo-fecha" id="saludoFecha"></p>
+          <h2 id="saludoTexto">Bienvenido</h2>
+          <p class="saludo-sub" id="saludoSub">Elige un área del menú o abre un módulo.</p>
         </div>
-        <div class="cards-grid">
-          <a href="smd.html" class="portal-card">
-            <div class="card-banner smd"><i class="fa-solid fa-bolt"></i></div>
-            <div class="card-body">
-              <h3>Módulo Circuitos SMD</h3>
-            </div>
-          </a>
-
-          <a href="valores_cableado.html" class="portal-card" id="cardValoresCableado" style="display: none;">
-            <div class="card-banner" style="background: linear-gradient(135deg, #22272F 0%, #12151A 100%);"><i class="fa-solid fa-plug"></i></div>
-            <div class="card-body">
-              <h3>Valores y Cableado</h3>
-            </div>
-          </a>
-
-          <!-- Único punto de entrada para crear referencias/versiones/fotos
-               de circuito — antes se llegaba desde un botón dentro de
-               Circuitos SMD; ahora es su propio módulo, así que crear o
-               editar una referencia para SMD o para Valores y Cableado
-               siempre empieza aquí (mismo catálogo, misma pantalla). -->
-          <a href="referencias.html" class="portal-card" id="cardCrearReferencia" style="display: none;">
-            <div class="card-banner" style="background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);"><i class="fa-solid fa-plus"></i></div>
-            <div class="card-body">
-              <h3>Crear Referencia</h3>
-            </div>
-          </a>
+        <!-- Se muestra solo si el rol no tiene ningún módulo habilitado. -->
+        <div class="portal-sin-modulos" id="portalSinModulos" style="display: none;">
+          <i class="fa-solid fa-lock"></i>
+          <h3>No tienes módulos asignados</h3>
+          <p>Pídele al administrador que le dé permisos a tu rol en Gestión → Roles.</p>
         </div>
+        <div class="avisos" id="avisosInicio" aria-live="polite"></div>
+        <!-- Áreas en cuadros: solo en celular y tablet con la barra inferior
+             (07/12/2026). Se arman con los mismos botones del menú lateral. -->
+        <section class="bloque-areas" id="bloqueAreas" aria-labelledby="tituloAreas">
+          <h3 class="bloque-titulo" id="tituloAreas"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>Tus áreas</h3>
+          <div class="areas-grid" id="areasGrid"></div>
+        </section>
+        <section class="bloque-recientes" id="bloqueRecientes">
+          <h3 class="bloque-titulo"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Usados hace poco</h3>
+          <div class="recientes-grid" id="recientesGrid"></div>
+        </section>
       </section>
-
-      <!-- Sección Piezas Plásticas: por ahora solo Metrología. Tiene
-           permiso propio, así que si nadie de los que puede ver este
-           portal tiene acceso, la sección completa se oculta por JS
-           (ver actualizarSeccionesVisibles). -->
-      <section class="portal-section" data-section="piezas">
-        <div class="section-title">
-          <span class="section-icon"><i class="fa-solid fa-ruler-combined"></i></span>
-          <div class="section-heading">
-            <h3>Piezas Plásticas</h3>
-            <p>Dimensional y planos de molde</p>
-          </div>
-          <span class="section-count"></span>
-        </div>
-        <div class="cards-grid">
-          <a href="metrologia.html" class="portal-card" id="cardMetrologia" style="display: none;">
-            <div class="card-banner" style="background: linear-gradient(135deg, #0071BC 0%, #005E9C 100%);"><i class="fa-solid fa-ruler-combined"></i></div>
-            <div class="card-body">
-              <h3>Metrología y Planos de Molde</h3>
-            </div>
-          </a>
-
-          <!-- Igual que "Crear Referencia" es su propio módulo aparte de
-               Circuitos SMD, crear/versionar referencias de molde ahora
-               tiene su propio módulo aparte de Metrología (antes se hacía
-               con popups dentro de la pantalla de inspección). -->
-          <a href="referencias_metrologia.html" class="portal-card" id="cardCrearReferenciaMolde" style="display: none;">
-            <div class="card-banner" style="background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);"><i class="fa-solid fa-plus"></i></div>
-            <div class="card-body">
-              <h3>Crear Referencia (Planos)</h3>
-            </div>
-          </a>
-        </div>
+      <!-- Buscar módulo (pestaña Buscar de la barra inferior, 07/12/2026). -->
+      <section class="vista-buscar" id="vistaBuscar" aria-labelledby="tituloBuscar">
+        <h2 class="bloque-titulo" id="tituloBuscar"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>Buscar módulo</h2>
+        <label class="buscar-campo">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <span class="solo-lector">Buscar módulo</span>
+          <input type="search" id="buscarModulo" placeholder="Escribe el nombre del módulo, por ejemplo muestreo" autocomplete="off">
+        </label>
+        <div class="recientes-grid" id="buscarResultados"></div>
       </section>
-
-      <!-- Sección Reportes: Tablero de Garantías y Producción por Fábrica.
-           Cada tarjeta tiene su propio permiso; si a alguien no le queda
-           ninguna, la sección completa se oculta (actualizarSeccionesVisibles). -->
-      <section class="portal-section" data-section="reportes">
-        <div class="section-title">
-          <span class="section-icon"><i class="fa-solid fa-chart-column"></i></span>
-          <div class="section-heading">
-            <h3>Reportes</h3>
-            <p>Indicadores y consolidados</p>
+      <div class="portal-sections" id="portalSections">
+        <button type="button" class="volver-areas" id="volverAreas"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i>Todas las áreas</button>
+        <section class="portal-section" data-section="planta" data-area="planta">
+          <div class="section-title">
+            <span class="section-icon"><i class="fa-solid fa-flask" aria-hidden="true"></i></span>
+            <div class="section-heading">
+              <h3>Calidad en planta</h3>
+              <p>Inspección, registros y no conformidades del día a día</p>
+            </div>
+            <span class="section-count"></span>
           </div>
-          <span class="section-count"></span>
-        </div>
-        <div class="cards-grid">
-          <!-- Tablero de Garantías: antes se mostraba siempre, a todos, aunque
-               garantias.html exige 'garantias.dashboard' (quien no lo tenía
-               veía la tarjeta y al entrar le salía "No tienes permiso"). -->
-          <a href="garantias.html" class="portal-card" id="cardTableroGarantias" style="display: none;">
-            <div class="card-banner garantias"><i class="fa-solid fa-clipboard-list"></i></div>
-            <div class="card-body">
-              <h3>Tablero de Garantías</h3>
-            </div>
-          </a>
-
-          <!-- "Producción por Fábrica" (produccion.html) vivía sin tarjeta
-               propia en ninguna sección; Julio pidió que quedara acá, en
-               Reportes, y no en Calidad. Usa el mismo permiso 'calidad.ver'
-               que el módulo ya exige internamente (no hace falta uno nuevo). -->
-          <a href="produccion.html" class="portal-card" id="cardProduccion" style="display: none;">
-            <div class="card-banner" style="background: linear-gradient(135deg, #2C43A2 0%, #1e2f75 100%);"><i class="fa-solid fa-industry"></i></div>
-            <div class="card-body">
-              <h3>Producción por Fábrica</h3>
-            </div>
-          </a>
-        </div>
-      </section>
-
-      <!-- Sección Calidad: Calidad General + Muestreos ISO 2859-1. Cada
-           tarjeta mantiene su propio color (dorado / verde) para
-           reconocerse de un vistazo dentro de la sección. -->
-      <section class="portal-section" data-section="calidad">
-        <div class="section-title">
-          <span class="section-icon"><i class="fa-solid fa-award"></i></span>
-          <div class="section-heading">
-            <h3>Calidad</h3>
-            <p>Inspección, muestreo y garantías</p>
+          <div class="cards-grid">
+            <a href="iso2859.html" class="portal-card" id="cardIso2859" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-flask" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Muestreo</h3>
+                <p class="pc-desc">Calcula la muestra ISO 2859 y registra la auditoría del lote</p>
+              </span>
+            </a>
+            <a href="liberacion.html" class="portal-card" id="cardLiberacion" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Liberación de producto</h3>
+                <p class="pc-desc">Libera o rechaza producto con fotos y genera el PDF</p>
+              </span>
+            </a>
+            <a href="caja_roja.html" class="portal-card" id="cardCajaRoja" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-box" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Caja roja</h3>
+                <p class="pc-desc">Registra piezas apartadas por referencia, lote y cantidad</p>
+              </span>
+              <span class="pc-chip"><i class="fa-solid fa-wifi" aria-hidden="true"></i>Funciona sin señal</span>
+            </a>
+            <a href="novedades.html" class="portal-card" id="cardNovedades" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-binoculars" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Novedades de planta</h3>
+                <p class="pc-desc">Reporta los hallazgos de la ronda con foto</p>
+              </span>
+            </a>
+            <a href="inspecciones.html" class="portal-card" id="cardInspecciones" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-warehouse" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Inspección de almacén</h3>
+                <p class="pc-desc">Hallazgos por slot en los almacenes, con firma y PDF</p>
+              </span>
+              <span class="pc-chip"><i class="fa-solid fa-wifi" aria-hidden="true"></i>Funciona sin señal</span>
+            </a>
+            <a href="snc.html" class="portal-card" id="cardSnc" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Salidas no conformes</h3>
+                <p class="pc-desc">Registra la salida, analiza la causa y sigue el plan de acción</p>
+              </span>
+            </a>
+            <a href="formatos.html" class="portal-card" id="cardFormatos" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-file-signature" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Formularios digitales</h3>
+                <p class="pc-desc">Llena formatos de Calidad y genera el PDF</p>
+              </span>
+            </a>
+            <a href="informativo.html" class="portal-card" id="cardInformativo" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Reporte informativo</h3>
+                <p class="pc-desc">Arma comunicados de Calidad con foto</p>
+              </span>
+            </a>
           </div>
-          <span class="section-count"></span>
-        </div>
-        <div class="cards-grid">
-          <a href="calidad.html" class="portal-card" id="cardCalidad" style="display: none;">
-            <div class="card-banner" style="background: linear-gradient(135deg, #b7791f 0%, #975a16 100%);"><i class="fa-solid fa-award"></i></div>
-            <div class="card-body">
-              <h3>Calidad General</h3>
+        </section>
+        <section class="portal-section" data-section="garantias" data-area="garantias">
+          <div class="section-title">
+            <span class="section-icon"><i class="fa-solid fa-file-arrow-up" aria-hidden="true"></i></span>
+            <div class="section-heading">
+              <h3>Garantías</h3>
+              <p>Lo que vuelve del cliente</p>
             </div>
-          </a>
-
-          <!-- "Cargar Garantías" (antes una pestaña de garantias.html, y
-               brevemente una segunda pestaña dentro de calidad.html) — Julio
-               pidió que fuera un módulo aparte, no una pestaña de Calidad,
-               así que ahora es su propia página (garantias_gestion.html)
-               con su propia tarjeta acá, dentro de la sección Calidad. -->
-          <a href="garantias_gestion.html" class="portal-card" id="cardCargarGarantias" style="display: none;">
-            <div class="card-banner garantias"><i class="fa-solid fa-file-arrow-up"></i></div>
-            <div class="card-body">
-              <h3>Cargar Garantías</h3>
-            </div>
-          </a>
-
-          <a href="iso2859.html" class="portal-card" id="cardIso2859" style="display: none;">
-            <div class="card-banner" style="background: linear-gradient(135deg, #009245 0%, #00742f 100%);"><i class="fa-solid fa-flask"></i></div>
-            <div class="card-body">
-              <h3>Muestreos ISO 2859-1</h3>
-            </div>
-          </a>
-
-          <!-- "Reportes" (MIGRACIÓN #50, 09/09, pedido por Julio: "vamos a
-               unir los módulos problemas con seguimiento de producción... y
-               vamos a llamar el modulo 'Reportes'"): una sola tarjeta para
-               lo que antes eran DOS módulos separados --
-               "Problemas" (que ya traía Seguimiento de Producción adentro,
-               desde la MIGRACIÓN #38) y "Comunicados"/Reportes por Áreas.
-               Ahora viven juntos en Public/reportes.html con dos pestañas de
-               nivel superior: "Reportes Generales" (Problemas + Seguimiento
-               de Producción, sin cambios) y "Reportes informativos" (antes
-               Public/reportes_areas.html). Por eso esta tarjeta se muestra
-               con cualquiera de los permisos que antes abrían cualquiera de
-               los DOS módulos por separado -- ver PERMISOS_REPORTES_GENERALES
-               más abajo. -->
-          <a href="reportes.html" class="portal-card" id="cardReportes" style="display: none;">
-            <div class="card-banner" style="background: linear-gradient(135deg, #c05621 0%, #7c2d12 100%);"><i class="fa-solid fa-folder-open"></i></div>
-            <div class="card-body">
-              <h3>Reportes</h3>
-            </div>
-          </a>
-
-          <!-- "Caja roja" (MIGRACIÓN #53, 10/11, pedido por Julio): registro
-               de piezas por referencia + lote + cantidad. Funciona aunque la
-               tablet pierda la conexión (ver Public/js/caja_roja/app.js). -->
-          <a href="caja_roja.html" class="portal-card" id="cardCajaRoja" style="display: none;">
-            <div class="card-banner" style="background: linear-gradient(135deg, #B00000 0%, #7A0000 100%);"><i class="fa-solid fa-box"></i></div>
-            <div class="card-body">
-              <h3>Caja roja</h3>
-            </div>
-          </a>
-
-          <!-- "Liberación de producto" (MIGRACIÓN #56, 23/11/2026, pedido por
-               Julio): formato de liberación con fotos originales y PDF. -->
-          <a href="liberacion.html" class="portal-card" id="cardLiberacion" style="display: none;">
-            <div class="card-banner" style="background: linear-gradient(135deg, #009245 0%, #006B33 100%);"><i class="fa-solid fa-clipboard-check"></i></div>
-            <div class="card-body">
-              <h3>Liberación de producto</h3>
-            </div>
-          </a>
-        </div>
-      </section>
-
-      <!-- Sección Bot WhatsApp: aparte, como pidió Julio. -->
-      <section class="portal-section" data-section="whatsapp">
-        <div class="section-title">
-          <span class="section-icon"><i class="fa-solid fa-comment-dots"></i></span>
-          <div class="section-heading">
-            <h3>Bot WhatsApp</h3>
-            <p>Registros recibidos por chat</p>
+            <span class="section-count"></span>
           </div>
-          <span class="section-count"></span>
-        </div>
-        <div class="cards-grid">
-          <a href="whatsapp_bot.html" class="portal-card" id="cardWhatsApp" style="display: none;">
-            <div class="card-banner" style="background: linear-gradient(135deg, #25D366 0%, #128C7E 100%);"><i class="fa-brands fa-whatsapp"></i></div>
-            <div class="card-body">
-              <h3>Control de Registros WhatsApp</h3>
+          <div class="cards-grid">
+            <a href="garantias_gestion.html" class="portal-card" id="cardCargarGarantias" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-file-arrow-up" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Cargar garantías</h3>
+                <p class="pc-desc">Registra y gestiona las garantías que llegan</p>
+              </span>
+            </a>
+          </div>
+        </section>
+        <section class="portal-section" data-section="graficas" data-area="graficas">
+          <div class="section-title">
+            <span class="section-icon"><i class="fa-solid fa-chart-column" aria-hidden="true"></i></span>
+            <div class="section-heading">
+              <h3>Gráficas</h3>
+              <p>Indicadores y análisis</p>
             </div>
-          </a>
-        </div>
-      </section>
-
-    </div>
+            <span class="section-count"></span>
+          </div>
+          <div class="cards-grid">
+            <a href="pnc.html" class="portal-card" id="cardPnc" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-ban" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Productos no conformes</h3>
+                <p class="pc-desc">Consulta y analiza los PNC de fábricas y procesos</p>
+              </span>
+            </a>
+            <!-- "Producción" (05/12/2026, pedido por Julio): lo producido en
+                 planta y el % no conforme. -->
+            <a href="produccion.html" class="portal-card" id="cardProduccionPlanta" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-industry" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Producción</h3>
+                <p class="pc-desc">Lo producido por fábrica y proceso, y el % no conforme</p>
+              </span>
+            </a>
+            <!-- "Tablero de calidad" (09/12/2026, pedido por Julio): cruce de
+                 no conformes y producción por área, color, motivo y lote. -->
+            <a href="tablero_calidad.html" class="portal-card" id="cardTableroCalidad" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-chart-pie" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Tablero de calidad</h3>
+                <p class="pc-desc">No conformes frente a lo producido: área, color, motivo y lote</p>
+              </span>
+            </a>
+            <a href="garantias.html" class="portal-card" id="cardTableroGarantias" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Tablero de garantías</h3>
+                <p class="pc-desc">Indicadores y tendencias de garantías</p>
+              </span>
+            </a>
+          </div>
+        </section>
+        <section class="portal-section" data-section="electronica" data-area="electronica">
+          <div class="section-title">
+            <span class="section-icon"><i class="fa-solid fa-bolt" aria-hidden="true"></i></span>
+            <div class="section-heading">
+              <h3>Electrónica</h3>
+              <p>Circuitos, valores y referencias</p>
+            </div>
+            <span class="section-count"></span>
+          </div>
+          <div class="cards-grid">
+            <a href="smd.html" class="portal-card" id="cardSmd" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-bolt" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Circuitos SMD</h3>
+                <p class="pc-desc">Consulta circuitos y fotos por referencia</p>
+              </span>
+            </a>
+            <a href="valores_cableado.html" class="portal-card" id="cardValoresCableado" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-plug" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Valores y cableado</h3>
+                <p class="pc-desc">Valores eléctricos y forma de cableado por referencia</p>
+              </span>
+            </a>
+            <a href="referencias.html" class="portal-card" id="cardCrearReferencia" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-plus" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Crear referencia</h3>
+                <p class="pc-desc">Crea referencias, versiones y fotos de circuito</p>
+              </span>
+            </a>
+          </div>
+        </section>
+        <section class="portal-section" data-section="piezas" data-area="piezas">
+          <div class="section-title">
+            <span class="section-icon"><i class="fa-solid fa-ruler-combined" aria-hidden="true"></i></span>
+            <div class="section-heading">
+              <h3>Piezas plásticas</h3>
+              <p>Dimensional y planos de molde</p>
+            </div>
+            <span class="section-count"></span>
+          </div>
+          <div class="cards-grid">
+            <a href="metrologia.html" class="portal-card" id="cardMetrologia" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-ruler-combined" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Metrología y planos de molde</h3>
+                <p class="pc-desc">Mide la pieza contra el plano vigente</p>
+              </span>
+            </a>
+            <a href="referencias_metrologia.html" class="portal-card" id="cardCrearReferenciaMolde" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-compass-drafting" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Crear referencia (planos)</h3>
+                <p class="pc-desc">Crea referencias, planos y cotas de molde</p>
+              </span>
+            </a>
+            <!-- "Máquinas – Metrología" (07/12/2026, pedido por Julio):
+                 inspecciones del día en cada una de las 21 máquinas. -->
+            <a href="maquinas_metrologia.html" class="portal-card" id="cardMaquinasMetrologia" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-gears" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Máquinas – Metrología</h3>
+                <p class="pc-desc">Inspecciones del día en cada máquina</p>
+              </span>
+            </a>
+          </div>
+        </section>
+        <section class="portal-section" data-section="consultas" data-area="consultas">
+          <div class="section-title">
+            <span class="section-icon"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></span>
+            <div class="section-heading">
+              <h3>Consultas</h3>
+              <p>Lotes y existencias</p>
+            </div>
+            <span class="section-count"></span>
+          </div>
+          <div class="cards-grid">
+            <a href="lotes_directo.html" class="portal-card" id="cardLotes" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Consulta de lotes</h3>
+                <p class="pc-desc">Busca un lote en los libros de producción</p>
+              </span>
+            </a>
+            <a href="inventario.html" class="portal-card" id="cardInventario" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-cubes" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Inventario de almacenes</h3>
+                <p class="pc-desc">Existencias del Almacén 3 y del Almacén 15</p>
+              </span>
+            </a>
+          </div>
+        </section>
+        <section class="portal-section" data-section="bot" data-area="bot">
+          <div class="section-title">
+            <span class="section-icon"><i class="fa-solid fa-comment-dots" aria-hidden="true"></i></span>
+            <div class="section-heading">
+              <h3>Bot</h3>
+              <p>Lo que llega por WhatsApp</p>
+            </div>
+            <span class="section-count"></span>
+          </div>
+          <div class="cards-grid">
+            <a href="whatsapp_bot.html" class="portal-card" id="cardWhatsApp" style="display: none;">
+              <span class="pc-ic"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Registros de WhatsApp</h3>
+                <p class="pc-desc">Revisa lo que llega por el bot de WhatsApp</p>
+              </span>
+            </a>
+          </div>
+        </section>
+      </div>
+    </main>
+    <!-- Barra inferior (celular y tablet, hasta 1024 px). Va dentro del
+         portal para que se oculte junto con él hasta confirmar la sesión. -->
+    <nav class="barra-inferior" id="barraInferior" aria-label="Navegación principal">
+      <div class="bi-fila">
+        <button type="button" class="bi-btn activo" data-bi="inicio" aria-current="page"><span class="bi-ic"><i class="fa-solid fa-house" aria-hidden="true"></i><span class="rail-badge" id="biBadgeInicio" hidden></span></span>Inicio</button>
+        <button type="button" class="bi-btn" data-bi="areas"><span class="bi-ic"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i></span>Áreas</button>
+        <button type="button" class="bi-btn" data-bi="recientes"><span class="bi-ic"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i></span>Recientes</button>
+        <button type="button" class="bi-btn" data-bi="buscar"><span class="bi-ic"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></span>Buscar</button>
+      </div>
+    </nav>
   </div>
 
   <script src="js/comun.js"></script>
@@ -375,9 +719,19 @@
       try {
         const res = await fetch('/api/me', { headers: { 'Authorization': 'Bearer ' + token } });
         const data = await res.json();
+        if (res.ok && data && data.debeCambiarContrasena) {
+          // Auditoría 01/12/2026 (H-01): primero el cambio de contraseña.
+          document.getElementById('loginOverlay').style.display = 'none';
+          document.getElementById('cambioClaveOverlay').style.display = 'flex';
+          document.getElementById('ccActual').focus();
+          return;
+        }
         if (res.ok && data) {
           document.getElementById('loginOverlay').style.display = 'none';
+          document.getElementById('cambioClaveOverlay').style.display = 'none';
           document.getElementById('userNameDisplay').textContent = `${data.nombre || data.usuario} (${data.rol_nombre || data.rol || 'Usuario'})`;
+          document.getElementById('btnLogoutPortal').title = 'Sesión de ' + document.getElementById('userNameDisplay').textContent;
+          prepararSaludo(data);
 
           await cargarMisPermisos();
 
@@ -394,27 +748,22 @@
             btnGestion.style.display = (tienePermiso('roles.gestionar') || tienePermiso('usuarios.gestionar') || tienePermiso('catalogos.gestionar')) ? 'inline-block' : 'none';
           }
 
-          const cardCal = document.getElementById('cardCalidad');
-          if (cardCal) {
-            cardCal.style.display = tienePermiso('calidad.ver') ? 'flex' : 'none';
-          }
-
-          // "Producción por Fábrica" reutiliza el mismo permiso que ya
-          // exige internamente el propio módulo (produccion.html pide
-          // 'calidad.ver'), así que se gatea igual que la tarjeta de
-          // Calidad General.
-          const cardProduccion = document.getElementById('cardProduccion');
-          if (cardProduccion) {
-            cardProduccion.style.display = tienePermiso('calidad.ver') ? 'flex' : 'none';
-          }
-
           // "Cargar Garantías" es su propio módulo (ver comentario en el
           // HTML de la sección Calidad) — usa el mismo permiso que ya
           // exigía esa funcionalidad ("garantias.ver"), sin depender de
           // "calidad.ver".
           const cardCargarGarantias = document.getElementById('cardCargarGarantias');
           if (cardCargarGarantias) {
-            cardCargarGarantias.style.display = tienePermiso('garantias.ver') ? 'flex' : 'none';
+            // 04/12/2026 (pedido por Julio): el módulo aparece con cualquiera
+            // de sus permisos; adentro solo sale lo que se le dio.
+            cardCargarGarantias.style.display = ['garantias.ver', 'garantias.crear', 'garantias.editar', 'garantias.eliminar', 'garantias.importar'].some(p => tienePermiso(p)) ? 'flex' : 'none';
+          }
+
+          // Circuitos SMD: mismo permiso que exige el servidor para listar
+          // referencias e imágenes (routes/referencias.js).
+          const cardSmd = document.getElementById('cardSmd');
+          if (cardSmd) {
+            cardSmd.style.display = tienePermiso('referencias.ver') ? 'flex' : 'none';
           }
 
           const cardValoresCableado = document.getElementById('cardValoresCableado');
@@ -434,12 +783,14 @@
           // así que un rol solo de Electrónica nunca veía esta tarjeta.
           const cardCrearReferencia = document.getElementById('cardCrearReferencia');
           if (cardCrearReferencia) {
-            cardCrearReferencia.style.display = (tienePermiso('referencias.crear') || tienePermiso('referencias.editar')) ? 'flex' : 'none';
+            // 04/12/2026: también con solo subir versiones o eliminar.
+            cardCrearReferencia.style.display = ['referencias.crear', 'referencias.editar', 'versiones.crear', 'referencias.eliminar'].some(p => tienePermiso(p)) ? 'flex' : 'none';
           }
 
           const cardWA = document.getElementById('cardWhatsApp');
           if (cardWA) {
-            cardWA.style.display = (tienePermiso('whatsapp.bot.ver') || tienePermiso('gestion.ver')) ? 'flex' : 'none';
+            // 04/12/2026: se quitó 'gestion.ver' (permiso retirado, MIGRACIÓN #80).
+            cardWA.style.display = tienePermiso('whatsapp.bot.ver') ? 'flex' : 'none';
           }
 
           const cardMet = document.getElementById('cardMetrologia');
@@ -447,35 +798,22 @@
             cardMet.style.display = (tienePermiso('metrologia.ver') || tienePermiso('metrologia.gestion')) ? 'flex' : 'none';
           }
 
+          const cardMaquinasMetrologia = document.getElementById('cardMaquinasMetrologia');
+          if (cardMaquinasMetrologia) {
+            cardMaquinasMetrologia.style.display = ['metrologia.tablero_maquinas', 'metrologia.gestion'].some(p => tienePermiso(p)) ? 'flex' : 'none';
+          }
+
           const cardCrearReferenciaMolde = document.getElementById('cardCrearReferenciaMolde');
           if (cardCrearReferenciaMolde) {
-            cardCrearReferenciaMolde.style.display = (tienePermiso('metrologia.crear_referencia') || tienePermiso('metrologia.versiones') || tienePermiso('metrologia.gestion')) ? 'flex' : 'none';
+            // 04/12/2026: también con solo cotas o el registro de cambios.
+            cardCrearReferenciaMolde.style.display = ['metrologia.crear_referencia', 'metrologia.versiones', 'metrologia.editar_cotas', 'metrologia.eliminar_cotas', 'metrologia.auditoria', 'metrologia.gestion'].some(p => tienePermiso(p)) ? 'flex' : 'none';
           }
 
           const cardIso = document.getElementById('cardIso2859');
           if (cardIso) {
-            cardIso.style.display = (tienePermiso('iso2859.ver') || tienePermiso('iso2859.gestion')) ? 'flex' : 'none';
-          }
-
-          // "Seguimiento de Producción" es su propio módulo (ver comentario
-          // en el HTML de la sección Calidad) — desde la MIGRACIÓN #38 su
-          // bitácora depende del módulo Problemas, así que cualquiera de los
-          // 4 permisos 'problemas.*' también deja ver esta tarjeta (además
-          // de los criterios de siempre).
-          const PERMISOS_PROBLEMAS = ['problemas.ver', 'problemas.crear', 'problemas.gestionar', 'problemas.eliminar'];
-
-          // MIGRACIÓN #50 (09/09, pedido por Julio): "Problemas" y
-          // "Reportes por Áreas"/Comunicados se unieron en un solo módulo,
-          // "Reportes" (ver Public/reportes.html) -- esta tarjeta es ahora la
-          // única entrada a los dos, así que se muestra con cualquiera de
-          // los permisos que antes abrían cualquiera de los TRES módulos
-          // originales por separado (Problemas, Seguimiento de Producción,
-          // Reportes por Áreas).
-          const PERMISOS_REPORTES_GENERALES = PERMISOS_PROBLEMAS.some((p) => tienePermiso(p)) || tienePermiso('produccion.trazabilidad.ver') || tienePermiso('produccion.trazabilidad.gestionar') || tienePermiso('calidad.ver');
-          const PERMISOS_REPORTES_INFORMATIVOS = ['reportes.ver', 'reportes.crear', 'reportes.gestionar', 'reportes.eliminar'].some(p => tienePermiso(p));
-          const cardReportes = document.getElementById('cardReportes');
-          if (cardReportes) {
-            cardReportes.style.display = (PERMISOS_REPORTES_GENERALES || PERMISOS_REPORTES_INFORMATIVOS) ? 'flex' : 'none';
+            // 04/12/2026: con cualquier permiso de Muestreo (adentro solo salen
+            // las pestañas que se le dieron).
+            cardIso.style.display = ['iso2859.ver', 'iso2859.crear_lote', 'iso2859.muestrear', 'iso2859.cambiar_plan', 'iso2859.reportes', 'iso2859.gestion'].some(p => tienePermiso(p)) ? 'flex' : 'none';
           }
 
           const PERMISOS_CAJA_ROJA = ['caja_roja.registrar', 'caja_roja.ver', 'caja_roja.gestion'];
@@ -490,6 +828,88 @@
             cardLiberacion.style.display = PERMISOS_LIBERACION.some(p => tienePermiso(p)) ? 'flex' : 'none';
           }
 
+          const PERMISOS_SNC = ['snc.registrar', 'snc.ver', 'snc.gestion'];
+          const cardSnc = document.getElementById('cardSnc');
+          if (cardSnc) {
+            cardSnc.style.display = PERMISOS_SNC.some(p => tienePermiso(p)) ? 'flex' : 'none';
+            // Pendientes de seguimiento (MIGRACIÓN #69): verificaciones de
+            // eficacia próximas o vencidas y acciones vencidas. Al tocar la
+            // tarjeta con pendientes se abre la lista ya filtrada.
+            if (cardSnc.style.display !== 'none') {
+              fetch('/api/snc/seguimiento/resumen', { headers: { 'Authorization': 'Bearer ' + token } })
+                .then(r => (r.ok ? r.json() : null))
+                .then(sg => {
+                  pintarAvisosSnc(sg || null);
+                  if (!sg || !sg.snc) return;
+                  const partes = [];
+                  if (sg.verificaciones_vencidas) partes.push(`${sg.verificaciones_vencidas} verificación(es) vencida(s)`);
+                  if (sg.verificaciones_proximas) partes.push(`${sg.verificaciones_proximas} por verificar esta semana`);
+                  if (sg.acciones_vencidas) partes.push(`${sg.acciones_vencidas} acción(es) vencida(s)`);
+                  const aviso = document.createElement('span');
+                  aviso.className = 'card-aviso';
+                  aviso.innerHTML = `<i class="fa-solid fa-bell"></i>${sg.snc}`;
+                  aviso.title = 'Seguimiento: ' + partes.join(', ');
+                  aviso.setAttribute('aria-label', aviso.title);
+                  cardSnc.appendChild(aviso);
+                  cardSnc.href = 'snc.html?seguimiento=1';
+                })
+                .catch(() => pintarAvisosSnc(undefined));
+            }
+          }
+
+          const PERMISOS_INSPECCIONES = ['inspecciones.registrar', 'inspecciones.ver', 'inspecciones.gestion'];
+          const cardInspecciones = document.getElementById('cardInspecciones');
+          if (cardInspecciones) {
+            cardInspecciones.style.display = PERMISOS_INSPECCIONES.some(p => tienePermiso(p)) ? 'flex' : 'none';
+          }
+
+          const PERMISOS_FORMATOS = ['formatos.registrar', 'formatos.ver', 'formatos.gestion'];
+          const cardFormatos = document.getElementById('cardFormatos');
+          if (cardFormatos) {
+            cardFormatos.style.display = PERMISOS_FORMATOS.some(p => tienePermiso(p)) ? 'flex' : 'none';
+          }
+
+          const PERMISOS_INFORMATIVO = ['informativo.crear', 'informativo.ver'];
+          const cardInformativo = document.getElementById('cardInformativo');
+          if (cardInformativo) {
+            cardInformativo.style.display = PERMISOS_INFORMATIVO.some(p => tienePermiso(p)) ? 'flex' : 'none';
+          }
+
+          const PERMISOS_LOTES = ['lotes.consultar', 'lotes.actualizar'];
+          const cardLotes = document.getElementById('cardLotes');
+          if (cardLotes) {
+            cardLotes.style.display = PERMISOS_LOTES.some(p => tienePermiso(p)) ? 'flex' : 'none';
+          }
+
+          const PERMISOS_INVENTARIO = ['inventario.consultar', 'inventario.actualizar'];
+          const cardInventario = document.getElementById('cardInventario');
+          if (cardInventario) {
+            cardInventario.style.display = PERMISOS_INVENTARIO.some(p => tienePermiso(p)) ? 'flex' : 'none';
+          }
+
+          const PERMISOS_PNC = ['pnc.consultar', 'pnc.actualizar'];
+          const cardPnc = document.getElementById('cardPnc');
+          if (cardPnc) {
+            cardPnc.style.display = PERMISOS_PNC.some(p => tienePermiso(p)) ? 'flex' : 'none';
+          }
+
+          const PERMISOS_PRODUCCION = ['produccion.consultar', 'produccion.actualizar'];
+          const cardProduccionPlanta = document.getElementById('cardProduccionPlanta');
+          if (cardProduccionPlanta) {
+            cardProduccionPlanta.style.display = PERMISOS_PRODUCCION.some(p => tienePermiso(p)) ? 'flex' : 'none';
+          }
+
+          const cardTableroCalidad = document.getElementById('cardTableroCalidad');
+          if (cardTableroCalidad) {
+            cardTableroCalidad.style.display = tienePermiso('tablero_calidad.ver') ? 'flex' : 'none';
+          }
+
+          const PERMISOS_NOVEDADES = ['novedades.reportar', 'novedades.gestion'];
+          const cardNovedades = document.getElementById('cardNovedades');
+          if (cardNovedades) {
+            cardNovedades.style.display = PERMISOS_NOVEDADES.some(p => tienePermiso(p)) ? 'flex' : 'none';
+          }
+
           // Secciones como "Piezas Plásticas" o "Calidad" solo tienen
           // tarjetas con permiso propio (a diferencia de "Electrónica" o
           // "Reportes", que siempre muestran algo). Si a esta persona le
@@ -497,6 +917,7 @@
           // también el título de la sección — si no, queda un encabezado
           // "Piezas Plásticas" flotando sin nada debajo.
           actualizarSeccionesVisibles();
+          armarInicio();
           document.getElementById('mainPortal').style.visibility = '';
 
           // Si la persona no tiene acceso a ningún módulo aparte de SMD (por
@@ -507,12 +928,18 @@
           // ISO 2859 también terminaba saltándose el portal sin querer —
           // se completa la lista para que cualquier módulo aparte de SMD
           // mantenga a la persona en el portal.
-          const tieneOtroModulo = ['garantias.ver', 'garantias.dashboard', 'referencias.crear', 'referencias.editar', 'gestion.ver', 'whatsapp.bot.ver', 'metrologia.ver', 'metrologia.gestion', 'metrologia.crear_referencia', 'metrologia.versiones', 'iso2859.ver', 'iso2859.gestion', 'calidad.ver', 'valores_cableado.ver', 'produccion.trazabilidad.ver', 'produccion.trazabilidad.gestionar', 'reportes.ver', 'reportes.crear', 'reportes.gestionar', 'reportes.eliminar', 'problemas.ver', 'problemas.crear', 'problemas.gestionar', 'problemas.eliminar', 'caja_roja.registrar', 'caja_roja.ver', 'caja_roja.gestion', 'liberacion.registrar', 'liberacion.ver', 'liberacion.gestion']
+          const tieneOtroModulo = ['garantias.ver', 'garantias.crear', 'garantias.editar', 'garantias.eliminar', 'garantias.dashboard', 'garantias.importar', 'referencias.crear', 'referencias.editar', 'versiones.crear', 'referencias.eliminar', 'whatsapp.bot.ver', 'metrologia.ver', 'metrologia.gestion', 'metrologia.crear_referencia', 'metrologia.versiones', 'metrologia.editar_cotas', 'metrologia.eliminar_cotas', 'metrologia.auditoria', 'metrologia.tablero_maquinas', 'iso2859.ver', 'iso2859.crear_lote', 'iso2859.muestrear', 'iso2859.cambiar_plan', 'iso2859.reportes', 'iso2859.gestion', 'valores_cableado.ver', 'caja_roja.registrar', 'caja_roja.ver', 'caja_roja.gestion', 'liberacion.registrar', 'liberacion.ver', 'liberacion.gestion', 'snc.registrar', 'snc.ver', 'snc.gestion', 'novedades.reportar', 'novedades.gestion', 'inspecciones.registrar', 'inspecciones.ver', 'inspecciones.gestion', 'formatos.registrar', 'formatos.ver', 'formatos.gestion', 'informativo.crear', 'informativo.ver', 'lotes.consultar', 'lotes.actualizar', 'inventario.consultar', 'inventario.actualizar', 'pnc.consultar', 'pnc.actualizar', 'produccion.consultar', 'produccion.actualizar', 'tablero_calidad.ver']
             .some(p => tienePermiso(p));
-          if (!tieneOtroModulo) {
+          if (!tieneOtroModulo && tienePermiso('referencias.ver')) {
             location.href = 'smd.html';
             return;
           }
+
+          // Ninguna tarjeta visible (rol sin ningún módulo): se muestra el
+          // aviso en vez de un portal vacío.
+          const hayModulos = Array.from(document.querySelectorAll('.portal-card'))
+            .some(card => card.style.display !== 'none');
+          document.getElementById('portalSinModulos').style.display = hayModulos ? 'none' : 'block';
         } else {
           localStorage.removeItem('token');
           token = null;
@@ -569,6 +996,48 @@
       }
     }
 
+    // Cambio obligatorio de contraseña (POST /api/cambiar-contrasena). Al
+    // terminar, el servidor cierra todas las sesiones de la persona: se
+    // vuelve al inicio de sesión para entrar con la contraseña nueva.
+    async function cambiarContrasenaObligatoria() {
+      const actual = document.getElementById('ccActual').value;
+      const nueva = document.getElementById('ccNueva').value;
+      const confirmar = document.getElementById('ccConfirmar').value;
+      const err = document.getElementById('ccError');
+      const btn = document.getElementById('ccGuardar');
+      err.style.display = 'none';
+      const mostrar = (t) => { err.textContent = t; err.style.display = 'block'; };
+      if (!actual || !nueva || !confirmar) return mostrar('Completa los tres campos');
+      if (nueva.length < 8) return mostrar('La contraseña nueva debe tener al menos 8 caracteres');
+      if (nueva !== confirmar) return mostrar('La contraseña nueva y su confirmación no coinciden');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/cambiar-contrasena', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({ actual, nueva })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) return mostrar(data.error || 'No se pudo cambiar la contraseña');
+        localStorage.removeItem('token');
+        token = null;
+        ['ccActual', 'ccNueva', 'ccConfirmar', 'loginPass'].forEach(id => { document.getElementById(id).value = ''; });
+        document.getElementById('cambioClaveOverlay').style.display = 'none';
+        document.getElementById('loginOverlay').style.display = 'flex';
+        const info = document.getElementById('loginInfo');
+        info.textContent = data.mensaje || 'Contraseña actualizada. Inicia sesión con tu nueva contraseña.';
+        info.style.display = 'block';
+      } catch (e) {
+        mostrar('Error de conexión');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById('ccConfirmar').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') cambiarContrasenaObligatoria();
+    });
+
     async function doLogout() {
       if (token) {
         await fetch('/api/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token } });
@@ -581,6 +1050,270 @@
     document.getElementById('loginPass').addEventListener('keypress', (e) => {
       if (e.key === 'Enter') doLogin();
     });
+
+    // ====================================================================
+    // Inicio rediseñado (04/12/2026): menú de áreas, avisos y "Usados hace
+    // poco". Todo esto solo ordena y muestra lo que ya decidió checkSession
+    // con los permisos: no abre ni oculta módulos por su cuenta.
+    // ====================================================================
+    const CLAVE_RECIENTES = 'portalRecientes';
+    const CLAVE_VISTA = 'portalVista';
+    const MAX_MODULOS_SIN_MENU = 4;
+
+    function tarjetaVisible(card) {
+      return !!card && card.style.display !== 'none';
+    }
+
+    function prepararSaludo(data) {
+      const h = new Date().getHours();
+      const saludo = h < 12 ? 'Buenos días' : (h < 19 ? 'Buenas tardes' : 'Buenas noches');
+      const nombre = String((data && (data.nombre || data.usuario)) || '').trim().split(/\s+/)[0];
+      document.getElementById('saludoTexto').textContent = nombre ? `${saludo}, ${nombre}` : saludo;
+      const fecha = new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' });
+      document.getElementById('saludoFecha').textContent = fecha;
+    }
+
+    function leerRecientes() {
+      try {
+        const lista = JSON.parse(localStorage.getItem(CLAVE_RECIENTES) || '[]');
+        return Array.isArray(lista) ? lista.filter(id => typeof id === 'string') : [];
+      } catch (e) { return []; }
+    }
+
+    function guardarReciente(id) {
+      try {
+        const lista = leerRecientes().filter(x => x !== id);
+        lista.unshift(id);
+        localStorage.setItem(CLAVE_RECIENTES, JSON.stringify(lista.slice(0, 8)));
+      } catch (e) { /* sin acceso a localStorage: no pasa nada */ }
+    }
+
+    // 07/12/2026: se guardan hasta 8; el inicio muestra 4 (CSS) y la pestaña
+    // Recientes de la barra inferior los muestra todos.
+    function pintarRecientes() {
+      const cont = document.getElementById('recientesGrid');
+      const visibles = leerRecientes()
+        .map(id => document.getElementById(id))
+        .filter(tarjetaVisible)
+        .slice(0, 8);
+      if (!visibles.length) {
+        cont.innerHTML = '<p class="recientes-vacio">Aquí aparecerán los módulos que abras en este equipo.</p>';
+        return;
+      }
+      cont.innerHTML = '';
+      visibles.forEach(card => cont.appendChild(filaModulo(card)));
+    }
+
+    // Renglón de un módulo (icono, nombre, frase y flecha) a partir de su
+    // tarjeta. Lo usan "Usados hace poco" y Buscar módulo.
+    function filaModulo(card) {
+        const seccion = card.closest('.portal-section');
+        const a = document.createElement('a');
+        a.className = 'reciente';
+        a.href = card.getAttribute('href');
+        a.setAttribute('data-area', seccion ? seccion.dataset.area : '');
+        a.addEventListener('click', () => guardarReciente(card.id));
+        const ic = card.querySelector('.pc-ic').cloneNode(true);
+        const txt = document.createElement('span');
+        txt.className = 'reciente-txt';
+        const b = document.createElement('b');
+        b.textContent = card.querySelector('.pc-nombre').textContent;
+        const small = document.createElement('small');
+        small.textContent = card.querySelector('.pc-desc').textContent;
+        txt.append(b, small);
+        const flecha = document.createElement('i');
+        flecha.className = 'fa-solid fa-chevron-right';
+        flecha.setAttribute('aria-hidden', 'true');
+        flecha.style.color = '#9AA3B2';
+        a.append(ic, txt, flecha);
+        return a;
+    }
+
+    function mostrarVista(vista) {
+      const portal = document.getElementById('mainPortal');
+      const seccion = vista !== 'inicio' ? document.querySelector(`.portal-section[data-section="${vista}"]`) : null;
+      if (vista !== 'inicio' && (!seccion || seccion.style.display === 'none')) vista = 'inicio';
+      portal.classList.toggle('ver-inicio', vista === 'inicio');
+      portal.classList.toggle('ver-area', vista !== 'inicio');
+      document.querySelectorAll('.portal-section').forEach(s => s.classList.toggle('activa', s.dataset.section === vista));
+      document.querySelectorAll('.rail-btn').forEach(b => {
+        const activo = b.dataset.vista === vista;
+        b.classList.toggle('activo', activo);
+        if (activo) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      });
+      try { sessionStorage.setItem(CLAVE_VISTA, vista); } catch (e) { /* nada */ }
+    }
+
+    function armarInicio() {
+      const portal = document.getElementById('mainPortal');
+      const visibles = Array.from(document.querySelectorAll('.portal-card')).filter(tarjetaVisible);
+      const areasConModulos = new Set(visibles.map(c => c.closest('.portal-section').dataset.section));
+
+      // Botones del menú: solo las áreas que tienen algo para esta persona.
+      document.querySelectorAll('.rail-btn[data-area]').forEach(b => {
+        const n = visibles.filter(c => c.closest('.portal-section').dataset.section === b.dataset.area).length;
+        b.style.display = n ? '' : 'none';
+        b.querySelector('.rail-num').textContent = n || '';
+      });
+      armarCuadrosAreas(visibles);
+
+      // Regla acordada con Julio: 4 módulos o menos, o todos de una sola
+      // área → inicio sencillo, sin menú lateral.
+      const sencillo = visibles.length <= MAX_MODULOS_SIN_MENU || areasConModulos.size <= 1;
+      portal.classList.toggle('modo-sencillo', sencillo);
+      portal.classList.toggle('modo-menu', !sencillo);
+
+      pintarRecientes();
+
+      // Avisos: hoy solo Salidas no conformes los calcula. Si la persona no
+      // tiene ese módulo, el inicio dice que está al día.
+      const avisos = document.getElementById('avisosInicio');
+      if (tarjetaVisible(document.getElementById('cardSnc'))) {
+        avisos.innerHTML = '<p class="recientes-vacio">Revisando pendientes…</p>';
+      } else {
+        pintarAvisosSnc(null);
+      }
+      if (!visibles.length) avisos.innerHTML = '';
+
+      let vista = 'inicio';
+      try { vista = sessionStorage.getItem(CLAVE_VISTA) || 'inicio'; } catch (e) { /* nada */ }
+      mostrarVista(sencillo ? 'inicio' : vista);
+
+      // Barra inferior: vuelve a la pestaña en la que estaba (dentro de un
+      // área, la pestaña es Áreas).
+      let barra = 'inicio';
+      try { barra = sessionStorage.getItem(CLAVE_BARRA) || 'inicio'; } catch (e) { /* nada */ }
+      if (portal.classList.contains('ver-area')) barra = 'areas';
+      mostrarBarra(sencillo ? 'inicio' : barra, true);
+    }
+
+    // ====================================================================
+    // Barra inferior (celular y tablet, 07/12/2026). Solo cambia qué parte
+    // del inicio se ve; los módulos y sus permisos son los mismos de arriba.
+    // ====================================================================
+    const CLAVE_BARRA = 'portalBarra';
+    const PESTANAS_BARRA = ['inicio', 'areas', 'recientes', 'buscar'];
+
+    function mostrarBarra(destino, alCargar) {
+      const portal = document.getElementById('mainPortal');
+      if (!PESTANAS_BARRA.includes(destino)) destino = 'inicio';
+      PESTANAS_BARRA.forEach(v => portal.classList.toggle('bi-' + v, v === destino));
+      document.querySelectorAll('.bi-btn').forEach(b => {
+        const activo = b.dataset.bi === destino;
+        b.classList.toggle('activo', activo);
+        if (activo) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      });
+      if (destino === 'buscar') {
+        pintarBusqueda();
+        if (!alCargar) setTimeout(() => document.getElementById('buscarModulo').focus(), 30);
+      }
+      try { sessionStorage.setItem(CLAVE_BARRA, destino); } catch (e) { /* nada */ }
+      if (!alCargar) window.scrollTo(0, 0);
+    }
+
+    // Cuadros de áreas: uno por cada botón del menú lateral que esta persona
+    // ve (mismo icono, nombre, cantidad de módulos y aviso).
+    function armarCuadrosAreas(visibles) {
+      const grid = document.getElementById('areasGrid');
+      grid.innerHTML = '';
+      document.querySelectorAll('.rail-btn[data-area]').forEach(b => {
+        const area = b.dataset.area;
+        const n = visibles.filter(c => c.closest('.portal-section').dataset.section === area).length;
+        if (!n) return;
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'area-tile';
+        tile.setAttribute('data-area', area);
+        const ic = b.querySelector('.rail-ic').cloneNode(true);
+        const txt = document.createElement('span');
+        txt.className = 'area-tile-txt';
+        const nombre = document.createElement('b');
+        nombre.textContent = b.querySelector('.rail-txt').textContent;
+        const cuenta = document.createElement('small');
+        cuenta.textContent = n === 1 ? '1 módulo' : `${n} módulos`;
+        txt.append(nombre, cuenta);
+        const badge = b.querySelector('.rail-badge').cloneNode(true);
+        tile.append(ic, txt, badge);
+        tile.addEventListener('click', () => { mostrarVista(area); mostrarBarra('areas'); });
+        grid.appendChild(tile);
+      });
+    }
+
+    function normalizarTexto(t) {
+      return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    }
+
+    // Buscar módulo: entre las tarjetas que esta persona ve, por nombre o frase.
+    function pintarBusqueda() {
+      const cont = document.getElementById('buscarResultados');
+      const q = normalizarTexto(document.getElementById('buscarModulo').value);
+      const tarjetas = Array.from(document.querySelectorAll('.portal-card')).filter(tarjetaVisible)
+        .filter(card => !q || normalizarTexto(card.querySelector('.pc-nombre').textContent + ' ' + card.querySelector('.pc-desc').textContent).includes(q))
+        .sort((a, b) => a.querySelector('.pc-nombre').textContent.localeCompare(b.querySelector('.pc-nombre').textContent, 'es'));
+      cont.innerHTML = '';
+      if (!tarjetas.length) {
+        const p = document.createElement('p');
+        p.className = 'recientes-vacio';
+        p.textContent = 'Ningún módulo coincide. Prueba con otra palabra.';
+        cont.appendChild(p);
+        return;
+      }
+      tarjetas.forEach(card => cont.appendChild(filaModulo(card)));
+    }
+
+    // sg = respuesta de /api/snc/seguimiento/resumen; null = sin avisos que
+    // revisar; undefined = no se pudo consultar.
+    function pintarAvisosSnc(sg) {
+      const cont = document.getElementById('avisosInicio');
+      const sub = document.getElementById('saludoSub');
+      const badgeInicio = document.getElementById('railBadgeInicio');
+      // 04/12/2026: Salidas no conformes pasó al área Calidad en planta.
+      const badgeNc = document.querySelector('.rail-btn[data-area="planta"] .rail-badge');
+      if (sg === undefined) {
+        cont.innerHTML = '<p class="recientes-vacio">No se pudieron revisar los pendientes. Vuelve a cargar la página para intentarlo de nuevo.</p>';
+        return;
+      }
+      const items = [];
+      if (sg && sg.verificaciones_vencidas) items.push({ n: sg.verificaciones_vencidas, txt: sg.verificaciones_vencidas === 1 ? 'verificación de eficacia vencida' : 'verificaciones de eficacia vencidas', nivel: 'vencido' });
+      if (sg && sg.acciones_vencidas) items.push({ n: sg.acciones_vencidas, txt: sg.acciones_vencidas === 1 ? 'acción del plan vencida' : 'acciones del plan vencidas', nivel: 'vencido' });
+      if (sg && sg.verificaciones_proximas) items.push({ n: sg.verificaciones_proximas, txt: sg.verificaciones_proximas === 1 ? 'verificación por hacer esta semana' : 'verificaciones por hacer esta semana', nivel: 'semana' });
+      const total = (sg && sg.snc) || 0;
+      const badgeBarra = document.getElementById('biBadgeInicio');
+      const badgeCuadro = document.querySelector('.area-tile[data-area="planta"] .rail-badge');
+      [badgeInicio, badgeNc, badgeBarra, badgeCuadro].forEach(b => { if (b) { b.hidden = !total; b.textContent = total || ''; } });
+
+      if (!items.length) {
+        cont.innerHTML = `
+          <div class="aviso al-dia">
+            <span class="al-dia-ic"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
+            <div><strong>Todo al día</strong><span>No tienes pendientes en tus módulos. Si aparece algo, lo verás aquí primero.</span></div>
+          </div>`;
+        sub.textContent = 'No tienes pendientes. Buen turno.';
+        return;
+      }
+      cont.innerHTML = items.map(it => `
+        <a class="aviso" href="snc.html?seguimiento=1">
+          <span class="aviso-top">
+            <span class="aviso-mod"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>Salidas no conformes</span>
+            <span class="aviso-nivel ${it.nivel}"><i class="fa-solid ${it.nivel === 'vencido' ? 'fa-circle-exclamation' : 'fa-hourglass-half'}" aria-hidden="true"></i>${it.nivel === 'vencido' ? 'Vencido' : 'Esta semana'}</span>
+          </span>
+          <span class="aviso-titulo">${it.n} ${it.txt}</span>
+          <span class="aviso-pie"><span>En el seguimiento de SNC</span><span class="aviso-ir">Revisar<i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span></span>
+        </a>`).join('');
+      const vencidos = items.some(it => it.nivel === 'vencido');
+      sub.innerHTML = `Tienes <strong>${total} ${total === 1 ? 'pendiente' : 'pendientes'}</strong> en Salidas no conformes.${vencidos ? ' Empieza por los vencidos.' : ''}`;
+    }
+
+    document.querySelectorAll('.rail-btn').forEach(b => b.addEventListener('click', () => mostrarVista(b.dataset.vista)));
+    document.querySelectorAll('.bi-btn').forEach(b => b.addEventListener('click', () => { mostrarVista('inicio'); mostrarBarra(b.dataset.bi); }));
+    document.getElementById('volverAreas').addEventListener('click', () => { mostrarVista('inicio'); mostrarBarra('areas'); });
+    document.getElementById('buscarModulo').addEventListener('input', pintarBusqueda);
+    document.getElementById('buscarModulo').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const primero = document.querySelector('#buscarResultados .reciente');
+      if (primero) { e.preventDefault(); primero.click(); }
+    });
+    document.querySelectorAll('.portal-card').forEach(card => card.addEventListener('click', () => guardarReciente(card.id)));
 
     checkSession();
   </script>

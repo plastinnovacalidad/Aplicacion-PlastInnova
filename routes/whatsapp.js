@@ -1,6 +1,6 @@
 const express = require('express');
 const { validarToken, requerirPermiso } = require('../middleware/auth');
-const { asyncHandler } = require('../middleware/errores');
+const { asyncHandler, responderError } = require('../middleware/errores');
 const whatsappData = require('../data/whatsapp');
 const whatsappAlertas = require('../data/whatsappAlertas');
 const isoData = require('../data/iso2859');
@@ -92,7 +92,7 @@ router.post('/whatsapp/numeros', validarToken, requerirPermiso('whatsapp.bot.ges
     res.status(201).json({ success: true, id: result.lastID });
   } catch (e) {
     if (e.message.includes('UNIQUE')) return res.status(409).json({ error: 'Ya existe un número con ese identificador' });
-    res.status(500).json({ error: e.message });
+    responderError(req, res, e);
   }
 }));
 

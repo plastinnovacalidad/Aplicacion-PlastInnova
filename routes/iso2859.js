@@ -3,9 +3,34 @@ const express = require('express');
 const { validarToken, requerirPermiso, requerirPermisoAlternativo } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errores');
 const iso = require('../data/iso2859');
-const { calcularMuestreo, evaluarDecision, sugerirPlan } = require('../utils/iso2859');
+const { calcularPlan, evaluarDecision, sugerirPlan, normalizarNivel, NCA_VALIDOS, NIVELES, TIPOS_INSPECCION } = require('../utils/iso2859');
 const { registrarCambio } = require('../data/auditoria');
+const { generarImagenMuestreo, guardarImagenEnCarpeta } = require('../utils/imagenMuestreoIso');
+const { moverArchivo } = require('../utils/archivos');
+
+// Copia de la imagen del muestreo en la carpeta de formatos (5.Formato de
+// muestreo\Aceptados|Rechazados, 24/11/2026). Nunca hace fallar el registro:
+// devuelve { ok, ruta } o { ok: false, error } para avisar en pantalla.
+async function archivarImagenMuestreo(idMuestreo) {
+  try {
+    const muestreo = await iso.obtenerMuestreoConLote(idMuestreo);
+    if (!muestreo) return { ok: false, error: 'Muestreo no encontrado' };
+    const defectos = await iso.obtenerDefectosDeMuestreo(idMuestreo);
+    const ruta = await guardarImagenEnCarpeta(muestreo, defectos, moverArchivo);
+    return { ok: true, ruta };
+  } catch (e) {
+    console.error('⚠️ No se pudo guardar la imagen del muestreo', idMuestreo, 'en la carpeta de formatos:', e.message);
+    const ocupado = e.code === 'EBUSY' || e.code === 'EPERM';
+    return {
+      ok: false,
+      error: ocupado
+        ? 'La imagen está abierta en otro equipo o programa. Ciérrala y vuelve a intentar.'
+        : `No se pudo guardar en la carpeta de formatos (${e.code || e.message}). Revisa que la unidad P: esté conectada.`,
+    };
+  }
+}
 const whatsappService = require('../whatsapp_bot_service');
+const whatsappUsuario = require('../utils/whatsappUsuario');
 
 const router = express.Router();
 
@@ -35,9 +60,25 @@ router.get('/iso2859/areas', validarToken, puedeLeer, asyncHandler(async (req, r
   res.json(await iso.listarAreas(req.query.modulo));
 }));
 
+// 02/12/2026: la tabla única se revisa como máximo una vez por minuto y la
+// búsqueda es en memoria (ver data/iso2859.js). Si no aparece nada, se
+// revisa de una vez por si la referencia se acaba de cargar en la tabla única.
 router.get('/iso2859/catalogos/referencias', validarToken, puedeLeer, asyncHandler(async (req, res) => {
-  res.json(await iso.buscarReferencias((req.query.q || '').trim()));
+  const q = (req.query.q || '').trim();
+  await iso.sincronizarMaestroCadaMinuto();
+  let refs = await iso.buscarReferencias(q);
+  if (q && !refs.length) {
+    const r = await iso.sincronizarMaestro();
+    if (r && (r.agregadas || r.marcadas || r.renombradas)) refs = await iso.buscarReferencias(q);
+  }
+  res.json(refs);
 }));
+
+// Opciones válidas de la norma para los formularios (nivel, NCA y tipo de
+// inspección), para que la pantalla no tenga que repetir la lista.
+router.get('/iso2859/catalogos/opciones-plan', validarToken, puedeLeer, (req, res) => {
+  res.json({ niveles: NIVELES, ncas: NCA_VALIDOS, tipos: TIPOS_INSPECCION });
+});
 
 // A diferencia de la de arriba (catálogo completo, para elegir referencia
 // al CREAR un lote), estas dos alimentan el autocompletado de la pantalla
@@ -187,18 +228,79 @@ router.delete('/iso2859/catalogos/areas/:id', validarToken, puedeGestionarCatalo
   res.json({ success: true });
 }));
 
+// ---- Referencias ISO (MIGRACIÓN #58): las del maestro de Caja roja más las
+// antiguas. Se listan de a 100 con filtros y se cambian en bloque (plan,
+// tipo de inspección o estado), a una selección o a todo lo filtrado.
+const FILTROS_REFERENCIAS = (q) => ({
+  q: String(q.q || '').trim().slice(0, 100) || null,
+  prefijo: ['LAM', 'CIR', 'SUP', 'INY'].includes(q.prefijo) ? q.prefijo : null,
+  origen: ['maestro', 'otras'].includes(q.origen) ? q.origen : null,
+  plan: q.plan ? String(q.plan).slice(0, 100) : null,
+  tipo: TIPOS_INSPECCION.includes(q.tipo) ? q.tipo : null,
+  estado: ['Activo', 'Inactivo'].includes(q.estado) ? q.estado : null,
+});
+
+router.get('/iso2859/catalogos/referencias/admin', validarToken, puedeGestionarCatalogos, asyncHandler(async (req, res) => {
+  await iso.sincronizarMaestro();
+  res.json(await iso.listarReferenciasCatalogo({ ...FILTROS_REFERENCIAS(req.query), pagina: req.query.pagina }));
+}));
+
+router.put('/iso2859/catalogos/referencias/admin', validarToken, puedeGestionarCatalogos, asyncHandler(async (req, res) => {
+  const { nombres, filtro, cambios } = req.body || {};
+  const c = {};
+  if (cambios && cambios.tipo_producto) {
+    const plan = await iso.obtenerPlanPorProducto(String(cambios.tipo_producto));
+    if (!plan) return res.status(400).json({ error: 'Ese plan de muestreo no existe' });
+    c.tipo_producto = plan.producto;
+  }
+  if (cambios && cambios.tipo_inspeccion) {
+    if (!TIPOS_INSPECCION.includes(cambios.tipo_inspeccion)) return res.status(400).json({ error: 'Tipo de inspección inválido' });
+    c.tipo_inspeccion = cambios.tipo_inspeccion;
+  }
+  if (cambios && cambios.estado) {
+    if (!['Activo', 'Inactivo'].includes(cambios.estado)) return res.status(400).json({ error: 'Estado inválido' });
+    c.estado = cambios.estado;
+  }
+  if (!Object.keys(c).length) return res.status(400).json({ error: 'No hay cambios para aplicar' });
+  const lista = Array.isArray(nombres) ? nombres.map(String).filter(Boolean).slice(0, 30000) : null;
+  if (!lista && !filtro) return res.status(400).json({ error: 'Elige las referencias a cambiar' });
+  const cantidad = await iso.actualizarReferenciasCatalogo({ nombres: lista, filtro: lista ? null : FILTROS_REFERENCIAS(filtro || {}), cambios: c });
+  iso.invalidarCacheReferencias();
+  const que = Object.entries(c).map(([k, v]) => `${k === 'tipo_producto' ? 'plan' : k === 'tipo_inspeccion' ? 'tipo de inspección' : 'estado'} = ${v}`).join(', ');
+  await registrarCambio({
+    modulo: 'Catálogos', entidad: 'iso_referencias', entidadId: lista && lista.length === 1 ? lista[0] : null, accion: 'Edición',
+    detalle: `${cantidad} referencia(s) ISO cambiadas: ${que}.${lista ? (lista.length <= 5 ? ' ' + lista.join(', ') : '') : ' (todas las del filtro)'}`,
+    usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre,
+  });
+  res.json({ success: true, cantidad });
+}));
+
 router.get('/iso2859/catalogos/planes/admin/todos', validarToken, puedeGestionarCatalogos, asyncHandler(async (req, res) => {
   res.json(await iso.listarPlanesCatalogo());
 }));
 
+// MIGRACIÓN #58: el nivel y los NCA tienen que ser valores de la norma (son
+// los que usa el cálculo). Críticos: tolerancia cero (siempre 0).
+function validarValoresPlan(body) {
+  const nivel = normalizarNivel(body.nivel_inspeccion);
+  if (!body.nivel_inspeccion || !NIVELES.includes(nivel)) return { error: `Nivel de inspección inválido (${NIVELES.join(', ')})` };
+  const may = Number(body.nca_mayores), men = Number(body.nca_menores);
+  const valido = (v) => NCA_VALIDOS.some(x => Math.abs(x - v) < 1e-9);
+  if (!valido(may) || !valido(men)) return { error: `Los NCA deben ser valores de la norma (${NCA_VALIDOS.join(', ')})` };
+  return { nivel, may, men };
+}
+
 router.post('/iso2859/catalogos/planes', validarToken, puedeGestionarCatalogos, asyncHandler(async (req, res) => {
-  const { producto, nivel_inspeccion, nca_mayores, nca_menores, nca_criticos } = req.body;
-  if (!producto || !nivel_inspeccion) return res.status(400).json({ error: 'Producto y nivel de inspección son obligatorios' });
+  const { producto } = req.body;
+  if (!producto) return res.status(400).json({ error: 'El nombre del plan es obligatorio' });
+  const v = validarValoresPlan(req.body);
+  if (v.error) return res.status(400).json({ error: v.error });
+  const nivel_inspeccion = v.nivel;
   try {
-    await iso.crearPlanCatalogo(producto.trim(), nivel_inspeccion, Number(nca_mayores) || 0, Number(nca_menores) || 0, Number(nca_criticos) || 0);
+    await iso.crearPlanCatalogo(producto.trim(), v.nivel, v.may, v.men, 0);
     await registrarCambio({
       modulo: 'Catálogos', entidad: 'planes_muestreo', entidadId: producto, accion: 'Creación',
-      detalle: `Plan de muestreo para "${producto}" creado (nivel ${nivel_inspeccion}).`,
+      detalle: `Plan de muestreo "${producto}" creado (nivel ${nivel_inspeccion}, NCA mayores ${v.may}, menores ${v.men}, críticos tolerancia cero).`,
       usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre
     });
     res.json({ success: true });
@@ -209,18 +311,20 @@ router.post('/iso2859/catalogos/planes', validarToken, puedeGestionarCatalogos, 
 }));
 
 router.put('/iso2859/catalogos/planes/:producto', validarToken, puedeGestionarCatalogos, asyncHandler(async (req, res) => {
-  const { nivel_inspeccion, nca_mayores, nca_menores, nca_criticos } = req.body;
-  if (!nivel_inspeccion) return res.status(400).json({ error: 'Nivel de inspección es obligatorio' });
-  await iso.actualizarPlanCatalogo(req.params.producto, nivel_inspeccion, Number(nca_mayores) || 0, Number(nca_menores) || 0, Number(nca_criticos) || 0);
+  const v = validarValoresPlan(req.body);
+  if (v.error) return res.status(400).json({ error: v.error });
+  const nivel_inspeccion = v.nivel;
+  await iso.actualizarPlanCatalogo(req.params.producto, v.nivel, v.may, v.men, 0);
   await registrarCambio({
     modulo: 'Catálogos', entidad: 'planes_muestreo', entidadId: req.params.producto, accion: 'Edición',
-    detalle: `Plan de muestreo para "${req.params.producto}" editado (nivel ${nivel_inspeccion}).`,
+    detalle: `Plan de muestreo "${req.params.producto}" editado (nivel ${nivel_inspeccion}, NCA mayores ${v.may}, menores ${v.men}).`,
     usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre
   });
   res.json({ success: true });
 }));
 
 router.delete('/iso2859/catalogos/planes/:producto', validarToken, puedeGestionarCatalogos, asyncHandler(async (req, res) => {
+  if (req.params.producto === 'General') return res.status(400).json({ error: 'El plan "General" no se puede eliminar: es el que reciben las referencias nuevas del maestro.' });
   const uso = await iso.contarUsosDePlan(req.params.producto);
   if (uso.total > 0) {
     return res.status(409).json({
@@ -256,7 +360,7 @@ router.get('/iso2859/lotes/dashboard/resumen', validarToken, puedeLeer, asyncHan
 }));
 
 router.get('/iso2859/lotes/dashboard/tendencias', validarToken, puedeLeer, asyncHandler(async (req, res) => {
-  res.json(await iso.dashboardTendencias(parseInt(req.query.dias, 10) || 7));
+  res.json(await iso.dashboardTendencias(parseInt(req.query.dias, 10) || 7, req.query.modulo));
 }));
 
 router.get('/iso2859/lotes/dashboard/defectos-area', validarToken, puedeLeer, asyncHandler(async (req, res) => {
@@ -265,6 +369,11 @@ router.get('/iso2859/lotes/dashboard/defectos-area', validarToken, puedeLeer, as
 
 router.get('/iso2859/lotes/dashboard/bitacora', validarToken, puedeLeer, asyncHandler(async (req, res) => {
   res.json(await iso.dashboardBitacora());
+}));
+
+// Dashboard único (MIGRACIÓN #59): auditorías finales, sin separar origen.
+router.get('/iso2859/lotes/dashboard/general', validarToken, puedeLeer, asyncHandler(async (req, res) => {
+  res.json(await iso.dashboardGeneral());
 }));
 
 router.get('/iso2859/lotes/dashboard/lotes-activos', validarToken, puedeLeer, asyncHandler(async (req, res) => {
@@ -329,7 +438,11 @@ router.post('/iso2859/lotes/:id/tratamiento', validarToken, puedeMuestrear, asyn
     detalle: `Lote ${req.params.id} cambiado a "${tratamiento}" (venía Rechazado). Motivo: ${req.body.motivo.trim()}`,
     usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre
   });
-  res.json({ ok: true, estado_final: tratamiento });
+  // La imagen de la última auditoría del lote se vuelve a generar con el
+  // tratamiento y se renombra en la carpeta de formatos.
+  const ultimo = await iso.ultimoMuestreoFinal(req.params.id);
+  const carpeta = ultimo ? await archivarImagenMuestreo(ultimo) : null;
+  res.json({ ok: true, estado_final: tratamiento, carpeta });
 }));
 
 router.get('/iso2859/lotes', validarToken, puedeLeer, asyncHandler(async (req, res) => {
@@ -341,6 +454,12 @@ router.post('/iso2859/muestreos', validarToken, puedeMuestrear, asyncHandler(asy
   const { id_lote, tipo, cantidad_muestreada, observaciones, defectos, turno, area, operario, piezas_reclasificadas, piezas_reparadas, piezas_rechazadas } = req.body;
   if (!id_lote || !tipo || !cantidad_muestreada) {
     return res.status(400).json({ error: 'id_lote, tipo y cantidad_muestreada son obligatorios' });
+  }
+  // MIGRACIÓN #59 (24/11/2026, pedido por Julio): solo hay un tipo de
+  // muestreo, la Auditoría Final ISO 2859-1. Primera pieza y En proceso ya
+  // no se registran (los viejos eran de prueba y se borraron en la #60).
+  if (tipo !== 'Final') {
+    return res.status(400).json({ error: 'Solo se registran auditorías finales ISO 2859-1' });
   }
 
   // "En Proceso" es el único tipo que pregunta qué se hizo con las piezas
@@ -371,7 +490,11 @@ router.post('/iso2859/muestreos', validarToken, puedeMuestrear, asyncHandler(asy
   const analista = req.usuario.nombre || req.usuario.usuario;
 
   let decisionFinal;
+  let planUsado = null;
   if (tipo === 'Final') {
+    // MIGRACIÓN #58: plan de la norma según la referencia (nivel, NCA y tipo
+    // de inspección). Se guarda con el muestreo.
+    planUsado = calcularPlan(lote.cantidad_total, await iso.planDeReferencia(lote.referencia));
     if (defectos && defectos.length > 0) {
       // La severidad que cuenta aquí es la que declaró el formulario de
       // Auditoría Final (en qué columna —Críticos/Mayores/Menores— el
@@ -406,8 +529,7 @@ router.post('/iso2859/muestreos', validarToken, puedeMuestrear, asyncHandler(asy
         else men += cant;
       });
 
-      const planIso = calcularMuestreo(lote.cantidad_total);
-      decisionFinal = evaluarDecision(crit, may, men, planIso);
+      decisionFinal = evaluarDecision(crit, may, men, planUsado);
     } else {
       decisionFinal = 'Aceptado';
     }
@@ -422,9 +544,25 @@ router.post('/iso2859/muestreos', validarToken, puedeMuestrear, asyncHandler(asy
   // encontradas en ese muestreo, ya validado arriba que sumen el total de
   // hallazgos), pero se guardan tal cual vengan — si no vienen,
   // crearMuestreo ya las deja en 0 por defecto.
+  // No conformes y criticidad (la más alta de los defectos), para el
+  // historial con el formato de Julio.
+  const listaDef = defectos || [];
+  const noConformes = listaDef.reduce((s, d) => s + (parseInt(d.cantidad, 10) || 1), 0);
+  let criticidad = null;
+  if (listaDef.length) {
+    const sinSev = listaDef.filter(d => !d.severidad).map(d => d.codigo);
+    const sevCat = {};
+    if (sinSev.length) (await iso.obtenerSeveridadesDefectos(sinSev)).forEach(d => { sevCat[d.codigo] = d.severidad; });
+    const sevs = listaDef.map(d => d.severidad || sevCat[d.codigo] || 'Menor');
+    criticidad = sevs.includes('Crítico') ? 'Crítico' : sevs.includes('Mayor') ? 'Mayor' : 'Menor';
+  }
+
   const idMuestreo = await iso.crearMuestreo({
     id_lote, tipo, analista, cantidad_muestreada, decision: decisionFinal,
     observaciones, turno, area, operario, defectos,
+    plan: planUsado,
+    resumen: { no_conformes: noConformes, criticidad },
+    cantidad_lote: lote.cantidad_total,
     piezas_reclasificadas: parseInt(piezas_reclasificadas, 10) || 0,
     piezas_reparadas: parseInt(piezas_reparadas, 10) || 0,
     piezas_rechazadas: parseInt(piezas_rechazadas, 10) || 0,
@@ -432,7 +570,9 @@ router.post('/iso2859/muestreos', validarToken, puedeMuestrear, asyncHandler(asy
 
   if (tipo === 'Final') {
     let estado = decisionFinal;
-    if (lote.modulo === 'Recepcion' && decisionFinal === 'Aceptado') {
+    // Antes esto solo se revisaba en Recepción, que nunca tiene muestreos En
+    // Proceso (MIGRACIÓN #58): ahora aplica a cualquier lote con alertas.
+    if (decisionFinal === 'Aceptado') {
       const { alertas } = await iso.contarAlertasEnProceso(id_lote);
       if (alertas > 0) estado = 'Aceptado_con_obs';
     }
@@ -457,13 +597,70 @@ router.post('/iso2859/muestreos', validarToken, puedeMuestrear, asyncHandler(asy
     );
   }
 
-  res.json({ id_muestreo: idMuestreo, decision: decisionFinal });
+  const carpeta = await archivarImagenMuestreo(idMuestreo);
+  // 02/12/2026: la imagen del muestreo se le manda por WhatsApp a quien lo
+  // guardó (por detrás; el registro no depende de esto).
+  const whatsapp = await whatsappUsuario.enviarEnSegundoPlano(req.usuario, () => archivoImagenMuestreo(idMuestreo),
+    pieMuestreo({ referencia: lote.referencia, id_lote }, decisionFinal), `Imagen del muestreo ${idMuestreo}`);
+  res.json({ id_muestreo: idMuestreo, decision: decisionFinal, carpeta, whatsapp });
 }));
 
+// ---- WhatsApp (02/12/2026) ----
+// Pie: "REFERENCIA - Lote X - ACEPTADO".
+function pieMuestreo(m, decision) {
+  return [m.referencia, m.id_lote != null ? `Lote ${m.id_lote}` : '', decision ? String(decision).toUpperCase() : ''].filter(Boolean).join(' - ');
+}
+async function archivoImagenMuestreo(id) {
+  const muestreo = await iso.obtenerMuestreoConLote(id);
+  if (!muestreo) throw new Error('Muestreo no encontrado');
+  const defectos = await iso.obtenerDefectosDeMuestreo(id);
+  const buffer = await generarImagenMuestreo(muestreo, defectos);
+  const nombre = `muestreo_${String(muestreo.id_lote).replace(/[^A-Za-z0-9_-]+/g, '_')}_${id}.png`;
+  return { buffer, mimetype: 'image/png', nombre, muestreo };
+}
+
+// Botón "Enviar a mi WhatsApp" de la imagen del muestreo (resultado e
+// Historial). Lo puede usar cualquiera con acceso al módulo (como la imagen).
+router.post('/iso2859/muestreos/:id/whatsapp', validarToken, puedeLeer, asyncHandler(async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!id) return res.status(400).json({ error: 'Muestreo inválido' });
+  let archivo;
+  try { archivo = await archivoImagenMuestreo(id); } catch (e) { return res.status(404).json({ error: 'Muestreo no encontrado' }); }
+  const m = archivo.muestreo;
+  const r = await whatsappUsuario.enviarAhora(req.usuario, { buffer: archivo.buffer, mimetype: archivo.mimetype, nombre: archivo.nombre },
+    pieMuestreo(m, m.decision));
+  if (!r.enviado) return res.status(r.sinTelefono ? 400 : 503).json({ error: r.motivo || 'No se pudo enviar por WhatsApp' });
+  res.json({ success: true });
+}));
+
+// Reintento manual de la copia en la carpeta de formatos (si P: estaba
+// desconectada o el archivo abierto).
+router.post('/iso2859/muestreos/:id/guardar-imagen', validarToken, puedeMuestrear, asyncHandler(async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!id) return res.status(400).json({ error: 'Muestreo inválido' });
+  const r = await archivarImagenMuestreo(id);
+  if (!r.ok) return res.status(r.error === 'Muestreo no encontrado' ? 404 : 500).json({ error: r.error });
+  res.json({ success: true, ruta: r.ruta });
+}));
+
+// Con `referencia`, usa el plan de esa referencia (nivel, NCA y tipo de
+// inspección); sin ella, el plan 'General'.
 router.post('/iso2859/muestreos/calcular-iso', validarToken, puedeCalcular, asyncHandler(async (req, res) => {
   const cantidadLote = parseInt(req.body.cantidad_lote, 10);
   if (!cantidadLote || cantidadLote <= 0) return res.status(400).json({ error: 'cantidad_lote inválida' });
-  res.json(calcularMuestreo(cantidadLote));
+  const ref = String(req.body.referencia || '').trim();
+  const planRef = await iso.planDeReferencia(ref);
+  res.json({ ...calcularPlan(cantidadLote, planRef), plan: planRef.plan, referencia: ref || null });
+}));
+
+// Historial con el formato de Julio (un renglón por muestreo).
+router.get('/iso2859/muestreos/historial', validarToken, puedeLeer, asyncHandler(async (req, res) => {
+  const fecha = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : null);
+  res.json(await iso.listarMuestreosHistorial({
+    modulo: req.query.modulo, tipo: ['Primera_Pieza', 'En_Proceso', 'Final'].includes(req.query.tipo) ? req.query.tipo : null,
+    desde: fecha(req.query.desde), hasta: fecha(req.query.hasta), q: String(req.query.q || '').trim().slice(0, 100) || null,
+    limit: req.query.limit,
+  }));
 }));
 
 router.get('/iso2859/muestreos/sugerencia-plan/:referencia', validarToken, puedeSugerirPlan, asyncHandler(async (req, res) => {
@@ -476,11 +673,12 @@ router.post('/iso2859/muestreos/cambiar-plan', validarToken, puedeCambiarPlan, a
   if (!referencia || !plan_nuevo || !justificacion) {
     return res.status(400).json({ error: 'referencia, plan_nuevo y justificacion son obligatorios' });
   }
+  if (!TIPOS_INSPECCION.includes(plan_nuevo)) return res.status(400).json({ error: 'Tipo de inspección inválido' });
   const analista = req.usuario.nombre || req.usuario.usuario;
   const resultado = await iso.cambiarPlan({ referencia, plan_nuevo, justificacion, analista });
   await registrarCambio({
     modulo: 'Muestreos ISO 2859', entidad: 'iso_planes_muestreo (por referencia)', entidadId: referencia, accion: 'Edición',
-    detalle: `Plan de "${referencia}" cambiado de "${resultado.plan_anterior}" a "${resultado.plan_nuevo}". Justificación: ${justificacion}`,
+    detalle: `Tipo de inspección de "${referencia}" cambiado de "${resultado.plan_anterior}" a "${resultado.plan_nuevo}". Justificación: ${justificacion}`,
     usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre
   });
   res.json({ ok: true, ...resultado });
@@ -524,6 +722,23 @@ function calcularCriticidad(muestreo, defectos) {
   return { criticidad, totalDefectos };
 }
 
+// Imagen para compartir (PNG vertical 1080 px, opción A, 24/11/2026). La
+// puede sacar cualquiera con acceso al módulo (también el inspector que
+// acaba de hacer el muestreo, que no siempre tiene permiso de Reportes).
+router.get('/iso2859/reportes/imagen/:id', validarToken, puedeLeer, asyncHandler(async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!id) return res.status(400).json({ error: 'Muestreo inválido' });
+  const muestreo = await iso.obtenerMuestreoConLote(id);
+  if (!muestreo) return res.status(404).json({ error: 'Muestreo no encontrado' });
+  const defectos = await iso.obtenerDefectosDeMuestreo(id);
+  const png = await generarImagenMuestreo(muestreo, defectos);
+  const nombre = `muestreo_${String(muestreo.id_lote).replace(/[^A-Za-z0-9_-]+/g, '_')}_${id}.png`;
+  res.set('Content-Type', 'image/png');
+  res.set('Content-Disposition', `inline; filename="${nombre}"`);
+  res.set('Cache-Control', 'no-store');
+  res.send(png);
+}));
+
 router.get('/iso2859/reportes/operativo/:id', validarToken, puedeVerReportes, asyncHandler(async (req, res) => {
   const id = req.params.id;
   const muestreo = await iso.obtenerMuestreoConLote(id);
@@ -558,7 +773,13 @@ router.get('/iso2859/reportes/operativo/:id', validarToken, puedeVerReportes, as
     { label: 'Lote', value: muestreo.id_lote },
     { label: 'Referencia', value: muestreo.referencia },
     { label: 'Tipo de Muestreo', value: (muestreo.tipo || '').replace('_', ' ') },
-    { label: 'Cantidad Lote', value: muestreo.cantidad_total },
+    { label: 'Cantidad Lote', value: muestreo.cantidad_lote != null ? muestreo.cantidad_lote : muestreo.cantidad_total },
+    ...(muestreo.letra ? [
+      { label: 'Plan / Tipo inspección', value: `${muestreo.plan_muestreo || 'Simple'}  ·  ${muestreo.tipo_inspeccion || 'Normal'}` },
+      { label: 'Nivel / Letra / Muestra', value: `${muestreo.nivel_inspeccion || '-'}  ·  ${muestreo.letra}  ·  n = ${muestreo.muestra_tabla}` },
+      { label: 'NCA (crít. / may. / men.)', value: `Tolerancia cero  ·  ${Number(muestreo.nca_mayores).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 3 })}  ·  ${Number(muestreo.nca_menores).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 3 })}` },
+      { label: 'Ac / Re', value: `Crít. ${muestreo.ac_critico}/${muestreo.re_critico}  ·  May. ${muestreo.ac_mayor}/${muestreo.re_mayor}  ·  Men. ${muestreo.ac_menor}/${muestreo.re_menor}` },
+    ] : []),
     { label: 'Cantidad Muestra', value: muestreo.cantidad_muestreada },
     { label: 'Cantidad No Conforme', value: totalDefectos },
     { label: '% No Conforme', value: porcentaje },

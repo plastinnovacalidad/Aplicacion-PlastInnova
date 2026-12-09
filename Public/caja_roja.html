@@ -86,7 +86,7 @@
               <button type="button" class="cr-limpiar" id="crLimpiar" title="Borrar búsqueda" aria-label="Borrar búsqueda"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="cr-maestro-vacio" id="crMaestroVacio" style="display:none;">
-              <i class="fa-solid fa-circle-info"></i> Todavía no hay maestro de referencias en esta tablet. Conéctate al servidor una vez para descargarlo.
+              <i class="fa-solid fa-circle-info"></i> Todavía no hay referencias en esta tablet. Conéctate al servidor una vez para descargarlas.
             </div>
 
             <div id="crPasos"></div>
@@ -94,12 +94,12 @@
             <div class="cr-final" id="crFinal" style="display:none;">
               <div class="cr-final-ref" id="crFinalRef"></div>
               <label class="cr-campo">
-                <span>Lote <em>*</em></span>
-                <input type="text" id="crLote" autocomplete="off" autocapitalize="characters" spellcheck="false">
-              </label>
-              <label class="cr-campo">
                 <span>Cantidad <em>*</em></span>
                 <input type="number" id="crCantidad" min="1" step="1" inputmode="numeric">
+              </label>
+              <label class="cr-campo">
+                <span>Lote</span>
+                <input type="text" id="crLote" autocomplete="off" autocapitalize="characters" spellcheck="false">
               </label>
               <div class="cr-error" id="crErrorRegistro"></div>
               <button type="button" class="cr-btn cr-btn-cta" id="crBtnRegistrar"><i class="fa-solid fa-check"></i> Registrar</button>
@@ -162,11 +162,11 @@
 
         <div class="cr-maestro" id="crMaestroGestion" style="display:none;">
           <div>
-            <strong><i class="fa-solid fa-database"></i> Maestro de referencias</strong>
+            <strong><i class="fa-solid fa-database"></i> Referencias del ERP</strong>
             <span id="crMaestroInfo"></span>
           </div>
-          <button type="button" class="cr-btn cr-btn-sec" id="crBtnMaestro"><i class="fa-solid fa-file-arrow-up"></i> Cargar maestro (CSV)</button>
-          <input type="file" id="crArchivoMaestro" accept=".csv,text/csv" style="display:none;">
+          <!-- 30/11/2026: las referencias salen de la tabla única; se cargan en Gestión -> Referencias. -->
+          <span class="cr-maestro-nota"><i class="fa-solid fa-circle-info"></i> Se actualizan al cargar el CSV del ERP en Gestión → Referencias.</span>
         </div>
       </section>
 
@@ -193,6 +193,7 @@
             </select>
           </label>
           <div class="cr-filtros-botones">
+            <button type="button" class="cr-btn cr-btn-pri" id="crBtnResumenPdf"><i class="fa-brands fa-whatsapp"></i> Resumen PDF a mi WhatsApp</button>
             <button type="button" class="cr-btn cr-btn-sec" id="crBtnImprimir"><i class="fa-solid fa-print"></i> Imprimir</button>
           </div>
         </div>
@@ -211,21 +212,39 @@
               <span class="cr-kpi-label">Piezas a caja roja</span>
               <strong class="cr-kpi-valor" id="crKpiPiezas">—</strong>
               <span class="cr-kpi-sub" id="crKpiComparacion"></span>
+              <span class="cr-kpi-sub" id="crKpiPromedio"></span>
             </div>
             <div class="cr-kpi">
               <span class="cr-kpi-label">Registros</span>
               <strong class="cr-kpi-valor" id="crKpiRegistros">—</strong>
+              <span class="cr-kpi-sub" id="crKpiRegistrosVar"></span>
               <span class="cr-kpi-sub" id="crKpiLotes"></span>
             </div>
             <div class="cr-kpi">
               <span class="cr-kpi-label">Referencias distintas</span>
               <strong class="cr-kpi-valor" id="crKpiRefs">—</strong>
+              <span class="cr-kpi-sub" id="crKpiRefsVar"></span>
               <span class="cr-kpi-sub" id="crKpiTopRef"></span>
             </div>
             <div class="cr-kpi">
               <span class="cr-kpi-label">Fábrica con más piezas</span>
               <strong class="cr-kpi-valor cr-kpi-texto" id="crKpiFabrica">—</strong>
               <span class="cr-kpi-sub" id="crKpiFabricaSub"></span>
+            </div>
+          </div>
+
+          <!-- 27/11/2026 (pedido por Julio): tendencia de 8 semanas y "qué cambió" -->
+          <div class="cr-rep-grid cr-rep-grid-tend">
+            <div class="cr-rep-card">
+              <div class="cr-rep-card-titulo">
+                <h3>Piezas a caja roja · últimas 8 semanas</h3>
+              </div>
+              <div class="cr-tend-leyenda" id="crTendLeyenda"></div>
+              <div class="cr-tend" id="crGrafTendencia"></div>
+            </div>
+            <div class="cr-rep-card">
+              <h3>Qué cambió frente a la semana anterior</h3>
+              <ul class="cr-hallazgos" id="crHallazgos"></ul>
             </div>
           </div>
 
@@ -248,7 +267,7 @@
             <div class="cr-tabla-wrap cr-tabla-plana">
               <table class="cr-tabla cr-tabla-top">
                 <thead>
-                  <tr><th class="num">#</th><th>Referencia</th><th>Descripción</th><th class="cr-col-barra">Piezas</th><th class="num">% del total</th><th class="num">Registros</th><th class="num">Lotes</th></tr>
+                  <tr><th class="num">#</th><th>Referencia</th><th>Descripción</th><th class="cr-col-barra">Piezas</th><th class="num">Sem. ant.</th><th class="num">Variación</th><th class="num">% del total</th><th class="num" title="Porcentaje acumulado (Pareto)">% acum.</th><th class="num">Registros</th><th class="num">Lotes</th></tr>
                 </thead>
                 <tbody id="crRepTopCuerpo"></tbody>
               </table>
@@ -267,6 +286,53 @@
         </div>
       </section>
 
+    </div>
+  </div>
+
+  <!-- MIGRACIÓN #64 (26/11/2026): editar un registro ya cargado. -->
+  <div class="cr-modal" id="crModalEditar" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="crEdTitulo">
+    <div class="cr-modal-panel">
+      <div class="cr-modal-cab">
+        <h3 id="crEdTitulo"><i class="fa-solid fa-pen"></i> Editar registro</h3>
+        <button type="button" class="cr-btn-icono cr-btn-cerrar" id="crEdCerrar" title="Cerrar" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="cr-ed-info" id="crEdInfo"></div>
+      <div class="cr-ed-fila">
+        <label class="cr-campo">
+          <span>Fecha <em>*</em></span>
+          <input type="date" id="crEdFecha">
+        </label>
+        <label class="cr-campo">
+          <span>Área <em>*</em></span>
+          <select id="crEdArea">
+            <option>Fábrica 1</option>
+            <option>Fábrica 2</option>
+            <option>Fábrica 3</option>
+            <option>Fábrica 4</option>
+          </select>
+        </label>
+      </div>
+      <div class="cr-campo">
+        <span>Referencia <em>*</em></span>
+        <div class="cr-ed-ref" id="crEdRefSel"></div>
+        <input type="text" id="crEdBuscar" placeholder="Para cambiarla, escribe el número, p. ej. 1060" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <div class="cr-ed-lista" id="crEdLista"></div>
+      </div>
+      <div class="cr-ed-fila">
+        <label class="cr-campo">
+          <span>Cantidad <em>*</em></span>
+          <input type="number" id="crEdCantidad" min="1" step="1" inputmode="numeric">
+        </label>
+        <label class="cr-campo">
+          <span>Lote</span>
+          <input type="text" id="crEdLote" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        </label>
+      </div>
+      <div class="cr-error" id="crEdError"></div>
+      <div class="cr-modal-pie">
+        <button type="button" class="cr-btn cr-btn-sec" id="crEdCancelar">Cancelar</button>
+        <button type="button" class="cr-btn cr-btn-pri" id="crEdGuardar"><i class="fa-solid fa-check"></i> Guardar cambios</button>
+      </div>
     </div>
   </div>
 

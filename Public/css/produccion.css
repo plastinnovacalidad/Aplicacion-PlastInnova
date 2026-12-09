@@ -1,0 +1,26 @@
+/* ========================================================================
+   Producción (05/12/2026, pedido por Julio). Usa la misma base visual que
+   Productos no conformes (css/lotes_directo.css + css/pnc.css); aquí solo
+   va lo propio de este módulo. Design system Plast Innova.
+   ======================================================================== */
+.pd-chip-final { color: var(--lt-muted); }
+.pd-chip-final i { color: #00703a; }
+.pn-finales { flex: 2 1 320px; margin: 0; font-size: 12px; line-height: 1.5; }
+.pn-finales b { color: var(--lt-titulo); font-weight: 600; }
+.pd-aviso-cant { margin: -6px 0 6px; }
+.pn-tabla-din td.pd-bajo, .pn-tabla td.pd-bajo { color: #b00000; font-weight: 600; }
+.pd-kpis-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pd-pct-grande { color: #b00000 !important; }
+.pd-barra-nc { background: #df0000; }
+.pd-nc-ref { margin-top: 14px; }
+.pd-nc-ref header p { font-size: 12px; color: var(--lt-muted); margin: 2px 0 10px; }
+/* En la tabla por referencia no hay columna "#": la referencia queda fija desde el borde. */
+.pn-tabla-din .pd-sin-fijo, .pd-nc-ref .pn-tabla-din thead .pn-col-nombre { left: 0; }
+@media (max-width: 820px) {
+  .pd-kpis-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .pd-kpis-3 { grid-template-columns: minmax(0, 1fr); }
+}
+/* Con 5 pestañas, en tablet el selector Barras/Gráficas baja de línea: queda a la derecha. */
+.pn-barra-tabs .pn-vista { margin-left: auto; }

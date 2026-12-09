@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Salidas no conformes - Calidad & Circuitos SMD</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/comun.css">
+  <link rel="stylesheet" href="css/snc.css">
+</head>
+<body>
+
+  <!-- Salidas No Conformes (MIGRACIÓN #61, 24/11/2026, pedido por Julio):
+       registro en planta, tratamiento, espina de pescado (6M) con ideas sin
+       límite, posibles soluciones por idea, plan de acción, verificación y
+       firmas. Lógica en js/snc/app.js; backend en routes/snc.js. -->
+
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <img src="/marca/logo-vertical.png" alt="Plast Innova" class="login-logo">
+      <h2><i class="fa-solid fa-triangle-exclamation"></i> Salidas no conformes</h2>
+      <input type="text" id="loginUser" placeholder="Usuario" autocomplete="username">
+      <input type="password" id="loginPass" placeholder="Contraseña" autocomplete="current-password">
+      <button onclick="doLogin()">Iniciar Sesión</button>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
+
+  <div class="header" id="appHeader" style="display:none;">
+    <div class="header-brand">
+      <img src="/marca/logo-horizontal-ng.png" alt="Plast Innova" class="header-logo">
+      <div>
+        <h1><i class="fa-solid fa-triangle-exclamation"></i> Salidas no conformes</h1>
+        <p>Registro, análisis de causas y plan de acción</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span id="userNameDisplay">Usuario</span>
+      <a href="index.html" class="btn-header" id="btnVolverPortal"><i class="fa-solid fa-arrow-left"></i> Volver al Portal</a>
+      <button class="btn-logout" onclick="doLogout()">Cerrar Sesión</button>
+    </div>
+  </div>
+
+  <div id="appMain" style="display:none;">
+    <div class="sn-app">
+      <div class="tabs sn-tabs">
+        <button type="button" class="tab-btn" data-vista="nueva" id="snTabNueva"><i class="fa-solid fa-plus"></i> Nueva SNC</button>
+        <button type="button" class="tab-btn" data-vista="lista" id="snTabLista"><i class="fa-solid fa-table-list"></i> Registros</button>
+        <button type="button" class="tab-btn" data-vista="causas" id="snTabCausas"><i class="fa-solid fa-star"></i> Causas raíz</button>
+        <button type="button" class="tab-btn" data-vista="acciones" id="snTabAcciones"><i class="fa-solid fa-list-check"></i> Soluciones y acciones</button>
+        <button type="button" class="tab-btn" data-vista="verificaciones" id="snTabVerif"><i class="fa-solid fa-calendar-check"></i> Verificaciones</button>
+      </div>
+      <div id="snVista"></div>
+    </div>
+  </div>
+
+  <!-- Visor de foto original -->
+  <div class="sn-visor" id="snVisor" style="display:none;" role="dialog" aria-modal="true" aria-label="Foto en tamaño original">
+    <div class="sn-visor-barra">
+      <span id="snVisorTitulo"></span>
+      <button type="button" class="sn-btn-visor" id="snVisorCerrar" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="sn-visor-area"><img id="snVisorImg" alt=""></div>
+  </div>
+
+  <!-- Firma -->
+  <div class="sn-modal-fondo" id="snFirmaModal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="snFirmaTitulo">
+    <div class="sn-modal">
+      <h2 id="snFirmaTitulo"><i class="fa-solid fa-signature"></i> Agregar firma</h2>
+      <div class="sn-grid sn-g3">
+        <label class="sn-campo">Rol
+          <select id="snFirmaRol"><option value="Calidad">Calidad</option><option value="Implicado">Implicado</option></select>
+        </label>
+        <label class="sn-campo"><span>Nombre <em>*</em></span><input type="text" id="snFirmaNombre" maxlength="200"></label>
+        <label class="sn-campo">Cargo o área<input type="text" id="snFirmaCargo" maxlength="200" placeholder="Opcional"></label>
+      </div>
+      <div class="sn-firma-lienzo"><canvas id="snFirmaCanvas" width="900" height="300" aria-label="Firma con el dedo o el mouse"></canvas><span class="sn-firma-guia">Firma aquí</span></div>
+      <div class="sn-modal-pie">
+        <button type="button" class="sn-btn sn-btn-sec" id="snFirmaBorrar"><i class="fa-solid fa-eraser"></i> Borrar</button>
+        <span class="sn-espacio"></span>
+        <button type="button" class="sn-btn sn-btn-sec" id="snFirmaCancelar">Cancelar</button>
+        <button type="button" class="sn-btn sn-btn-pri" id="snFirmaGuardar"><i class="fa-solid fa-check"></i> Guardar firma</button>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="snArchivoFoto" accept="image/*" multiple style="display:none;">
+  <div class="sn-toast" id="snToast"></div>
+
+  <script src="js/comun.js"></script>
+  <script src="js/snc/app.js"></script>
+</body>
+</html>

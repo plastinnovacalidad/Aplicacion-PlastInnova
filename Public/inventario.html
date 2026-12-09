@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inventario de almacenes - Calidad & Circuitos SMD</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/comun.css">
+  <!-- Usa la base visual de Consulta de lotes (botones, tarjetas, estado,
+       sugerencias) y le agrega la tabla y los filtros propios. -->
+  <link rel="stylesheet" href="css/lotes_directo.css">
+  <link rel="stylesheet" href="css/inventario.css">
+</head>
+<body>
+
+  <!-- Inventario de almacenes (03/12/2026, pedido por Julio): Almacén 3 y
+       Almacén 15 leídos directamente de sus libros (sin Power Query ni
+       Excel). Lógica en js/inventario/app.js; backend en routes/inventario.js
+       y utils/inventarioDirecto.js. -->
+
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <img src="/marca/logo-vertical.png" alt="Plast Innova" class="login-logo">
+      <h2><i class="fa-solid fa-cubes"></i> Inventario de almacenes</h2>
+      <input type="text" id="loginUser" placeholder="Usuario" autocomplete="username">
+      <input type="password" id="loginPass" placeholder="Contraseña" autocomplete="current-password">
+      <button onclick="doLogin()">Iniciar Sesión</button>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
+
+  <div class="header" id="appHeader" style="display:none;">
+    <div class="header-brand">
+      <img src="/marca/logo-horizontal-ng.png" alt="Plast Innova" class="header-logo">
+      <div>
+        <h1><i class="fa-solid fa-cubes"></i> Inventario de almacenes</h1>
+        <p>Almacén 3 y Almacén 15 · lectura directa</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span id="userNameDisplay">Usuario</span>
+      <a href="index.html" class="btn-header" id="btnVolverPortal"><i class="fa-solid fa-arrow-left"></i> <span class="lt-ocultar-movil">Volver al Portal</span></a>
+      <button class="btn-logout" onclick="doLogout()"><span class="lt-ocultar-movil">Cerrar Sesión</span><i class="fa-solid fa-right-from-bracket lt-solo-movil"></i></button>
+    </div>
+  </div>
+
+  <div id="appMain" style="display:none;">
+    <div class="lt-app iv-app">
+      <div class="lt-estado">
+        <span class="lt-estado-texto" id="ivEstadoTexto"><i class="fa-solid fa-spinner fa-spin"></i> Leyendo los inventarios…</span>
+        <span class="lt-estado-botones">
+          <button type="button" class="lt-btn lt-btn-sec" id="ivActualizar" style="display:none;"><i class="fa-solid fa-rotate"></i> Actualizar datos</button>
+        </span>
+      </div>
+      <div class="lt-aviso" id="ivAviso" hidden></div>
+      <details class="lt-card lt-origenes">
+        <summary><i class="fa-solid fa-table-list"></i> Archivos que se leen (2)</summary>
+        <div id="ivFuentes"></div>
+      </details>
+
+      <form class="lt-card lt-busqueda" id="ivForm" autocomplete="off">
+        <label for="ivQ">Familia o código</label>
+        <div class="lt-fila-busqueda">
+          <div class="lt-campo-lote">
+            <input type="text" id="ivQ" placeholder="Ej.: 1035 o CIR/1035/AM" maxlength="60" autocapitalize="characters" spellcheck="false" aria-autocomplete="list" aria-controls="ivSug">
+            <div class="lt-sug" id="ivSug" role="listbox" hidden></div>
+          </div>
+          <button type="submit" class="lt-btn lt-btn-pri lt-btn-grande" id="ivBuscar"><i class="fa-solid fa-magnifying-glass"></i> Buscar</button>
+        </div>
+        <div class="iv-filtros">
+          <label class="iv-filtro"><span>Componente</span>
+            <select id="ivCategoria"><option value="">Todos</option></select>
+          </label>
+          <label class="iv-filtro"><span>Color</span>
+            <select id="ivColor"><option value="">Todos</option></select>
+          </label>
+          <button type="button" class="lt-btn lt-btn-sec" id="ivLimpiar"><i class="fa-solid fa-eraser"></i> Limpiar</button>
+        </div>
+        <p class="lt-ayuda">Escribe una familia (1035) para ver todos sus códigos, o parte de un código. Con Componente o Color puedes separar el resultado, o consultar todo el inventario de ese componente o color.</p>
+      </form>
+
+      <div id="ivResultado"></div>
+    </div>
+  </div>
+
+  <div class="lt-toast" id="ivToast" role="status" aria-live="polite"></div>
+
+  <script src="js/comun.js"></script>
+  <script src="js/inventario/app.js"></script>
+</body>
+</html>

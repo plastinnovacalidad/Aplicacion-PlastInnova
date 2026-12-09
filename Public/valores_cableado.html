@@ -7,6 +7,7 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="stylesheet" href="css/comun.css">
   <link rel="stylesheet" href="css/valores_cableado.css">
+  <link rel="stylesheet" href="css/buscador-referencias.css">
   <style>
     /* Solo lo que es distinto al valor por defecto de css/comun.css — el
        resto (login overlay, header institucional, botones) viene de ahí,
@@ -62,7 +63,7 @@
         <div class="vc-empty-state">
           <div class="vc-empty-icon"><i class="fa-solid fa-bolt"></i></div>
           <h2>Selecciona una referencia</h2>
-          <p>Elige una referencia del panel izquierdo para ver su ficha de valores y cableado</p>
+          <p>Elige o busca una referencia para ver su ficha de valores y cableado</p>
         </div>
       </main>
     </div>
@@ -176,6 +177,20 @@
     document.getElementById('loginPass').addEventListener('keypress', (e) => { if (e.key === 'Enter') doLogin(); });
     document.getElementById('loginUser').addEventListener('keypress', (e) => { if (e.key === 'Enter') doLogin(); });
     init();
+  </script>
+  <!-- 07/12/2026 (opción elegida por Julio): hasta 1024 px la lista de la izquierda se oculta y arriba va el buscador con ‹ › (js/buscador-referencias.js). En el computador no cambia nada. -->
+  <script src="js/buscador-referencias.js"></script>
+  <script>
+    BuscadorReferencias.montar({
+      id: 'valores-cableado',
+      lista: '#vc-ref-list',
+      item: '.vc-ref-item',
+      codigo: (n) => n.dataset.key,
+      alerta: (n) => (n.querySelector('.vc-ref-dot') ? 'Faltan valores' : ''),
+      panel: '.vc-sidebar',
+      antesDe: '#vc-main-panel',
+      busquedaLista: '#vc-search-ref'
+    });
   </script>
 </body>
 </html>

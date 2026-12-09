@@ -17,8 +17,9 @@ const PERMISOS_DISPONIBLES = [
   { codigo: 'recomendaciones.eliminar', descripcion: 'Eliminar recomendaciones' },
   { codigo: 'usuarios.gestionar',     descripcion: 'Crear/editar/eliminar usuarios' },
   { codigo: 'roles.gestionar',        descripcion: 'Crear/editar/eliminar roles y permisos' },
-  { codigo: 'configuracion.logo',     descripcion: 'Cambiar logo de la empresa' },
-  { codigo: 'gestion.ver',            descripcion: 'Acceder al panel de gestión' },
+  // 04/12/2026 (MIGRACIÓN #80, pedido por Julio): se retiraron
+  // 'configuracion.logo' (ninguna pantalla lo usaba) y 'gestion.ver' (solo
+  // mostraba la tarjeta de WhatsApp en el inicio; no abría Gestión).
   { codigo: 'observaciones.ver',      descripcion: 'Ver observaciones de referencias' },
   { codigo: 'observaciones.editar',   descripcion: 'Editar observaciones de referencias' },
   { codigo: 'garantias.ver',          descripcion: 'Ver módulo y tablero de garantías' },
@@ -26,6 +27,12 @@ const PERMISOS_DISPONIBLES = [
   { codigo: 'garantias.editar',       descripcion: 'Editar garantías' },
   { codigo: 'garantias.eliminar',     descripcion: 'Eliminar garantías' },
   { codigo: 'garantias.dashboard',    descripcion: 'Ver tablero analítico (Dashboard) de garantías' },
+  // 09/12/2026 (pedido por Julio): Tablero de calidad (PNC × Producción).
+  { codigo: 'tablero_calidad.ver',    descripcion: 'Ver el Tablero de calidad (cruce de productos no conformes y producción)' },
+  // 09/12/2026 (pedido por Julio, MIGRACIÓN #90): metas fijas del Tablero de calidad.
+  { codigo: 'tablero_calidad.metas',  descripcion: 'Definir las metas de % no conforme del Tablero de calidad (general y por área)' },
+  // 09/12/2026 (pedido por Julio): botón "Importar desde app de Garantías".
+  { codigo: 'garantias.importar',     descripcion: 'Importar garantías desde la app de Garantías (subir el respaldo y cargar)' },
   { codigo: 'portal.volver',          descripcion: 'Ver botón para volver al portal principal' },
   { codigo: 'whatsapp.bot.ver',       descripcion: 'Ver registros y sesiones del bot de WhatsApp' },
   { codigo: 'whatsapp.bot.gestionar', descripcion: 'Gestionar sesiones y resumen del bot de WhatsApp' },
@@ -37,6 +44,18 @@ const PERMISOS_DISPONIBLES = [
   { codigo: 'metrologia.crear_referencia',descripcion: 'Crear nuevas referencias de moldes' },
   { codigo: 'metrologia.editar_cotas',    descripcion: 'Agregar o editar cotas y tolerancias' },
   { codigo: 'metrologia.eliminar_cotas',  descripcion: 'Eliminar cotas y tolerancias' },
+  // 07/12/2026 (pedido por Julio): corregir la observación de una inspección
+  // ya guardada (con motivo; cada cambio queda registrado).
+  // 07/12/2026 (MIGRACIÓN #88): también escribe/cambia la observación fija de cada referencia.
+  // 09/12/2026: incluye ver la observación y su historial de cambios.
+  { codigo: 'metrologia.editar_observacion', descripcion: 'Escribir o cambiar la observación fija de una referencia y ver su historial de cambios (y corregir la de inspecciones anteriores)' },
+  // 09/12/2026 (MIGRACIÓN #89, pedido por Julio): solo ver la observación
+  // (texto, quién y cuándo), sin historial ni edición.
+  { codigo: 'metrologia.ver_observacion', descripcion: 'Ver la observación fija de una referencia (y la de inspecciones anteriores), sin editarla' },
+  // 07/12/2026 (pedido por Julio): tablero "Máquinas – Metrología" (cuántas
+  // inspecciones tiene cada una de las 21 máquinas en el día y si fueron
+  // conformes). Solo consulta.
+  { codigo: 'metrologia.tablero_maquinas', descripcion: 'Ver el tablero de máquinas de metrología (inspecciones del día por máquina)' },
   // Antes se usaba en el frontend (Public/metrologia.html) sin estar en este
   // catálogo, así que ninguna pantalla de administración podía asignarlo o
   // quitarlo a propósito — quedaba como un permiso "invisible". Funciona
@@ -57,18 +76,18 @@ const PERMISOS_DISPONIBLES = [
   // la base de datos con un programa aparte. Es un permiso separado de los
   // "gestion" de cada módulo porque cruza varios módulos a la vez.
   { codigo: 'catalogos.gestionar',   descripcion: 'Editar catálogos del sistema (defectos ISO, causales de garantías, áreas, planes de muestreo, causas y medidas de Producción)' },
+  // MIGRACIÓN #65 (27/11/2026): tabla única de referencias. Consultarla no
+  // pide permiso; cargar el CSV del ERP (que crea, cambia o inactiva
+  // referencias de toda la app) pide este permiso aparte.
+  { codigo: 'maestro.cargar',        descripcion: 'Cargar el CSV de referencias del ERP en la tabla única de referencias (Gestión → Referencias)' },
   // Pestaña "Registro de Cambios" dentro de Gestión: ver la bitácora global
   // de quién creó/editó/eliminó qué en todo el sistema (catálogos, roles,
   // usuarios, garantías, referencias SMD, planos de metrología, planes de
   // muestreo ISO). Es de solo lectura — no permite deshacer ni editar nada,
   // por eso es un permiso aparte y más liviano que 'catalogos.gestionar'.
   { codigo: 'auditoria.ver',         descripcion: 'Ver el registro global de cambios (auditoría) de todo el sistema' },
-  // Módulo nuevo "Calidad General": cruza Garantías y Muestreos ISO 2859-1
-  // por referencia de producto terminado (Circuitos SMD queda fuera, porque
-  // maneja su propio catálogo de tarjetas/componentes, a otro nivel). Es de
-  // solo lectura, así que un solo permiso alcanza — no hay nada que crear,
-  // editar o eliminar desde esta pantalla.
-  { codigo: 'calidad.ver',           descripcion: 'Ver el tablero general de Calidad (cruce de Garantías y Muestreos ISO 2859)' },
+  // 04/12/2026: 'calidad.ver' (Producción por Fábrica) se quitó con el
+  // módulo; la MIGRACIÓN #79 lo borra de los roles y del catálogo.
   // Módulo "Valores y Cableado" (Electrónica): ficha de valores eléctricos
   // medidos y configuración de cableado por referencia/color/versión de
   // Circuitos SMD. '.ver' es de solo lectura; '.gestion' habilita editar los
@@ -78,83 +97,21 @@ const PERMISOS_DISPONIBLES = [
   // esa pantalla aquí).
   { codigo: 'valores_cableado.ver',  descripcion: 'Ver el módulo de Valores y Cableado (valores eléctricos y configuración de cableado)' },
   { codigo: 'valores_cableado.gestion', descripcion: 'Crear/editar valores eléctricos, configuración de cableado y fotos de cableado en el módulo de Valores y Cableado' },
-  // Trazabilidad de soluciones: crear un caso y agregarle causas raíz y
-  // medidas de solución (cada medida ligada a la causa raíz que busca
-  // resolver) sigue pidiendo este permiso aparte y más restringido — el
-  // responsable de cada causa/medida ya no se elige, es automáticamente
-  // quien esté conectado al agregarla. El estado general del caso se
-  // recalcula solo.
-  // OJO (MIGRACIÓN #38, 08/09): desde el rediseño del módulo "Problemas",
-  // este permiso ya NO da acceso a nada -- trazabilidad_problemas se
-  // eliminó y toda la lógica de causas/medidas vive ahora en Problemas
-  // (permisos 'problemas.*' más abajo). Se deja el código sin borrar por si
-  // algún rol ya lo tenía asignado, pero hay que reasignar 'problemas.*' a
-  // quien lo necesite.
-  { codigo: 'produccion.trazabilidad.gestionar', descripcion: '(En desuso desde MIGRACIÓN #38, ver problemas.gestionar) Registrar problemas del tablero de Producción (Referencias/Motivos) y agregarles causas raíz y medidas de solución' },
-  // Módulo "Seguimiento de Producción" (antes una pestaña de Producción,
-  // ahora su propia página en el portal, dentro de la sección Calidad): ver
-  // la bitácora completa de casos (todas las fábricas/referencias/motivos,
-  // no solo lo que se ve al abrir un caso puntual desde Producción) pide
-  // este permiso propio y más restringido, en vez de reusar 'calidad.ver'
-  // -- quien tenga 'produccion.trazabilidad.gestionar' también puede
-  // entrar (no tendría sentido poder editar un caso pero no poder ver la
-  // lista de casos).
-  // OJO (MIGRACIÓN #38, 08/09): la bitácora de Seguimiento de Producción
-  // ahora se lee del módulo Problemas (filtrado a origen='produccion'), así
-  // que ver esta pantalla realmente necesita además 'problemas.ver' (o
-  // gestionar/eliminar) -- este permiso ya no alcanza por sí solo.
-  { codigo: 'produccion.trazabilidad.ver', descripcion: '(Ver también problemas.ver, MIGRACIÓN #38) Ver el módulo de Seguimiento de Producción (bitácora de casos: causas raíz y medidas de solución)' },
-  // Pedido por Julio (04/09): poder borrar una causa raíz o una medida ya
-  // registrada (por ejemplo, si se agregó por error) es un permiso aparte
-  // del de agregar ('produccion.trazabilidad.gestionar') -- así se puede
-  // dar a alguien la capacidad de agregar sin la de borrar, o al revés. Ver
-  // el ejemplo (ver, agregar, eliminar) que dio: quedan como 3 permisos
-  // independientes en vez de que "gestionar" incluya borrar. Borrar una
-  // causa raíz borra también sus medidas; no se puede borrar la última
-  // causa raíz de un caso (routes/produccion.js lo rechaza).
-  // OJO (MIGRACIÓN #38, 08/09): en desuso, mismo motivo que
-  // produccion.trazabilidad.gestionar de arriba -- ver problemas.eliminar.
-  { codigo: 'produccion.trazabilidad.eliminar', descripcion: '(En desuso desde MIGRACIÓN #38, ver problemas.eliminar) Eliminar causas raíz y medidas ya registradas en un caso de Producción (Referencias/Motivos)' },
-  // Módulo "Reportes por Áreas" (pedido por Julio, 04/09): Reporte Rápido
-  // (incidencia inmediata sin causa raíz todavía), Reporte de Problema
-  // Completo (causa raíz + medidas, escalado desde uno Rápido) y Reporte
-  // Informativo (boletín entre áreas). Mismo criterio de 4 permisos
-  // separados que ya usa Trazabilidad de Producción (ver/crear/gestionar/
-  // eliminar), para poder dar a alguien solo la capacidad de crear reportes
-  // (por ejemplo, un operario) sin darle la de investigar/escalar/borrar.
-  // OJO (MIGRACIÓN #38, 08/09): Reportes Rápido y Completo se eliminaron --
-  // este módulo ahora solo administra Reportes Informativos (boletines
-  // entre áreas). Todo lo que era seguimiento de un problema real (causa
-  // raíz + medidas) se mudó al módulo Problemas (ver permisos
-  // 'problemas.*' más abajo).
-  // MIGRACIÓN #49 (09/09): módulo renombrado a "Comunicados" de cara al
-  // usuario -- los códigos de permiso (reportes.*) no cambiaron.
-  { codigo: 'reportes.ver',        descripcion: 'Ver el módulo de Comunicados (Reportes Informativos de todas las áreas)' },
-  { codigo: 'reportes.crear',      descripcion: 'Publicar Comunicados (Reportes Informativos)' },
-  { codigo: 'reportes.gestionar',  descripcion: 'Editar un Comunicado ya publicado' },
-  { codigo: 'reportes.eliminar',   descripcion: 'Eliminar adjuntos ya registrados en un Comunicado' },
-  // Módulo "Problemas" (rediseño de la MIGRACIÓN #38, pedido por Julio
-  // 08/09): reemplaza a Trazabilidad de Producción y a la parte de causa
-  // raíz/medidas de Reportes por Áreas -- un solo lugar para registrar y
-  // hacerle seguimiento a CUALQUIER problema (de Producción, de un área, o
-  // detectado caminando la planta / revisando los "tops"), sin depender de
-  // la memoria de nadie. Mismo criterio de 4 permisos separados que ya
-  // usaban esos dos módulos -- 'problemas.ver' se puede asignar aparte, a
-  // alguien que solo necesite ver la lista y las alertas de críticos (p.ej.
-  // un encargado de área), sin darle además la capacidad de crear o editar.
-  //
-  // Reemplaza en la práctica a 'produccion.trazabilidad.ver/gestionar/
-  // eliminar' y a la parte de causas/medidas de 'reportes.gestionar'/
-  // 'reportes.eliminar' -- esos permisos viejos NO se borran (puede haber
-  // roles ya armados con ellos, y el criterio del proyecto es no borrar
-  // nada de una migración anterior), pero desde esta migración ya no dan
-  // acceso a nada de causas raíz/medidas: a quien deba seguir viendo o
-  // trabajando problemas hay que asignarle estos 4 nuevos desde Gestión →
-  // Roles.
-  { codigo: 'problemas.ver',        descripcion: 'Ver el módulo Problemas (lista completa, alertas de críticos y el detalle de cada uno)' },
-  { codigo: 'problemas.crear',      descripcion: 'Registrar problemas nuevos en el módulo Problemas' },
-  { codigo: 'problemas.gestionar',  descripcion: 'Editar un problema, agregar/editar sus causas raíz y medidas, descartarlo o reabrirlo' },
-  { codigo: 'problemas.eliminar',   descripcion: 'Eliminar causas raíz y medidas ya registradas en un problema' },
+  // MIGRACIÓN #78 (03/12/2026, pedido por Julio): qué partes de la ficha ve
+  // cada quien. 'valores_cableado.ver' sigue siendo para entrar y ver la lista;
+  // 'valores_cableado.gestion' ve todo.
+  { codigo: 'valores_cableado.especificaciones', descripcion: 'Valores y Cableado: ver las especificaciones de cableado (cortar puntas, referencia cable, posición punto, empujar cables)' },
+  { codigo: 'valores_cableado.foto_circuito',    descripcion: 'Valores y Cableado: ver la foto del circuito' },
+  { codigo: 'valores_cableado.foto_cableado',    descripcion: 'Valores y Cableado: ver la foto de la forma de cableado' },
+  { codigo: 'valores_cableado.revision',         descripcion: 'Valores y Cableado: ver los valores de Revisión (14 V)' },
+  { codigo: 'valores_cableado.prueba_minimo',    descripcion: 'Valores y Cableado: ver los valores de Prueba Mínimo' },
+  { codigo: 'valores_cableado.prueba_maximo',    descripcion: 'Valores y Cableado: ver los valores de Prueba Máximo' },
+  { codigo: 'valores_cableado.observaciones',    descripcion: 'Valores y Cableado: ver el panel de Observaciones y Recomendaciones (además se necesitan observaciones.ver / recomendaciones.*)' },
+  // MIGRACIÓN #63 (24/11/2026, pedido por Julio): se eliminó por completo
+  // el módulo Reportes (Comunicados, Problemas y Trazabilidad de
+  // soluciones), con sus tablas. Sus permisos (reportes.*, problemas.* y
+  // produccion.trazabilidad.*) se quitaron de esta lista y la migración los
+  // borra de la base y de los roles.
   // Módulo "Caja roja" (MIGRACIÓN #53, 10/11, pedido por Julio): registro
   // de piezas que van a la caja roja (referencia + lote + cantidad, por
   // área). Tres permisos separados para poder dar a un operario solo la
@@ -162,13 +119,55 @@ const PERMISOS_DISPONIBLES = [
   // borrar nada.
   { codigo: 'caja_roja.registrar',  descripcion: 'Registrar piezas en Caja roja (pestaña Cargar registros)' },
   { codigo: 'caja_roja.ver',        descripcion: 'Consultar y exportar los registros de Caja roja de todas las áreas' },
-  { codigo: 'caja_roja.gestion',    descripcion: 'Eliminar registros de Caja roja y actualizar el maestro de referencias (CSV del ERP)' },
+  { codigo: 'caja_roja.gestion',    descripcion: 'Editar y eliminar registros de Caja roja de cualquier persona y actualizar el maestro de referencias (CSV del ERP)' },
   // Módulo "Liberación de producto" (MIGRACIÓN #56, 23/11/2026, pedido por
   // Julio): formato con fotos y PDF. Un registro solo lo puede editar quien
   // lo creó (con liberacion.registrar); 'gestion' solo elimina.
   { codigo: 'liberacion.registrar', descripcion: 'Crear liberaciones de producto, ver las propias y editar las que creó' },
   { codigo: 'liberacion.ver',       descripcion: 'Consultar las liberaciones de producto de todas las personas (sin editar)' },
   { codigo: 'liberacion.gestion',   descripcion: 'Eliminar liberaciones de producto' },
+  // Salidas No Conformes (MIGRACIÓN #61, 24/11/2026). El análisis (ideas,
+  // soluciones, acciones, firmas) es de trabajo en equipo: lo puede hacer
+  // cualquiera con snc.registrar. 'gestion' además edita el registro de
+  // cualquier persona, reabre y elimina.
+  { codigo: 'snc.registrar', descripcion: 'Registrar salidas no conformes, aportar al análisis de causas, acciones y firmas' },
+  { codigo: 'snc.ver',       descripcion: 'Consultar las salidas no conformes (sin editar)' },
+  { codigo: 'snc.gestion',   descripcion: 'Editar cualquier salida no conforme, cerrarla o reabrirla y eliminarla' },
+  // Novedades de planta (MIGRACIÓN #68, 30/11/2026, pedido por Julio):
+  // hallazgos de la ronda diaria. Cualquiera con acceso al módulo reporta.
+  { codigo: 'novedades.reportar', descripcion: 'Novedades de planta: ver, reportar con foto, compartir y marcar como corregida' },
+  { codigo: 'novedades.gestion',  descripcion: 'Novedades de planta: verificar (cerrar), reabrir, editar cualquiera y eliminar' },
+  // Inspección de almacén (MIGRACIÓN #72, 01/12/2026, pedido por Julio).
+  { codigo: 'inspecciones.registrar', descripcion: 'Inspección de almacén: hacer inspecciones, registrar hallazgos con foto y cerrarlas con la firma del almacén' },
+  { codigo: 'inspecciones.ver',       descripcion: 'Inspección de almacén: consultar inspecciones e informes (sin editar)' },
+  { codigo: 'inspecciones.gestion',   descripcion: 'Inspección de almacén: trabajar en inspecciones de otros, reabrirlas y eliminarlas' },
+  // Formularios digitales (MIGRACIÓN #73, 01/12/2026, pedido por Julio):
+  // SG-F-011, SG-F-006 y Explicación de procesos, con PDF en la carpeta de
+  // formatos de Calidad. Un formulario lo edita quien lo creó (con
+  // formatos.registrar); 'gestion' edita y elimina el de cualquier persona.
+  { codigo: 'formatos.registrar', descripcion: 'Formularios digitales: llenar formularios, generar el PDF, ver los propios y editar los que creó' },
+  { codigo: 'formatos.ver',       descripcion: 'Formularios digitales: consultar los formularios guardados de todas las personas (sin editar)' },
+  { codigo: 'formatos.gestion',   descripcion: 'Formularios digitales: editar y eliminar los formularios de cualquier persona' },
+  // Reporte informativo (MIGRACIÓN #76, 03/12/2026, pedido por Julio):
+  // comunicados de Calidad con foto y texto que salen como imagen.
+  { codigo: 'informativo.crear', descripcion: 'Reporte informativo: crear reportes (imagen a WhatsApp y a la carpeta), editar y eliminar los propios y ver todos' },
+  { codigo: 'informativo.ver',   descripcion: 'Reporte informativo: consultar los reportes y sus imágenes (sin crear)' },
+  // Consulta de lotes (03/12/2026, pedido por Julio): lotes de los libros
+  // de producción de la NAS (lectura directa, sin Excel ni base de datos).
+  { codigo: 'lotes.consultar',  descripcion: 'Consulta de lotes: buscar un lote en los libros de producción' },
+  { codigo: 'lotes.actualizar', descripcion: 'Consulta de lotes: además, volver a leer los libros de producción (Actualizar datos)' },
+  // Inventario de almacenes (03/12/2026, pedido por Julio): Almacén 3 y
+  // Almacén 15 leídos directamente de sus libros (sin Excel ni base de datos).
+  { codigo: 'inventario.consultar',  descripcion: 'Inventario de almacenes: consultar el inventario del Almacén 3 y del Almacén 15' },
+  { codigo: 'inventario.actualizar', descripcion: 'Inventario de almacenes: además, volver a leer los archivos de inventario (Actualizar datos)' },
+  // Productos no conformes (04/12/2026, pedido por Julio): PNC de 8 archivos
+  // de calidad leídos directamente (sin Excel ni base de datos).
+  { codigo: 'pnc.consultar',  descripcion: 'Productos no conformes: consultar y analizar los PNC de fábricas, alistamiento, inyección, cableado y superficie' },
+  { codigo: 'pnc.actualizar', descripcion: 'Productos no conformes: además, volver a leer los archivos (Actualizar datos)' },
+  // Producción (05/12/2026, pedido por Julio): lo producido en planta, de los
+  // 9 libros de rendimiento leídos directamente (sin Excel ni base de datos).
+  { codigo: 'produccion.consultar',  descripcion: 'Producción: consultar y analizar lo producido (el % no conforme pide además permiso de Productos no conformes)' },
+  { codigo: 'produccion.actualizar', descripcion: 'Producción: además, volver a leer los archivos de rendimiento (Actualizar datos)' },
 ];
 
 module.exports = { PERMISOS_DISPONIBLES };

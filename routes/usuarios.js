@@ -3,8 +3,8 @@ const bcrypt = require('bcryptjs');
 
 const { SALT_ROUNDS } = require('../settings/paths');
 const { ahoraISO } = require('../utils/fechas');
-const { validarToken, requerirPermiso } = require('../middleware/auth');
-const { asyncHandler } = require('../middleware/errores');
+const { validarToken, requerirPermiso, tienePermiso, invalidarSesionesDeUsuario } = require('../middleware/auth');
+const { asyncHandler, responderError } = require('../middleware/errores');
 const usuariosData = require('../data/usuarios');
 const { registrarCambio } = require('../data/auditoria');
 const rolesData = require('../data/roles');
@@ -12,6 +12,16 @@ const whatsappService = require('../whatsapp_bot_service');
 const { PERMISOS_SENSIBLES } = require('../settings/permisosSensibles');
 
 const router = express.Router();
+
+// Seguridad (auditoría 01/12/2026, H-09): nadie puede dar (ni darse) un rol
+// que tenga permisos que esa persona no tiene. Quien tiene todos los
+// permisos del rol (por ejemplo el administrador) puede asignarlo como antes.
+async function permisosQueNoTiene(actor, rolId) {
+  if (rolId === undefined || rolId === null || rolId === '') return [];
+  const codigos = (await rolesData.listarPermisosDeRol(rolId)).map(p => p.codigo);
+  return codigos.filter(c => !tienePermiso(actor.rol_id, c));
+}
+const MENSAJE_ROL_SUPERIOR = 'No puedes asignar un rol con permisos que tú no tienes.';
 
 // ======================== USUARIOS ========================
 
@@ -25,6 +35,7 @@ router.post('/usuarios', validarToken, requerirPermiso('usuarios.gestionar'), as
   if (!nombre || !usuario || !contrasena) return res.status(400).json({ error: 'Nombre, usuario y contraseña requeridos' });
 
   try {
+    if ((await permisosQueNoTiene(req.usuario, rol_id)).length) return res.status(403).json({ error: MENSAJE_ROL_SUPERIOR });
     const contrasenaHash = await bcrypt.hash(contrasena, SALT_ROUNDS);
     const telefonoLimpio = (telefono || '').trim() || null;
     const result = await usuariosData.crearUsuario(nombre, usuario, contrasenaHash, rol_id, ahoraISO(), telefonoLimpio);
@@ -36,7 +47,7 @@ router.post('/usuarios', validarToken, requerirPermiso('usuarios.gestionar'), as
     res.status(201).json({ success: true, id: result.lastID });
   } catch (e) {
     if (e.message.includes('UNIQUE')) return res.status(409).json({ error: 'Ya existe un usuario con ese nombre de usuario' });
-    res.status(500).json({ error: e.message });
+    responderError(req, res, e);
   }
 });
 
@@ -49,6 +60,10 @@ router.put('/usuarios/:id', validarToken, requerirPermiso('usuarios.gestionar'),
     // Se guarda antes de actualizar, para saber si el rol realmente cambió
     // (y así poder avisar si el rol nuevo trae algún permiso sensible).
     const usuarioAntes = rol_id !== undefined ? await usuariosData.buscarUsuarioPorId(id) : null;
+    const cambiaRol = !!usuarioAntes && String(usuarioAntes.rol_id) !== String(rol_id);
+    if (cambiaRol && (await permisosQueNoTiene(req.usuario, rol_id)).length) {
+      return res.status(403).json({ error: MENSAJE_ROL_SUPERIOR });
+    }
 
     const sets = [];
     const vals = [];
@@ -64,6 +79,9 @@ router.put('/usuarios/:id', validarToken, requerirPermiso('usuarios.gestionar'),
     vals.push(id);
 
     await usuariosData.actualizarUsuario(id, sets, vals);
+    // Auditoría 01/12/2026 (H-10): con contraseña o rol nuevos, se cierran
+    // las sesiones abiertas de ese usuario (tiene que volver a entrar).
+    if (contrasena || cambiaRol) invalidarSesionesDeUsuario(id);
     const camposCambiados = [];
     if (nombre) camposCambiados.push('nombre');
     if (usuario) camposCambiados.push('usuario (login)');
@@ -93,7 +111,7 @@ router.put('/usuarios/:id', validarToken, requerirPermiso('usuarios.gestionar'),
     res.json({ success: true });
   } catch (e) {
     if (e.message.includes('UNIQUE')) return res.status(409).json({ error: 'Ya existe un usuario con ese nombre de usuario' });
-    res.status(500).json({ error: e.message });
+    responderError(req, res, e);
   }
 });
 
@@ -113,6 +131,7 @@ router.delete('/usuarios/:id', validarToken, requerirPermiso('usuarios.gestionar
 
   const result = await usuariosData.eliminarUsuario(id);
   if (result.changes === 0) return res.status(404).json({ error: 'Usuario no encontrado' });
+  invalidarSesionesDeUsuario(id); // auditoría 01/12/2026 (H-10)
   await registrarCambio({
     modulo: 'Roles y Usuarios', entidad: 'usuarios', entidadId: id, accion: 'Eliminación',
     detalle: `Usuario "${usuarioAEliminar ? usuarioAEliminar.usuario : id}" (${usuarioAEliminar ? usuarioAEliminar.nombre : ''}) eliminado.`,
