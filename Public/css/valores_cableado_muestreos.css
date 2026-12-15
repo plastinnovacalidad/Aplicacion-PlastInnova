@@ -1,0 +1,76 @@
+/* ========================================================================
+   Muestreos de cableado (15/12/2026, pedido por Julio): listado y
+   estadísticas de los muestreos hechos desde Valores y Cableado. Usa la
+   base visual de lotes_directo.css + pnc.css; aquí solo va lo propio.
+   Design system Plast Innova: azul #2C43A2, bordes #DFE3EA, Rubik.
+   Pensado para tablet (768 / 820 / 1024) y celular.
+   ======================================================================== */
+.vm-app { max-width: 1240px; }
+.vm-actualizar { flex: 0 0 auto; }
+.vm-filtros { margin-bottom: 12px; }
+.vm-f-ref { flex: 2 1 240px; }
+.vm-f-per { flex: 1.4 1 200px; }
+.vm-f-fecha { flex: 0 1 170px; }
+.vm-limpiar { flex: 0 0 auto; align-self: flex-end; min-height: 44px; padding: 8px 16px; }
+.vm-aviso { margin-bottom: 12px; }
+
+.vm-tabla-caja { max-height: 68vh; }
+.vm-tabla { min-width: 1060px; }
+.vm-tabla td { vertical-align: top; }
+.vm-tabla td small { display: block; font-size: 11px; color: var(--lt-muted); margin-top: 2px; }
+.vm-ref { font-weight: 600; color: var(--lt-titulo); overflow-wrap: anywhere; min-width: 140px; }
+.vm-lote { font-weight: 600; color: var(--lt-titulo); white-space: nowrap; }
+.vm-persona { color: var(--lt-titulo); min-width: 120px; }
+.vm-fecha { white-space: nowrap; color: var(--lt-titulo); }
+.vm-num-fuerte { font-weight: 600; color: var(--lt-titulo); }
+.vm-vacio { text-align: center !important; color: var(--lt-muted); padding: 28px 12px !important; }
+
+.vm-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+}
+.vm-badge.aceptado { background: #E0F2E8; color: #00703A; }
+.vm-badge.rechazado { background: #FFECEC; color: #B00000; }
+.vm-badge.neutro { background: var(--lt-fondo); color: var(--lt-muted); }
+.vm-badge.t-real { background: #EEF1FA; color: #2C43A2; }
+.vm-badge.t-est { background: #FDEEDB; color: #8A4500; }
+
+.vm-paginacion { display: flex; justify-content: center; margin-top: 12px; }
+
+/* ---- Estadísticas ---- */
+.vm-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.vm-kpis .pn-kpi b { font-size: 26px; overflow-wrap: anywhere; }
+.vm-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; margin-bottom: 14px; }
+.vm-card { margin-bottom: 0; padding: 14px 16px; min-width: 0; }
+.vm-card-head h3 { font-size: 15px; color: var(--lt-titulo); display: flex; gap: 8px; align-items: baseline; margin: 0; }
+.vm-card-head h3 i { color: var(--lt-azul); }
+.vm-card-head p { font-size: 12px; color: var(--lt-muted); margin: 2px 0 10px; }
+.vm-tabla-mini-caja { max-height: none; }
+.vm-tabla-mini { min-width: 620px; }
+.vm-tabla-mini td { vertical-align: middle; }
+.vm-ayuda-card { margin-bottom: 14px; }
+.vm-notas { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--lt-texto); line-height: 1.45; }
+
+@media (max-width: 1024px) {
+  .vm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vm-grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .vm-tabla-caja { max-height: 62vh; }
+}
+@media (max-width: 820px) {
+  .vm-f-ref, .vm-f-per { flex: 1 1 220px; }
+  .vm-f-fecha { flex: 1 1 150px; }
+  .vm-limpiar { flex: 1 1 auto; }
+  .vm-actualizar { min-height: 42px; padding: 8px 14px; }
+}
+@media (max-width: 640px) {
+  .vm-kpis { grid-template-columns: minmax(0, 1fr); }
+  .vm-f-ref, .vm-f-per, .vm-f-fecha, .vm-limpiar { flex: 1 1 100%; }
+  .vm-tabla-caja { max-height: 60vh; }
+}
+
+@media print {
+  .header, .login-overlay, .pn-barra-tabs, .vm-filtros, .vm-paginacion, .vm-aviso { display: none !important; }
+  .lt-app { max-width: none; padding: 0; }
+  .pn-tabla-caja, .vm-tabla-caja { max-height: none; overflow: visible; box-shadow: none; border-color: #999; }
+  .pn-tabla thead th { position: static; }
+}

@@ -12,6 +12,7 @@ const { DB_PATH, CARPETAS_FOTOS, CARPETA_FOTOS_CABLEADO, OBSOLETAS_DIR, DIAS_RET
 const { inicializarBaseDatos } = require('./db/init');
 const { getDb, motorBd } = require('./db/connection');
 const { manejadorDeErrores } = require('./middleware/errores');
+const comprimirRespuestas = require('./middleware/compresion');
 const { limpiarObsoletas } = require('./utils/archivos');
 const { cerrarLotesInactivos } = require('./data/iso2859');
 const { iniciarServidor, vigilarVencimiento } = require('./utils/servidorHttps');
@@ -40,6 +41,12 @@ app.use(helmet({
 // propósito, y sea fácil abrir un origen puntual el día que haga falta.
 app.use(cors({ origin: false }));
 
+// Rendimiento (Fase 1, auditoría 10/12/2026): comprime HTML, JS, CSS y las
+// respuestas JSON con gzip/brotli (zlib nativo, sin dependencias nuevas).
+// Va antes de los archivos estáticos y de las rutas para que todo pase por
+// aquí; las imágenes, PDFs y descargas binarias se dejan intactas.
+app.use(comprimirRespuestas());
+
 app.use(express.json());
 // La carpeta de archivos estáticos se llama "Public" (con mayúscula) en el
 // proyecto; antes el código decía 'public' en minúscula, que en Windows no
@@ -49,9 +56,26 @@ app.use(express.json());
 app.use(express.static(path.join(RAIZ_PROYECTO, 'Public'), {
   setHeaders: (res, filePath) => {
     if (filePath.endsWith('.html')) {
+      // El HTML se sigue pidiendo siempre (no se guarda), para que un cambio
+      // de pantalla se vea apenas se recarga.
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
+      return;
+    }
+    // Rendimiento (Fase 1, auditoría 10/12/2026): antes todo salía con
+    // max-age=0 y el navegador de la tablet revalidaba cada archivo en cada
+    // carga (otra vez por la red). Las librerías de vendor y las imágenes
+    // cambian poco y se guardan 1 día; el JS/CSS propio, 5
+    // minutos: suficiente para no volver a bajarlo al pasar de una pantalla
+    // a otra, y corto para que un arreglo se vea casi de inmediato.
+    const ruta = filePath.replace(/\\/g, '/');
+    if (/\/vendor\//i.test(ruta)) {
+      res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+    } else if (/\.(?:png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot)$/i.test(ruta)) {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+    } else {
+      res.setHeader('Cache-Control', 'public, max-age=300');
     }
   }
 }));
@@ -63,7 +87,9 @@ app.use(express.static(path.join(RAIZ_PROYECTO, 'Public'), {
 // toda la app sin tocar código. Se expone solo la subcarpeta "assets" (no
 // toda la carpeta del manual de marca), para no publicar por HTTP los
 // documentos internos de guía/tokens/componentes que trae esa carpeta.
-app.use('/marca', express.static(path.join(RAIZ_PROYECTO, 'Plast Innova design system', 'assets')));
+// Rendimiento (Fase 1): los assets de marca se guardan 1 día en el
+// navegador (cambian poco y se sirven desde la red).
+app.use('/marca', express.static(path.join(RAIZ_PROYECTO, 'Plast Innova design system', 'assets'), { maxAge: '1d' }));
 
 // ======================== RUTAS ========================
 // Cada módulo de negocio vive en su propio archivo bajo routes/ (y su
@@ -167,6 +193,15 @@ inicializarBaseDatos().then(() => {
     CARPETAS_FOTOS.forEach((c, i) => console.log(`   [${i}] ${c}`));
     console.log(`📁 Fotos de cableado: ${CARPETA_FOTOS_CABLEADO}`);
     console.log(`📁 Obsoletas: ${OBSOLETAS_DIR} (se borra lo de más de ${DIAS_RETENCION_OBSOLETAS} días)\n`);
+
+    // Rendimiento (Fase 2, auditoría 10/12/2026): deja leídos los Excel de
+    // Lotes, Inventario, PNC y Producción para que la primera persona que
+    // abra esas pantallas no espere la lectura completa desde P:. Va aparte
+    // del bloque de tareas de abajo para que también corra con
+    // SIN_TAREAS_AUTOMATICAS=1 (así se puede probar sin tocar nada más).
+    if (process.env.SIN_PRECALENTADO !== '1') {
+      require('./utils/precalentarExcel').programar();
+    }
   });
 
   if (SIN_TAREAS_AUTOMATICAS) {

@@ -87,7 +87,9 @@ async function prepararFoto(carpeta, archivo) {
   const ext = path.extname(archivo).toLowerCase();
   if (ext === '.jpg' || ext === '.jpeg' || ext === '.png') return ruta;
   try {
-    return await sharp(ruta).rotate().png().toBuffer();
+    // Rendimiento (Fase 1): 1400 px como máximo al convertir fotos de otros
+    // formatos (antes se generaba un PNG del tamaño original).
+    return await sharp(ruta).rotate().resize(1400, 1400, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
   } catch (e) {
     console.error('⚠️ PDF liberación: no se pudo convertir la foto', archivo, e.message);
     return null;
@@ -95,10 +97,10 @@ async function prepararFoto(carpeta, archivo) {
 }
 
 // Plan B si PDFKit no acepta el archivo (por ejemplo, un PNG de 16 bits):
-// convertirlo a PNG de 8 bits sin pérdida de resolución.
+// convertirlo a PNG de 8 bits, con un máximo de 1400 px (Fase 1 rendimiento).
 async function fotoAlternativa(fuente) {
   try {
-    return await sharp(fuente).rotate().png().toBuffer();
+    return await sharp(fuente).rotate().resize(1400, 1400, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
   } catch (e) {
     return null;
   }

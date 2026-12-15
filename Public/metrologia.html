@@ -191,10 +191,13 @@
        disponible como "title" (tooltip) para quien pase el mouse. Es una
        clase aparte de ".badge" (que se sigue usando, sin cambios, en el
        historial de inspecciones con la palabra completa). */
-    .badge-icono { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; font-size: 14px; font-weight: 700; }
-    .badge-icono.pendiente { background: #e2e8f0; color: #4a5568; }
-    .badge-icono.conforme { background: #c6f6d5; color: #22543d; }
-    .badge-icono.fuera { background: #fed7d7; color: #742a2a; }
+    /* 10/12/2026 (mockup aprobado por Julio): el estado vuelve a ser una
+       etiqueta con texto, y dice cuánto se desvía la medida
+       ("✓ +0.05", "✕ +0.08 sobre máx."). Ver evaluarCota(). */
+    .badge-icono { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; line-height: 1.2; }
+    .badge-icono.pendiente { background: #EDF0F5; color: #4E5666; font-weight: 500; }
+    .badge-icono.conforme { background: #E6F4EC; color: #0B6B35; }
+    .badge-icono.fuera { background: #FDE8E8; color: #B42318; }
 
     .medida-input { width: 110px; padding: 6px 10px; border: 1px solid #cbd5e0; border-radius: 6px; font-weight: 600; text-align: center; font-size: 13px; font-family: 'Segoe UI', Tahoma, Verdana, sans-serif; }
 
@@ -206,37 +209,131 @@
     .btn-foto-cota.tiene-foto { border-style: solid; border-color: #38a169; color: #38a169; background: #f0fff4; }
     .btn-foto-cota input[type="file"] { display: none; }
 
-    /* Tabla de "Toma de Medidas en Cotas": columnas más juntas que el resto
-       de tablas del módulo, para que quepan mejor en pantallas de tablet. */
-    .tabla-cotas-compacta th, .tabla-cotas-compacta td { padding: 8px 8px; }
-    /* 07/12/2026 (mockup aprobado por Julio): en el celular la tabla de cotas
-       ya no se desplaza de lado; cada cota es un renglón con la letra a la
-       izquierda, estándar y tolerancias en el medio, y la casilla de la
-       medida, el estado y la foto a la derecha. Mismas celdas y mismas
-       casillas de siempre: solo cambia cómo se acomodan. */
+    /* ===== Inspección (10/12/2026, mockup aprobado por Julio) =====
+       Lote y Máquina arriba, luego la novedad de la referencia, y debajo el
+       plano y la toma de medidas lado a lado (si no caben, uno debajo del
+       otro). Cada cota es un renglón: nombre y rango, casilla de la medida,
+       estado con la desviación y foto. Abajo, una barra fija con el avance y
+       el botón de guardar. Mismos campos, mismas casillas y mismos ids de
+       siempre (guardarInspeccion() no cambió su forma de leerlos). */
+    #tabInspeccion { gap: 16px; }
+    #obsFijaRef { margin-bottom: 0; }
+    .insp-datos { background: #f8fafc; padding: 14px 18px; border-radius: 12px; border: 1px solid #e2e8f0; }
+    .insp-split { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+    .insp-plano { flex: 1 1 300px; min-width: 0; background: #fff; border: 1px solid #DFE3EA; border-radius: 14px; overflow: hidden; }
+    .insp-cotas { flex: 999 1 460px; min-width: 0; background: #fff; border: 1px solid #DFE3EA; border-radius: 14px; }
+    .insp-card-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #e2e8f0; }
+    .insp-card-cab h3 { font-size: 15px; color: #2d3748; margin: 0; }
+    .insp-card-cab .insp-ayuda { font-size: 12.5px; color: #4E5666; }
+    .btn-plano-ampliar { min-height: 38px; padding: 0 12px; border: 1px solid #DFE3EA; border-radius: 8px; background: #fff; color: #4E5666; font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-plano-ampliar:hover { background: #EEF1FA; color: #2C43A2; }
+    .insp-plano .viewer-container { padding: 8px; }
+    .insp-plano .blueprint-viewer { height: 480px; border-radius: 8px; }
+    /* En pantallas anchas (plano y cotas siempre lado a lado) el plano se
+       queda quieto mientras se baja por las cotas. */
+    @media (min-width: 1360px) { .insp-plano { position: sticky; top: 0; } }
+
+    .tabla-cotas-compacta, .tabla-cotas-compacta tbody { display: block; width: 100%; }
+    .tabla-cotas-compacta thead { display: none; }
+    .tabla-cotas-compacta tbody { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+    .tabla-cotas-compacta tr {
+      display: grid; grid-template-columns: minmax(0, 1fr) 100px 150px 44px; gap: 10px; align-items: center;
+      padding: 10px 12px; border: 1px solid #DFE3EA; border-radius: 12px; background: #fff;
+    }
+    .tabla-cotas-compacta tr:hover { background: #fff; }
+    .tabla-cotas-compacta tr.fila-fuera { background: #FFF7F7; border-color: #F3B8B8; }
+    .tabla-cotas-compacta td { padding: 0; border: none; min-width: 0; }
+    .tabla-cotas-compacta td[colspan] { grid-column: 1 / -1; padding: 10px; }
+    .tabla-cotas-compacta .c-info strong { display: block; font-size: 15px; color: #22272F; overflow-wrap: anywhere; }
+    .tabla-cotas-compacta .c-rango { display: block; margin-top: 2px; font-size: 13px; color: #4E5666; font-family: 'Segoe UI', Tahoma, Verdana, sans-serif; }
+    .tabla-cotas-compacta .medida-input { width: 100%; box-sizing: border-box; height: 44px; padding: 6px 8px; font-size: 17px; font-weight: 700; border: 2px solid #DFE3EA; border-radius: 10px; color: #22272F; }
+    .tabla-cotas-compacta .medida-input:focus { outline: none; border-color: var(--brand-primary); box-shadow: 0 0 0 3px rgba(44,67,162,0.15); }
+    .tabla-cotas-compacta tr.fila-fuera .medida-input { border-color: #B42318; color: #B42318; }
+    .tabla-cotas-compacta .btn-foto-cota { width: 44px; height: 44px; border-radius: 10px; }
+
+    .barra-insp {
+      position: sticky; bottom: 0; z-index: 15; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px;
+      padding: 12px 16px; background: #fff; border: 1px solid #DFE3EA; border-radius: 14px; box-shadow: 0 -4px 16px rgba(17,27,67,0.10);
+    }
+    .barra-insp.sin-permiso, .barra-insp.sin-cotas { display: none; }
+    .barra-avance { flex: 1 1 200px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #22272F; }
+    .barra-pista { height: 8px; border-radius: 4px; background: #EDF0F5; overflow: hidden; }
+    .barra-pista > div { height: 100%; width: 0; background: var(--brand-primary); transition: width 0.22s; }
+    .chip-ok, .chip-fuera { padding: 6px 12px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+    .chip-ok { background: #E6F4EC; color: #0B6B35; }
+    .chip-fuera { background: #FDE8E8; color: #B42318; }
+    .barra-insp #btnEnviarInspeccion { min-height: 48px; padding: 0 26px; border-radius: 999px; font-size: 15px; margin-left: auto; }
+
+    /* ===== Historial (10/12/2026, mockup aprobado por Julio) =====
+       Indicadores, tendencia de la cota que más falla, filtros (fechas,
+       lote, responsable y resultado) y la tabla con Resultado y Cotas fuera.
+       Los datos vienen del servidor en "inspecciones" (total_cotas,
+       total_fuera, cotas_fuera) y "medidasHistorial". */
+    #tabHistorial { gap: 16px; }
+    .hist-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+    .hist-kpi { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: #fff; border: 1px solid #DFE3EA; border-radius: 14px; min-width: 0; }
+    .hist-kpi .et { font-size: 13px; font-weight: 500; color: #4E5666; }
+    .hist-kpi .val { font-family: 'Segoe UI', Tahoma, Verdana, sans-serif; font-size: 28px; font-weight: 700; color: #22272F; line-height: 1.1; }
+    .hist-kpi .val.ok { color: #0B6B35; } .hist-kpi .val.mal { color: #B42318; }
+    .hist-kpi .sub { font-size: 13px; color: #4E5666; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hist-fila { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; }
+    .hist-card { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: #fff; border: 1px solid #DFE3EA; border-radius: 14px; }
+    .hist-card h3 { margin: 0; font-size: 15px; color: #2d3748; }
+    .hist-card-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .hist-card-cab .rango { font-size: 13px; color: #4E5666; font-family: 'Segoe UI', Tahoma, Verdana, sans-serif; }
+    .hist-nota { font-size: 13px; color: #4E5666; line-height: 1.4; }
+    .hist-nota.ok { color: #0B6B35; }
+    .hist-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+    .hist-campos label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: #4E5666; min-width: 0; }
+    .hist-campos input { min-height: 40px; padding: 8px 10px; border: 1px solid #cbd5e0; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 400; color: #22272F; min-width: 0; }
+    .hist-campos input:focus { outline: none; border-color: var(--brand-primary); box-shadow: 0 0 0 3px rgba(44,67,162,0.15); }
+    .hist-res { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .hist-res > span { font-size: 12.5px; font-weight: 600; color: #4E5666; margin-right: 4px; }
+    .hist-res button { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid #DFE3EA; background: #fff; color: #4E5666; font: inherit; font-size: 13px; cursor: pointer; }
+    .hist-res button.activo { background: var(--brand-primary); border-color: var(--brand-primary); color: #fff; font-weight: 600; }
+    .hist-tabla { background: #fff; border: 1px solid #DFE3EA; border-radius: 14px; }
+    .hist-tabla th, .hist-tabla td { padding: 10px 8px; vertical-align: middle; }
+    .hist-tabla th:first-child, .hist-tabla td:first-child { padding-left: 14px; }
+    .res-chip { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+    .res-chip.ok { background: #E6F4EC; color: #0B6B35; }
+    .res-chip.mal { background: #FDE8E8; color: #B42318; }
+    .res-chip.sin { background: #EDF0F5; color: #4E5666; }
+    td.cotas-fuera { color: #B42318; font-weight: 600; max-width: 160px; }
+    @media (max-width: 900px) and (min-width: 601px) { .hist-tabla .col-id, .hist-tabla .col-cotas { display: none; } .hist-tabla th, .hist-tabla td { padding: 10px 6px; font-size: 12.5px; } .res-chip { font-size: 12px; padding: 4px 8px; } }
+    .hist-acciones { display: flex; gap: 6px; flex-wrap: nowrap; }
+    .hist-acciones .btn { min-height: 38px; }
+    .hist-acciones .btn-wa { width: 40px; padding: 0; }
+    .btn.btn-wa { background: #fff; color: #0B6B35; border: 1px solid #A7D7B9; }
+    /* Celular: cada inspección es una tarjeta con sus datos uno debajo del otro. */
     @media (max-width: 600px) {
-      .tabla-cotas-compacta, .tabla-cotas-compacta tbody { display: block; width: 100%; }
-      .tabla-cotas-compacta thead { display: none; }
-      .tabla-cotas-compacta tr {
-        display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 4px; align-items: center;
-        padding: 10px 4px; border-bottom: 1px solid #e2e8f0;
-        grid-template-areas: "cota std medida" "cota tol medida" "cota min estado" "cota max estado";
-      }
-      .tabla-cotas-compacta td { padding: 0; border: none; font-size: 13px; }
-      .tabla-cotas-compacta td[colspan] { grid-column: 1 / -1; }
-      .tabla-cotas-compacta td:nth-child(1) { grid-area: cota; width: 40px; height: 40px; border-radius: 10px; background: #EEF1FA; color: #111B43; display: flex; align-items: center; justify-content: center; }
-      .tabla-cotas-compacta td:nth-child(2) { grid-area: std; font-weight: 600; font-size: 15px; }
-      .tabla-cotas-compacta td:nth-child(2)::before { content: "Estándar "; font-weight: 400; font-size: 12px; color: #4E5666; }
-      .tabla-cotas-compacta td:nth-child(3) { grid-area: tol; color: #4E5666; }
-      .tabla-cotas-compacta td:nth-child(4) { grid-area: min; color: #4E5666; }
-      .tabla-cotas-compacta td:nth-child(5) { grid-area: max; color: #4E5666; }
-      .tabla-cotas-compacta td:nth-child(4)::before { content: "Mín. "; }
-      .tabla-cotas-compacta td:nth-child(5)::before { content: "Máx. "; }
-      .tabla-cotas-compacta td:nth-child(6) { grid-area: medida; }
-      .tabla-cotas-compacta td:nth-child(6) .medida-input { width: 104px; height: 44px; font-size: 15px; }
-      .tabla-cotas-compacta td:nth-child(7), .tabla-cotas-compacta td:nth-child(8) { grid-area: estado; justify-self: end; }
-      .tabla-cotas-compacta td:nth-child(7) { margin-right: 46px; }
-      .tabla-cotas-compacta td:nth-child(8) .btn-foto-cota { width: 34px; height: 34px; }
+      .hist-tabla { border: none; background: transparent; }
+      .hist-tabla table, .hist-tabla tbody { display: block; }
+      .hist-tabla thead { display: none; }
+      .hist-tabla tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 12px; margin-bottom: 8px; background: #fff; border: 1px solid #DFE3EA; border-radius: 12px; }
+      .hist-tabla td { padding: 0; border: none; font-size: 13.5px; }
+      .hist-tabla td[colspan] { grid-column: 1 / -1; }
+      .hist-tabla td[data-et]::before { content: attr(data-et); display: block; font-size: 11.5px; font-weight: 600; color: #4E5666; }
+      .hist-tabla td.ancho { grid-column: 1 / -1; }
+    }
+
+    @media (max-width: 1024px) { .insp-plano .blueprint-viewer { height: 420px; } }
+    /* Celular: nombre y rango arriba; casilla, estado y foto abajo. */
+    @media (max-width: 600px) {
+      .panel-body { padding: 14px 10px; gap: 16px; }
+      .insp-card-cab .insp-ayuda { display: none; }
+      .insp-plano .blueprint-viewer { height: 260px; }
+      .tabla-cotas-compacta tbody { padding: 8px; }
+      .tabla-cotas-compacta .badge-icono { font-size: 12px; padding: 5px 8px; }
+      .barra-insp { padding: 10px 12px; gap: 8px; }
+      .barra-avance { flex-basis: 100%; }
+      .chip-ok, .chip-fuera { font-size: 12.5px; padding: 4px 10px; }
+      .tabla-cotas-compacta tr { grid-template-columns: minmax(96px, 1fr) auto 44px; grid-template-areas: "info info info" "medida estado foto"; gap: 10px; }
+      .tabla-cotas-compacta .c-info { grid-area: info; }
+      .tabla-cotas-compacta .c-medida { grid-area: medida; }
+      .tabla-cotas-compacta .c-estado { grid-area: estado; }
+      .tabla-cotas-compacta .c-foto { grid-area: foto; }
+      .tabla-cotas-compacta .medida-input { height: 48px; font-size: 18px; }
+      .barra-insp #btnEnviarInspeccion { flex: 1 1 100%; margin-left: 0; }
     }
   </style>
   <!-- pdf.js: dibuja los planos PDF nosotros mismos (en un <canvas>), en vez
@@ -326,25 +423,6 @@
 
           <!-- TAB 1: INSPECCIÓN & COTAS -->
           <div class="tab-content active" id="tabInspeccion">
-            <!-- 07/12/2026 (pedido por Julio, MIGRACIÓN #88): observación fija
-                 de la referencia ("novedad"), visible para todos antes de
-                 medir; solo la cambia quien tenga 'metrologia.editar_observacion'.
-                 La pinta renderObservacionFija(). -->
-            <div id="obsFijaRef"></div>
-            <!-- Taller Blueprint Viewer directly inline (700px height) -->
-            <div class="viewer-container">
-              <!-- Título "Plano Activo (Altura de 700px)" y el hint de
-                   "Clic en el plano para ampliar" que estaban acá se
-                   quitaron por pedido de Julio, mismo motivo que arriba. -->
-              <div style="display:none; justify-content:space-between; align-items:center;">
-                <h3 style="font-size: 15px; color: #2d3748;">Plano Activo (Altura de 700px)</h3>
-                <span style="font-size: 12px; color: #a0aec0;"><i class="fa-solid fa-magnifying-glass"></i> Clic en el plano para ampliar</span>
-              </div>
-              <div class="blueprint-viewer" id="blueprintViewerTop" onclick="abrirZoomPlano()" style="cursor: pointer;" title="Clic para ampliar el plano">
-                <div style="color: #a0aec0; text-align: center;">Cargando plano...</div>
-              </div>
-            </div>
-
             <!-- Inspection Header Metadata (Submitted once per batch).
                  Fecha/Responsable/Molde se autocompletan solos (fecha de hoy,
                  usuario de la sesión, referencia seleccionada) y no aportan
@@ -353,7 +431,7 @@
                  etc.) — solo están ocultos con "display:none", el JS de más
                  abajo no cambió. Lote sí se deja visible porque lo escribe
                  la persona que hace la inspección. -->
-            <div style="background: #f8fafc; padding: 16px 20px; border-radius: 10px; border: 1px solid #e2e8f0;" id="secDatosInspeccion">
+            <div class="insp-datos" id="secDatosInspeccion">
               <div class="form-grid">
                 <div class="form-group" style="display:none;">
                   <label>Fecha de Inspección</label>
@@ -382,74 +460,111 @@
               </div>
             </div>
 
-            <!-- Cotas table: solo toma de medidas + evidencia fotográfica.
-                 Agregar/editar/eliminar cotas ya no se hace acá — se movió
-                 al módulo de administración (referencias_metrologia.html),
-                 dentro de "Modificación de versión" / "Nueva versión", para
-                 que cualquier cambio a las cotas quede junto con el resto
-                 de la administración de la referencia. -->
-            <div>
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                <h3 style="font-size: 15px; color: #2d3748;">Toma de Medidas en Cotas & Evidencia Fotográfica</h3>
+            <!-- 07/12/2026 (pedido por Julio, MIGRACIÓN #88): observación fija
+                 de la referencia ("novedad"), visible para todos antes de
+                 medir; solo la cambia quien tenga 'metrologia.editar_observacion'.
+                 La pinta renderObservacionFija(). -->
+            <div id="obsFijaRef"></div>
+            <!-- 10/12/2026 (mockup aprobado por Julio): plano y toma de medidas lado a lado. -->
+            <div class="insp-split">
+              <section class="insp-plano" aria-label="Plano">
+                <div class="insp-card-cab">
+                  <h3>Plano</h3>
+                  <button type="button" class="btn-plano-ampliar" onclick="abrirZoomPlano()"><i class="fa-solid fa-expand"></i> Pantalla completa</button>
+                </div>
+                <div class="viewer-container">
+                  <!-- Título "Plano Activo (Altura de 700px)" y el hint de
+                       "Clic en el plano para ampliar" que estaban acá se
+                       quitaron por pedido de Julio, mismo motivo que arriba. -->
+                  <div style="display:none; justify-content:space-between; align-items:center;">
+                    <h3 style="font-size: 15px; color: #2d3748;">Plano Activo (Altura de 700px)</h3>
+                    <span style="font-size: 12px; color: #a0aec0;"><i class="fa-solid fa-magnifying-glass"></i> Clic en el plano para ampliar</span>
+                  </div>
+                  <div class="blueprint-viewer" id="blueprintViewerTop" onclick="abrirZoomPlano()" style="cursor: pointer;" title="Clic para ampliar el plano">
+                    <div style="color: #a0aec0; text-align: center;">Cargando plano...</div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Cotas: solo toma de medidas + evidencia fotográfica.
+                   Agregar/editar/eliminar cotas se hace en el módulo de
+                   administración (referencias_metrologia.html). -->
+              <section class="insp-cotas" aria-label="Toma de medidas">
+                <div class="insp-card-cab">
+                  <h3>Toma de medidas</h3>
+                  <span class="insp-ayuda">Medida real · estado · foto</span>
+                </div>
+                <div class="table-responsive">
+                  <table class="tabla-cotas-compacta">
+                    <thead>
+                      <tr>
+                        <th>Cota</th>
+                        <th>Medida Real</th>
+                        <th>Estado</th>
+                        <th>Foto</th>
+                      </tr>
+                    </thead>
+                    <tbody id="tablaCotasInspeccion">
+                      <tr><td colspan="4" style="text-align:center; color:#a0aec0;">Seleccione una referencia</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+
+            <!-- Barra fija: avance de la inspección y botón de guardar. -->
+            <div class="barra-insp" id="barraInspeccion">
+              <div class="barra-avance">
+                <span id="avanceTexto">0 de 0 cotas medidas</span>
+                <div class="barra-pista"><div id="avanceBarra"></div></div>
               </div>
-              <div class="table-responsive">
-                <table class="tabla-cotas-compacta">
-                  <thead>
-                    <tr>
-                      <th>Cota</th>
-                      <th>Medida Estándar</th>
-                      <th>Tolerancia (±)</th>
-                      <th>Tol. Mínima</th>
-                      <th>Tol. Máxima</th>
-                      <th>Medida Real</th>
-                      <th>Estado</th>
-                      <th>Foto</th>
-                    </tr>
-                  </thead>
-                  <tbody id="tablaCotasInspeccion">
-                    <tr><td colspan="8" style="text-align:center; color:#a0aec0;">Seleccione una referencia</td></tr>
-                  </tbody>
-                </table>
-              </div>
-              <div style="margin-top: 20px; display: flex; justify-content: flex-end;">
-                <button class="btn success" id="btnEnviarInspeccion" onclick="guardarInspeccion()" style="display:none;"><i class="fa-solid fa-floppy-disk"></i> Enviar Registro de Inspección</button>
-              </div>
+              <span class="chip-ok" id="chipConformes">0 conformes</span>
+              <span class="chip-fuera" id="chipFuera" style="display:none;">0 fuera de tolerancia</span>
+              <button class="btn" id="btnEnviarInspeccion" onclick="guardarInspeccion()" style="display:none;"><i class="fa-solid fa-floppy-disk"></i> Guardar inspección</button>
             </div>
           </div>
 
           <!-- TAB 2: HISTORIAL DE INSPECCIONES -->
           <div class="tab-content" id="tabHistorial">
-            <h3 style="font-size: 15px; color: #2d3748; margin-bottom: 15px;">Historial de Inspecciones Metrológicas</h3>
-            <!-- Filtros por columna -->
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; background: #f8fafc; padding: 15px; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 15px;">
-              <div class="form-group" style="margin:0;">
-                <label style="font-size:11px;">Filtrar Fecha</label>
-                <input type="text" id="filtroHistFecha" placeholder="Fecha..." oninput="filtrarHistorial()" style="padding:6px 10px; font-size:12px;">
-              </div>
-              <div class="form-group" style="margin:0;">
-                <label style="font-size:11px;">Filtrar Responsable</label>
-                <input type="text" id="filtroHistResp" placeholder="Responsable..." oninput="filtrarHistorial()" style="padding:6px 10px; font-size:12px;">
-              </div>
-              <div class="form-group" style="margin:0;">
-                <label style="font-size:11px;">Filtrar Lote</label>
-                <input type="text" id="filtroHistLote" placeholder="Lote..." oninput="filtrarHistorial()" style="padding:6px 10px; font-size:12px;">
-              </div>
+            <!-- 10/12/2026 (mockup aprobado por Julio): indicadores, tendencia,
+                 filtros y tabla con el resultado de cada inspección. -->
+            <div class="hist-kpis" id="histKpis"></div>
+            <div class="hist-fila">
+              <section class="hist-card" id="histTendencia" aria-label="Tendencia de la cota que más falla"></section>
+              <section class="hist-card" aria-label="Filtros del historial">
+                <h3>Filtros</h3>
+                <div class="hist-campos">
+                  <label>Desde<input type="date" id="filtroHistDesde" onchange="filtrarHistorial()"></label>
+                  <label>Hasta<input type="date" id="filtroHistHasta" onchange="filtrarHistorial()"></label>
+                  <label>Lote<input type="text" id="filtroHistLote" placeholder="Lote..." oninput="filtrarHistorial()"></label>
+                  <label>Responsable<input type="text" id="filtroHistResp" placeholder="Responsable..." oninput="filtrarHistorial()"></label>
+                </div>
+                <div class="hist-res" role="group" aria-label="Resultado">
+                  <span>Resultado</span>
+                  <button type="button" class="activo" data-res="todos" onclick="filtrarResultado(this)">Todos</button>
+                  <button type="button" data-res="conformes" onclick="filtrarResultado(this)">Conformes</button>
+                  <button type="button" data-res="fuera" onclick="filtrarResultado(this)">Fuera de tolerancia</button>
+                </div>
+              </section>
             </div>
-            <div class="table-responsive">
+            <div class="table-responsive hist-tabla">
               <table>
                 <thead>
                   <tr>
-                    <th>ID</th>
+                    <th class="col-id">ID</th>
                     <th>Fecha</th>
-                    <th>Responsable</th>
                     <th>Lote</th>
+                    <th>Responsable</th>
                     <th>Máquina</th>
+                    <th class="col-cotas">Cotas</th>
+                    <th>Resultado</th>
+                    <th>Cotas fuera</th>
                     <th class="col-obs">Observación</th>
                     <th>Acciones</th>
                   </tr>
                 </thead>
                 <tbody id="tablaHistorialInspecciones">
-                  <tr><td colspan="7" style="text-align:center; color:#a0aec0;">Cargando historial...</td></tr>
+                  <tr><td colspan="10" style="text-align:center; color:#a0aec0;">Cargando historial...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -476,6 +591,36 @@
     </div>
     <div id="zoomScrollWrapper" style="flex:1; min-height:0; background:#1a202c; border-radius:10px; overflow:auto; display:block; position:relative; touch-action: pan-x pan-y; overscroll-behavior: contain;">
       <div id="zoomContentContainer" style="position:relative; min-width:100%; min-height:100%;"></div>
+    </div>
+  </div>
+
+  <!-- 10/12/2026 (pedido por Julio): al tocar "Enviar a mi WhatsApp" se puede
+       escribir una observación para ese reporte (opcional). Sale en la imagen
+       con el nombre de quien la escribió; no cambia la inspección guardada. -->
+  <style>
+    .btn-trat { font:inherit; font-size:14px; font-weight:700; padding:11px 8px; border-radius:10px; border:2px solid #cbd5e0; background:#fff; color:#4a5568; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; }
+    .btn-trat.sel { color:#fff; }
+  </style>
+  <div id="modalNotaReporte" style="position:fixed; inset:0; background:rgba(0,0,0,0.5); display:none; align-items:center; justify-content:center; z-index:1100;">
+    <div style="background:white; padding:22px; border-radius:16px; width:min(520px, 94vw); box-sizing:border-box; display:flex; flex-direction:column; gap:12px;">
+      <h3 style="font-size:17px; color:#2d3748; margin:0;"><i class="fa-brands fa-whatsapp"></i> Enviar reporte a mi WhatsApp</h3>
+      <p style="font-size:13px; color:#718096; margin:0;">Se envía una imagen con el resultado de la inspección. Elige el tratamiento y, si quieres, agrega una observación: sale en la imagen con tu nombre y no cambia la inspección guardada.</p>
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <span style="font-size:13px; font-weight:600; color:#4a5568;">Tratamiento</span>
+        <div id="tratamientoBotones" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px;">
+          <button type="button" class="btn-trat" data-trat="Liberar" data-color="#22874C" onclick="elegirTratamiento(this)"><i class="fa-solid fa-circle-check"></i> Liberar</button>
+          <button type="button" class="btn-trat" data-trat="Rechazar" data-color="#C53030" onclick="elegirTratamiento(this)"><i class="fa-solid fa-circle-xmark"></i> Rechazar</button>
+          <button type="button" class="btn-trat" data-trat="Reclasificar" data-color="#2B5EA7" onclick="elegirTratamiento(this)"><i class="fa-solid fa-right-left"></i> Reclasificar</button>
+          <button type="button" class="btn-trat" data-trat="Reparar" data-color="#B85C00" onclick="elegirTratamiento(this)"><i class="fa-solid fa-screwdriver-wrench"></i> Reparar</button>
+        </div>
+      </div>
+      <label style="font-size:13px; font-weight:600; color:#4a5568; display:flex; flex-direction:column; gap:6px;">Observación para este reporte (opcional)
+        <textarea id="notaReporteTexto" maxlength="1000" rows="4" style="font:inherit; font-size:15px; font-weight:400; padding:10px; border:1px solid #cbd5e0; border-radius:8px; resize:vertical;" placeholder="Ej: se habló con el técnico de moldes; revisar la cavidad 2"></textarea>
+      </label>
+      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+        <button class="btn sm" style="background:#edf2f7; color:#2d3748;" onclick="cerrarModalNotaReporte()">Cancelar</button>
+        <button class="btn sm" id="btnNotaReporteEnviar" onclick="confirmarEnvioReporte()"><i class="fa-brands fa-whatsapp"></i> Enviar</button>
+      </div>
     </div>
   </div>
 
@@ -557,6 +702,7 @@
       // modificar una referencia entre siempre por ese módulo.
       document.getElementById('btnEnviarInspeccion').style.display = puedeInspeccionar ? 'inline-block' : 'none';
       document.getElementById('secDatosInspeccion').style.display = puedeInspeccionar ? 'block' : 'none';
+      document.getElementById('barraInspeccion').classList.toggle('sin-permiso', !puedeInspeccionar);
 
       document.getElementById('tabBtnHistorial').style.display = puedeHistorial ? 'inline-block' : 'none';
     }
@@ -724,18 +870,14 @@
 
         const tbodyCotas = document.getElementById('tablaCotasInspeccion');
         if (data.cotas.length === 0) {
-          tbodyCotas.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#a0aec0;">No hay cotas registradas para esta referencia. Para añadir o corregir cotas, ve al módulo "Crear Referencia (Planos)".</td></tr>`;
+          tbodyCotas.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#a0aec0;">No hay cotas registradas para esta referencia. Para añadir o corregir cotas, ve al módulo "Crear Referencia (Planos)".</td></tr>`;
         } else {
           tbodyCotas.innerHTML = data.cotas.map(c => `
             <tr data-cota-id="${c.id}">
-              <td><strong>${escapeHtml(c.cota)}</strong></td>
-              <td>${c.medida_estandar}</td>
-              <td>±${c.tolerancia}</td>
-              <td>${c.tolerancia_minima.toFixed(3)}</td>
-              <td>${c.tolerancia_maxima.toFixed(3)}</td>
-              <td><input type="number" step="0.001" class="medida-input" placeholder="0.000" oninput="evaluarCota(this, ${c.tolerancia_minima}, ${c.tolerancia_maxima})"></td>
-              <td><span class="badge-icono pendiente" title="Pendiente">○</span></td>
-              <td>
+              <td class="c-info"><strong>${escapeHtml(c.cota)}</strong><span class="c-rango">${c.medida_estandar} ± ${c.tolerancia} · rango ${c.tolerancia_minima.toFixed(3)} – ${c.tolerancia_maxima.toFixed(3)}</span></td>
+              <td class="c-medida"><input type="number" step="0.001" inputmode="decimal" class="medida-input" placeholder="0.000" aria-label="Medida real de ${escapeHtml(c.cota)}" oninput="evaluarCota(this, ${c.tolerancia_minima}, ${c.tolerancia_maxima})"></td>
+              <td class="c-estado"><span class="badge-icono pendiente" title="Pendiente">Pendiente</span></td>
+              <td class="c-foto">
                 <label class="btn-foto-cota" title="Agregar foto">
                   <input type="file" accept="image/*" class="cota-img-input" onchange="marcarFotoCargada(this)">
                   <span>+</span>
@@ -744,13 +886,18 @@
             </tr>
           `).join('');
         }
+        actualizarAvance();
 
         // Historial Inspecciones
         listaInspeccionesActuales = data.inspecciones || [];
-        document.getElementById('filtroHistFecha').value = '';
+        medidasHistorialActual = data.medidasHistorial || [];
+        document.getElementById('filtroHistDesde').value = '';
+        document.getElementById('filtroHistHasta').value = '';
         document.getElementById('filtroHistResp').value = '';
         document.getElementById('filtroHistLote').value = '';
-        renderizarHistorial(listaInspeccionesActuales);
+        resultadoHistorial = 'todos';
+        document.querySelectorAll('.hist-res button').forEach(x => x.classList.toggle('activo', x.dataset.res === 'todos'));
+        filtrarHistorial();
         // La auditoría de cambios (data.seguimiento) ya no se muestra acá
         // — se ve completa desde referencias_metrologia.html.
 
@@ -1184,25 +1331,48 @@
     // abierto, el plano se vuelve a centrar.
     window.addEventListener('resize', () => { if (visorZoom.el) aplicarTamanoZoom(); });
 
+    // 10/12/2026 (mockup aprobado por Julio): además de conforme / fuera, la
+    // etiqueta dice cuánto se desvía: contra el estándar si está dentro
+    // ("✓ +0.05") y contra el límite si está fuera ("✕ +0.08 sobre máx.").
+    function numCota(n) { return String(Math.round(n * 1000) / 1000); }
     function evaluarCota(input, min, max) {
       const val = parseFloat(input.value);
       const row = input.closest('tr');
       const badge = row.querySelector('.badge-icono');
+      row.classList.remove('fila-fuera');
       if (isNaN(val)) {
         badge.className = 'badge-icono pendiente';
-        badge.textContent = '○';
+        badge.textContent = 'Pendiente';
         badge.title = 'Pendiente';
-        return;
-      }
-      if (val >= min && val <= max) {
+      } else if (val >= min && val <= max) {
+        const d = val - (min + max) / 2;
         badge.className = 'badge-icono conforme';
-        badge.textContent = '✓';
+        badge.textContent = `✓ ${d >= 0 ? '+' : '−'}${numCota(Math.abs(d))}`;
         badge.title = 'Conforme';
       } else {
+        const sobre = val > max;
         badge.className = 'badge-icono fuera';
-        badge.textContent = '✕';
+        badge.textContent = sobre ? `✕ +${numCota(val - max)} sobre máx.` : `✕ −${numCota(min - val)} bajo mín.`;
         badge.title = 'Fuera de tolerancia';
+        row.classList.add('fila-fuera');
       }
+      actualizarAvance();
+    }
+
+    // Barra de abajo: cuántas cotas van medidas, cuántas conformes y cuántas fuera.
+    function actualizarAvance() {
+      const filas = Array.from(document.querySelectorAll('#tablaCotasInspeccion tr[data-cota-id]'));
+      const total = filas.length;
+      const medidas = filas.filter(f => { const i = f.querySelector('.medida-input'); return i && i.value !== ''; }).length;
+      const conformes = filas.filter(f => f.querySelector('.badge-icono.conforme')).length;
+      const fuera = filas.filter(f => f.classList.contains('fila-fuera')).length;
+      document.getElementById('barraInspeccion').classList.toggle('sin-cotas', total === 0);
+      document.getElementById('avanceTexto').textContent = `${medidas} de ${total} ${total === 1 ? 'cota medida' : 'cotas medidas'}`;
+      document.getElementById('avanceBarra').style.width = total ? `${Math.round(medidas * 100 / total)}%` : '0';
+      document.getElementById('chipConformes').textContent = `${conformes} ${conformes === 1 ? 'conforme' : 'conformes'}`;
+      const chipFuera = document.getElementById('chipFuera');
+      chipFuera.textContent = `${fuera} fuera de tolerancia`;
+      chipFuera.style.display = fuera ? '' : 'none';
     }
 
     // Da el "vistazo" visual al botón de foto de una cota (el + pasa a ✓
@@ -1314,17 +1484,15 @@
           document.querySelectorAll('.cota-img-input').forEach(i => { i.value = ''; marcarFotoCargada(i); });
           document.querySelectorAll('#tablaCotasInspeccion .badge-icono').forEach(b => {
             b.className = 'badge-icono pendiente';
-            b.textContent = '○';
+            b.textContent = 'Pendiente';
             b.title = 'Pendiente';
           });
+          document.querySelectorAll('#tablaCotasInspeccion tr.fila-fuera').forEach(f => f.classList.remove('fila-fuera'));
+          actualizarAvance();
 
-          // 02/12/2026 (Julio): ya no se pregunta si mandar el reporte al
-          // número administrador; al guardar, el PDF se le envía solo a quien
-          // guardó (por detrás). Desde el detalle se puede volver a enviar.
-          const w = data.whatsapp;
-          alert(!w || w.programado
-            ? 'Inspección guardada · el reporte se envía a tu WhatsApp.'
-            : `Inspección guardada, pero no se envió a tu WhatsApp: ${w.motivo || ''}`);
+          // 10/12/2026 (Julio): al guardar solo queda el registro; el reporte
+          // (imagen) se manda desde el detalle con "Enviar a mi WhatsApp".
+          alert('Inspección guardada. Para mandar el reporte, ábrela en el historial y toca "Enviar a mi WhatsApp".');
         } else {
           alert(data.error || 'Error al guardar inspección');
         }
@@ -1393,15 +1561,47 @@
     // 02/12/2026: botón "Enviar a mi WhatsApp" del detalle: el bot manda el
     // PDF de la inspección al teléfono del usuario (Gestión -> Usuarios).
     let inspeccionDetalleId = null;
-    async function enviarInspeccionMiWhatsapp() {
-      const b = document.getElementById('btnInspMiWhatsapp');
-      if (!inspeccionDetalleId || !b) return;
+    // 10/12/2026 (Julio): primero se abre el cuadro para escribir una
+    // observación opcional; "Enviar" genera la imagen y la manda.
+    function enviarInspeccionMiWhatsapp() {
+      if (!inspeccionDetalleId) return;
+      document.getElementById('notaReporteTexto').value = '';
+      tratamientoElegido = '';
+      document.querySelectorAll('#tratamientoBotones .btn-trat').forEach(x => {
+        x.classList.remove('sel'); x.style.background = '#fff'; x.style.borderColor = '#cbd5e0';
+      });
+      document.getElementById('modalNotaReporte').style.display = 'flex';
+    }
+    // 10/12/2026 (Julio): tratamiento obligatorio; sale en la imagen.
+    let tratamientoElegido = '';
+    function elegirTratamiento(btn) {
+      tratamientoElegido = btn.dataset.trat;
+      document.querySelectorAll('#tratamientoBotones .btn-trat').forEach(x => {
+        const on = x === btn;
+        x.classList.toggle('sel', on);
+        x.style.background = on ? x.dataset.color : '#fff';
+        x.style.borderColor = on ? x.dataset.color : '#cbd5e0';
+      });
+    }
+    function cerrarModalNotaReporte() {
+      document.getElementById('modalNotaReporte').style.display = 'none';
+    }
+    async function confirmarEnvioReporte() {
+      const b = document.getElementById('btnNotaReporteEnviar');
+      if (!inspeccionDetalleId || !b || b.disabled) return;
+      if (!tratamientoElegido) { alert('Elige el tratamiento: Liberar, Rechazar, Reclasificar o Reparar.'); return; }
+      const nota = document.getElementById('notaReporteTexto').value.trim();
       const antes = b.innerHTML;
       b.disabled = true;
       b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Enviando...';
       try {
-        const res = await fetch(`/api/moldes/inspeccion/${inspeccionDetalleId}/whatsapp`, { method: 'POST', headers: { 'Authorization': 'Bearer ' + token } });
+        const res = await fetch(`/api/moldes/inspeccion/${inspeccionDetalleId}/whatsapp`, {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nota, tratamiento: tratamientoElegido }),
+        });
         const data = await res.json().catch(() => ({}));
+        if (res.ok) cerrarModalNotaReporte();
         alert(res.ok ? 'Reporte enviado a tu WhatsApp.' : (data.error || 'No se pudo enviar por WhatsApp'));
       } catch (e) {
         alert('No se pudo enviar por WhatsApp (revisa tu conexión).');
@@ -1594,42 +1794,146 @@
       document.getElementById('modalDetalleInspeccion').style.display = 'none';
     }
 
+    // ========== HISTORIAL (10/12/2026, mockup aprobado por Julio) ==========
+    let medidasHistorialActual = [];
+    let resultadoHistorial = 'todos';
+    const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    function fechaCorta(f) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || '');
+      return m ? `${m[3]} ${MESES_CORTOS[Number(m[2]) - 1]} ${m[1]}` : escapeHtml(f || '');
+    }
+    function resultadoDe(i) {
+      if (!i.total_cotas) return 'sin';
+      return i.total_fuera ? 'mal' : 'ok';
+    }
+    function chipResultado(i) {
+      const r = resultadoDe(i);
+      const txt = r === 'ok' ? 'Conforme' : r === 'mal' ? 'Fuera de tolerancia' : 'Sin medidas';
+      return `<span class="res-chip ${r}">${txt}</span>`;
+    }
+
     function renderizarHistorial(insps) {
+      renderKpisHistorial(insps);
+      renderTendenciaHistorial(insps);
       const tbody = document.getElementById('tablaHistorialInspecciones');
-      if (insps.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#a0aec0;">No hay inspecciones que coincidan con los filtros.</td></tr>`;
-        return;
-      }
       // 09/12/2026 (MIGRACIÓN #89): la columna Observación solo para quien
       // puede ver observaciones (el servidor tampoco envía el texto).
       const verObs = puedeVerObservaciones();
       document.querySelectorAll('#tabHistorial th.col-obs').forEach(th => { th.style.display = verObs ? '' : 'none'; });
-      tbody.innerHTML = insps.map(i => `
+      if (insps.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; color:#a0aec0;">No hay inspecciones que coincidan con los filtros.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = insps.map(i => {
+        const fuera = (i.cotas_fuera || []).map(c => escapeHtml(c)).join(', ');
+        return `
         <tr>
-          <td>#${i.id}</td>
-          <td>${escapeHtml(i.fecha || '')}</td>
-          <td><strong>${escapeHtml(i.responsable || '')}</strong></td>
-          <td>${escapeHtml(i.lote || '-')}</td>
-          <td style="white-space:nowrap;">${i.maquina ? 'Máquina ' + escapeHtml(String(i.maquina)) : '<span style="color:#a0aec0;">—</span>'}</td>
-          ${verObs ? `<td class="obs-hist" title="${escapeHtml(i.observacion || '')}">${i.observacion ? escapeHtml(i.observacion.length > 60 ? i.observacion.slice(0, 57) + '...' : i.observacion) : '<span style="color:#a0aec0;">—</span>'}</td>` : ''}
-          <td><button class="btn sm" onclick="verDetalleInspeccion(${i.id})"><i class="fa-solid fa-magnifying-glass"></i> Ver</button></td>
-        </tr>
-      `).join('');
+          <td data-et="ID" class="col-id" style="color:#4E5666;">#${i.id}</td>
+          <td data-et="Fecha" style="white-space:nowrap;">${fechaCorta(i.fecha)}</td>
+          <td data-et="Lote"><strong>${escapeHtml(i.lote || '-')}</strong></td>
+          <td data-et="Responsable">${escapeHtml(i.responsable || '')}</td>
+          <td data-et="Máquina" style="white-space:nowrap;">${i.maquina ? 'Máquina ' + escapeHtml(String(i.maquina)) : '<span style="color:#a0aec0;">—</span>'}</td>
+          <td data-et="Cotas medidas" class="col-cotas" style="text-align:center;">${i.total_cotas || 0}</td>
+          <td data-et="Resultado">${chipResultado(i)}</td>
+          <td data-et="Cotas fuera" class="cotas-fuera">${fuera ? `${i.total_fuera} (${fuera})` : '<span style="color:#a0aec0; font-weight:400;">—</span>'}</td>
+          ${verObs ? `<td data-et="Observación" class="obs-hist ancho" title="${escapeHtml(i.observacion || '')}">${i.observacion ? escapeHtml(i.observacion.length > 60 ? i.observacion.slice(0, 57) + '...' : i.observacion) : '<span style="color:#a0aec0;">—</span>'}</td>` : ''}
+          <td class="ancho"><div class="hist-acciones">
+            <button class="btn sm" onclick="verDetalleInspeccion(${i.id})"><i class="fa-solid fa-magnifying-glass"></i> Ver</button>
+            <button class="btn sm btn-wa" onclick="reenviarDesdeHistorial(${i.id})" title="Enviar el reporte a mi WhatsApp" aria-label="Enviar el reporte de la inspección ${i.id} a mi WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
+          </div></td>
+        </tr>`;
+      }).join('');
+    }
+
+    // Mismo envío que "Enviar a mi WhatsApp" del detalle (elige tratamiento
+    // y observación), sin tener que abrir el detalle primero.
+    function reenviarDesdeHistorial(id) {
+      inspeccionDetalleId = id;
+      enviarInspeccionMiWhatsapp();
+    }
+
+    function renderKpisHistorial(insps) {
+      const cont = document.getElementById('histKpis');
+      const total = insps.length;
+      const ok = insps.filter(i => resultadoDe(i) === 'ok').length;
+      const mal = insps.filter(i => resultadoDe(i) === 'mal');
+      const cuenta = {};
+      mal.forEach(i => (i.cotas_fuera || []).forEach(c => { cuenta[c] = (cuenta[c] || 0) + 1; }));
+      const peor = Object.entries(cuenta).sort((a, b) => b[1] - a[1])[0];
+      const fechas = insps.map(i => i.fecha).filter(Boolean).sort();
+      const ultima = insps.slice().sort((a, b) => (String(b.fecha).localeCompare(String(a.fecha))) || (b.id - a.id))[0];
+      const kpi = (et, val, sub, cls = '') => `<div class="hist-kpi"><span class="et">${et}</span><span class="val ${cls}">${val}</span><span class="sub">${sub}</span></div>`;
+      cont.innerHTML =
+        kpi('Inspecciones', total, fechas.length ? `desde el ${fechaCorta(fechas[0])}` : 'sin inspecciones') +
+        kpi('Conformes', ok, total ? `${Math.round(ok * 100 / total)}% del total` : '—', 'ok') +
+        kpi('Con cotas fuera', mal.length, peor ? `${peor[1]} por la cota ${escapeHtml(peor[0])}` : 'ninguna', mal.length ? 'mal' : '') +
+        kpi('Última inspección', ultima ? fechaCorta(ultima.fecha) : '—', ultima ? `lote ${escapeHtml(ultima.lote || '-')}` : '');
+    }
+
+    // Tendencia de la cota que más veces ha salido de tolerancia en las
+    // inspecciones filtradas: sus últimas 12 medidas con la franja permitida.
+    function renderTendenciaHistorial(insps) {
+      const cont = document.getElementById('histTendencia');
+      const ids = new Set(insps.map(i => i.id));
+      const medidas = medidasHistorialActual.filter(m => ids.has(m.inspeccion_id));
+      const fueraPorCota = {};
+      medidas.forEach(m => { if (String(m.estado || '').toUpperCase() !== 'CONFORME') fueraPorCota[m.cota_id] = (fueraPorCota[m.cota_id] || 0) + 1; });
+      const peor = Object.entries(fueraPorCota).sort((a, b) => b[1] - a[1])[0];
+      if (!peor) {
+        cont.innerHTML = `<h3>Tendencia</h3><p class="hist-nota ${medidas.length ? 'ok' : ''}">${medidas.length ? 'Ninguna cota ha salido de tolerancia en estas inspecciones.' : 'Todavía no hay medidas para mostrar.'}</p>`;
+        return;
+      }
+      const cotaId = Number(peor[0]);
+      const serie = medidas.filter(m => m.cota_id === cotaId && m.medida_real !== null && m.medida_real !== '' && !isNaN(Number(m.medida_real))).slice(-12);
+      const ult = serie[serie.length - 1] || medidas.find(m => m.cota_id === cotaId);
+      const min = Number(ult.tolerancia_minima), max = Number(ult.tolerancia_maxima);
+      const ancho = 480, alto = 130, padX = 24, padY = 12;
+      const margen = Math.max((max - min) * 1.5, 0.001);
+      const yMin = min - margen, yMax = max + margen;
+      const y = v => padY + (alto - 2 * padY) * (1 - (Math.min(yMax, Math.max(yMin, v)) - yMin) / (yMax - yMin));
+      const x = k => serie.length <= 1 ? ancho / 2 : padX + (ancho - 2 * padX) * k / (serie.length - 1);
+      const puntos = serie.map((m, k) => {
+        const v = Number(m.medida_real);
+        const fuera = v < Number(m.tolerancia_minima) || v > Number(m.tolerancia_maxima) || String(m.estado || '').toUpperCase() !== 'CONFORME';
+        const recortado = v < yMin || v > yMax;
+        return { cx: x(k), cy: y(v), fuera, v, recortado };
+      });
+      const fueraSerie = puntos.filter(p => p.fuera).length;
+      const svg = `<svg viewBox="0 0 ${ancho} ${alto}" style="width:100%; height:auto; max-height:170px; display:block;" role="img" aria-label="Tendencia de la cota ${escapeHtml(ult.cota)}: ${fueraSerie} de ${puntos.length} medidas fuera de tolerancia">
+          <rect x="0" y="${y(max)}" width="${ancho}" height="${Math.max(1, y(min) - y(max))}" fill="#E6F4EC"></rect>
+          <line x1="0" x2="${ancho}" y1="${y(max)}" y2="${y(max)}" stroke="#0B6B35" stroke-dasharray="4 4"></line>
+          <line x1="0" x2="${ancho}" y1="${y(min)}" y2="${y(min)}" stroke="#0B6B35" stroke-dasharray="4 4"></line>
+          <polyline points="${puntos.map(p => `${p.cx},${p.cy}`).join(' ')}" fill="none" stroke="#2C43A2" stroke-width="2" vector-effect="non-scaling-stroke"></polyline>
+          ${puntos.map(p => `<circle cx="${p.cx}" cy="${p.cy}" r="5" fill="${p.fuera ? '#B42318' : '#2C43A2'}"><title>${numCota(p.v)}</title></circle>`).join('')}
+        </svg>`;
+      const recortados = puntos.filter(p => p.recortado).length;
+      cont.innerHTML = `
+        <div class="hist-card-cab"><h3>Cota ${escapeHtml(ult.cota)} · últimas ${puntos.length}</h3><span class="rango">rango ${numCota(min)} – ${numCota(max)}</span></div>
+        ${svg}
+        <p class="hist-nota">${fueraSerie} de ${puntos.length} medidas fuera de tolerancia. Es la cota que más veces ha salido (${peor[1]} ${peor[1] === 1 ? 'vez' : 'veces'}).${recortados ? ` ${recortados} medida(s) muy lejos del rango se dibujan en el borde.` : ''}</p>`;
+    }
+
+    function filtrarResultado(btn) {
+      resultadoHistorial = btn.dataset.res;
+      document.querySelectorAll('.hist-res button').forEach(x => x.classList.toggle('activo', x === btn));
+      filtrarHistorial();
     }
 
     function filtrarHistorial() {
-      const fFecha = document.getElementById('filtroHistFecha').value.toLowerCase();
+      const desde = document.getElementById('filtroHistDesde').value;
+      const hasta = document.getElementById('filtroHistHasta').value;
       const fResp = document.getElementById('filtroHistResp').value.toLowerCase();
       const fLote = document.getElementById('filtroHistLote').value.toLowerCase();
 
       const filtradas = listaInspeccionesActuales.filter(i => {
-        const fechaStr = (i.fecha || '').toLowerCase();
-        const respStr = (i.responsable || '').toLowerCase();
-        const loteStr = (i.lote || '').toLowerCase();
-
-        return fechaStr.includes(fFecha) &&
-               respStr.includes(fResp) &&
-               loteStr.includes(fLote);
+        const fecha = String(i.fecha || '').slice(0, 10);
+        if (desde && fecha < desde) return false;
+        if (hasta && fecha > hasta) return false;
+        if (!(i.responsable || '').toLowerCase().includes(fResp)) return false;
+        if (!(i.lote || '').toLowerCase().includes(fLote)) return false;
+        if (resultadoHistorial === 'conformes' && resultadoDe(i) !== 'ok') return false;
+        if (resultadoHistorial === 'fuera' && resultadoDe(i) !== 'mal') return false;
+        return true;
       });
 
       renderizarHistorial(filtradas);
@@ -1677,5 +1981,6 @@
       busquedaLista: '#searchInput'
     });
   </script>
+<script src="js/salidaSegura.js"></script>
 </body>
 </html>

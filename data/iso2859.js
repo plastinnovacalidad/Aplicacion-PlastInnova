@@ -7,6 +7,8 @@
 // centralizado, en vez de quedar silenciado como pasaba en la app original
 // (sus callbacks de sqlite3 no siempre revisaban `err`).
 const { getDb, enTransaccion } = require('../db/connection');
+// MIGRACIÓN #92: las referencias de Muestreo viven en la tabla única.
+const { claveDe: claveReferencia, invalidarCacheBusqueda: invalidarCacheTablaUnica } = require('./maestroItems');
 
 // ======================== ÁREAS ========================
 function listarAreas(modulo) {
@@ -33,15 +35,26 @@ function listarAreas(modulo) {
 // la misma regla que el LIKE de SQLite (contiene, sin distinguir
 // mayúsculas/minúsculas de la A a la Z; NULL no coincide) y el mismo orden.
 // Si el texto trae % o _ (comodines del LIKE) se usa la consulta SQL de antes.
+// MIGRACIÓN #92 (09/12/2026, pedido por Julio): una sola tabla de
+// referencias. Las referencias de Muestreo ya no tienen tabla propia
+// (iso_referencias): son las de la tabla única (maestro_items) con
+// muestreo_estado = 'Activo'. Ahí mismo viven su plan de muestreo
+// (plan_muestreo, antes tipo_producto) y su tipo de inspección. Los campos
+// que devuelve esta búsqueda conservan los nombres de antes (nombre,
+// tipo_producto, tipo_inspeccion, descripcion, en_maestro) para que la
+// pantalla de Muestreo no cambie. en_maestro = 1 si está activa en la tabla
+// única (y no es una base); las demás salen después, como "antiguas".
 const TTL_CACHE_REFERENCIAS = 60 * 1000;
 let cacheReferencias = null; // { filas, en }
 function invalidarCacheReferencias() { cacheReferencias = null; }
 const minusculasAscii = (t) => String(t).replace(/[A-Z]+/g, (m) => m.toLowerCase());
+const CAMPOS_REFERENCIA = `referencia AS nombre, COALESCE(plan_muestreo, 'General') AS tipo_producto, COALESCE(tipo_inspeccion, 'Normal') AS tipo_inspeccion,
+  descripcion, CASE WHEN activa = 1 AND origen <> 'BASE' THEN 1 ELSE 0 END AS en_maestro`;
+const EN_MUESTREO = `muestreo_estado = 'Activo'`;
+const ORDEN_REFERENCIAS = `CASE WHEN activa = 1 AND origen <> 'BASE' THEN 1 ELSE 0 END DESC, referencia`;
 async function referenciasActivasEnMemoria() {
   if (cacheReferencias && Date.now() - cacheReferencias.en < TTL_CACHE_REFERENCIAS) return cacheReferencias.filas;
-  const filas = await getDb().all(
-    `SELECT nombre, tipo_producto, tipo_inspeccion, descripcion, en_maestro FROM iso_referencias
-     WHERE (estado IS NULL OR estado <> 'Inactivo') ORDER BY en_maestro DESC, nombre`);
+  const filas = await getDb().all(`SELECT ${CAMPOS_REFERENCIA} FROM maestro_items WHERE ${EN_MUESTREO} ORDER BY ${ORDEN_REFERENCIAS}`);
   for (const f of filas) {
     Object.defineProperty(f, '_n', { value: f.nombre == null ? null : minusculasAscii(f.nombre) });
     Object.defineProperty(f, '_d', { value: f.descripcion == null ? null : minusculasAscii(f.descripcion) });
@@ -67,38 +80,22 @@ async function buscarReferencias(q) {
 
 function buscarReferenciasSql(q) {
   const db = getDb();
-  const campos = `nombre, tipo_producto, tipo_inspeccion, descripcion, en_maestro`;
-  const activa = `(estado IS NULL OR estado <> 'Inactivo')`;
   if (q) {
     return db.all(
-      `SELECT ${campos} FROM iso_referencias WHERE ${activa} AND (nombre LIKE ? OR descripcion LIKE ?)
-       ORDER BY en_maestro DESC, nombre LIMIT 20`,
+      `SELECT ${CAMPOS_REFERENCIA} FROM maestro_items WHERE ${EN_MUESTREO} AND (referencia LIKE ? OR descripcion LIKE ?)
+       ORDER BY ${ORDEN_REFERENCIAS} LIMIT 20`,
       [`%${q}%`, `%${q}%`]
     );
   }
-  return db.all(`SELECT ${campos} FROM iso_referencias WHERE ${activa} ORDER BY en_maestro DESC, nombre LIMIT 50`);
+  return db.all(`SELECT ${CAMPOS_REFERENCIA} FROM maestro_items WHERE ${EN_MUESTREO} ORDER BY ${ORDEN_REFERENCIAS} LIMIT 50`);
 }
 
-// ======================== REFERENCIAS DEL MAESTRO (MIGRACIÓN #58) ========================
-// Julio pidió que la tabla de referencias de los muestreos sea la misma del
-// maestro (ítems del ERP). iso_referencias se conserva porque ahí vive el
-// plan de cada referencia (tipo de producto y tipo de inspección).
-//
-// 30/11/2026 (tabla única de referencias, paso 3, decidido por Julio): ya no
-// se lee el JSON viejo de Caja roja sino maestro_items (las del ERP y las
-// pendientes de crear en el ERP; las bases no). Cuando la tabla única cambia
-// (se carga un CSV del ERP):
-//   - las referencias nuevas se agregan con el plan 'General' y tipo de
-//     inspección Normal, enlazadas por maestro_id;
-//   - las que ya existen conservan su plan; solo se actualizan la
-//     descripción, el enlace y en_maestro (1 si está activa en la tabla única);
-//   - si el ERP le cambió el nombre (mismo maestro_id, nombre nuevo), se
-//     renombra también aquí y en los lotes y revisiones de Muestreo, para que
-//     el historial siga junto. Queda en registro_cambios.
-// Nada se borra: las que salen del ERP quedan con en_maestro = 0 y su historial.
+// Antes (MIGRACIÓN #58 y tabla única paso 3) esto copiaba la tabla única a
+// iso_referencias. Desde la MIGRACIÓN #92 ya no hay nada que copiar: solo se
+// limpia la copia en memoria cuando la tabla única cambia (carga del CSV del
+// ERP), para que las referencias nuevas salgan de una vez. Los renombres del
+// ERP se pasan a los lotes y revisiones en data/maestroItems.js (aplicar).
 let versionMaestroSincronizada = null;
-// 02/12/2026: el autocompletar revisa la tabla única como máximo una vez por
-// minuto (antes en cada letra que se escribía, con la base en la red).
 let ultimaRevisionMaestro = 0;
 async function sincronizarMaestroCadaMinuto() {
   if (Date.now() - ultimaRevisionMaestro < TTL_CACHE_REFERENCIAS) return { agregadas: 0 };
@@ -113,90 +110,31 @@ async function versionTablaUnica(db) {
   return m ? `${m.act || ''}|${m.n || 0}|${m.activas || 0}` : '';
 }
 
-// Cambia el nombre de una referencia de Muestreo. iso_lotes apunta a
-// iso_referencias(nombre), así que se crea la fila con el nombre nuevo, se
-// pasan los lotes y revisiones y después se borra la fila vieja.
-async function renombrarReferenciaIso(db, de, a, maestroId, descripcion, enMaestro) {
-  await db.run(
-    `INSERT INTO iso_referencias (nombre, tipo_producto, estado, tipo_inspeccion, en_maestro, descripcion, maestro_id)
-     SELECT ?, tipo_producto, estado, tipo_inspeccion, ?, ?, ? FROM iso_referencias WHERE nombre = ?`,
-    [a, enMaestro, descripcion, maestroId, de]
-  );
-  const lotes = await db.run('UPDATE iso_lotes SET referencia = ? WHERE referencia = ?', [a, de]);
-  await db.run('UPDATE iso_revisiones SET referencia = ? WHERE referencia = ?', [a, de]);
-  await db.run('DELETE FROM iso_referencias WHERE nombre = ?', [de]);
-  await db.run(
-    `INSERT INTO registro_cambios (modulo, entidad, entidad_id, accion, detalle, hecho_por, hecho_por_nombre, fecha)
-     VALUES ('Muestreo', 'iso_referencias', NULL, 'Edición', ?, NULL, 'Sistema (tabla única de referencias)', ?)`,
-    [`Referencia renombrada como en el ERP: ${de} -> ${a} (${(lotes && lotes.changes) || 0} lote(s) actualizados; el plan se conserva).`, new Date().toISOString()]
-  );
-}
-
 async function sincronizarMaestro() {
   const version = await versionTablaUnica(getDb());
-  if (!version || versionMaestroSincronizada === version) return { agregadas: 0 };
-  const resultado = await enTransaccion(async (db) => {
-    const maestro = await db.all(
-      `SELECT id, clave, descripcion, activa FROM maestro_items
-       WHERE origen IN ('ERP', 'PENDIENTE_ERP') ORDER BY clave`);
-    const existentes = await db.all('SELECT nombre, en_maestro, descripcion, maestro_id FROM iso_referencias');
-    const porNombre = new Map(existentes.map(r => [String(r.nombre).toUpperCase(), r]));
-    const porMaestroId = new Map(existentes.filter(r => r.maestro_id != null).map(r => [Number(r.maestro_id), r]));
-    let agregadas = 0, marcadas = 0, renombradas = 0;
-    for (const m of maestro) {
-      const enMaestro = Number(m.activa) === 1 ? 1 : 0;
-      // Primero la que ya tiene ese nombre; si no hay, la enlazada (posible renombre).
-      const actual = porNombre.get(m.clave) || porMaestroId.get(Number(m.id));
-      if (!actual) {
-        if (!enMaestro) continue; // las inactivas que nunca estuvieron no se agregan
-        await db.run(
-          `INSERT INTO iso_referencias (nombre, tipo_producto, estado, tipo_inspeccion, en_maestro, descripcion, maestro_id)
-           VALUES (?, 'General', 'Activo', 'Normal', 1, ?, ?)`,
-          [m.clave, m.descripcion || null, m.id]
-        );
-        const fila = { nombre: m.clave, en_maestro: 1, descripcion: m.descripcion || null, maestro_id: m.id };
-        porNombre.set(m.clave, fila); porMaestroId.set(Number(m.id), fila);
-        agregadas++;
-        continue;
-      }
-      // Las pendientes no traen descripción: se deja la que había.
-      const desc = m.descripcion || actual.descripcion || null;
-      const nombreActual = String(actual.nombre);
-      if (nombreActual.toUpperCase() !== m.clave && !porNombre.has(m.clave)) {
-        await renombrarReferenciaIso(db, nombreActual, m.clave, m.id, desc, enMaestro);
-        porNombre.delete(nombreActual.toUpperCase());
-        const fila = { nombre: m.clave, en_maestro: enMaestro, descripcion: desc, maestro_id: m.id };
-        porNombre.set(m.clave, fila); porMaestroId.set(Number(m.id), fila);
-        renombradas++;
-        continue;
-      }
-      if (Number(actual.en_maestro) !== enMaestro || (actual.descripcion || null) !== desc || Number(actual.maestro_id) !== Number(m.id)) {
-        await db.run('UPDATE iso_referencias SET en_maestro = ?, descripcion = ?, maestro_id = ? WHERE nombre = ?', [enMaestro, desc, m.id, actual.nombre]);
-        Object.assign(actual, { en_maestro: enMaestro, descripcion: desc, maestro_id: m.id });
-        marcadas++;
-      }
-    }
-    return { agregadas, marcadas, renombradas };
-  });
-  versionMaestroSincronizada = version;
   ultimaRevisionMaestro = Date.now();
-  if (resultado.agregadas || resultado.marcadas || resultado.renombradas) invalidarCacheReferencias();
-  if (resultado.agregadas || resultado.marcadas || resultado.renombradas) {
-    console.log(`🔗 Muestreo: ${resultado.agregadas} referencia(s) nuevas de la tabla única, ${resultado.marcadas} actualizada(s) y ${resultado.renombradas} renombrada(s).`);
-  }
-  return resultado;
+  if (!version || versionMaestroSincronizada === version) return { agregadas: 0 };
+  const habiaVersion = versionMaestroSincronizada !== null;
+  versionMaestroSincronizada = version;
+  invalidarCacheReferencias();
+  // "marcadas" > 0 hace que la búsqueda se repita (ver routes/iso2859.js).
+  return { agregadas: 0, marcadas: habiaVersion ? 1 : 0, renombradas: 0 };
 }
 
 // Plan con el que se calcula el muestreo de una referencia: el plan de su
 // tipo de producto (nivel y NCA) y su tipo de inspección actual. Si la
 // referencia no existe o su plan no está, se usa el 'General'.
+// MIGRACIÓN #92: se busca en la tabla única por la clave (referencia en
+// mayúsculas), así que los lotes viejos escritos con otras mayúsculas
+// también encuentran su plan.
 async function planDeReferencia(referencia) {
   const db = getDb();
   const fila = await db.get(
-    `SELECT r.nombre, r.tipo_producto, r.tipo_inspeccion, p.nivel_inspeccion, p.nca_mayores, p.nca_menores, p.nca_criticos
-     FROM iso_referencias r LEFT JOIN iso_planes_muestreo p ON p.producto = r.tipo_producto
-     WHERE r.nombre = ?`,
-    [referencia]
+    `SELECT m.referencia AS nombre, COALESCE(m.plan_muestreo, 'General') AS tipo_producto, COALESCE(m.tipo_inspeccion, 'Normal') AS tipo_inspeccion,
+            m.muestreo_estado, p.nivel_inspeccion, p.nca_mayores, p.nca_menores, p.nca_criticos
+     FROM maestro_items m LEFT JOIN iso_planes_muestreo p ON p.producto = COALESCE(m.plan_muestreo, 'General')
+     WHERE m.clave = ?`,
+    [claveReferencia(referencia)]
   );
   let plan = fila && fila.nivel_inspeccion ? fila : null;
   if (!plan) {
@@ -205,7 +143,11 @@ async function planDeReferencia(referencia) {
   }
   return {
     referencia,
-    existe: !!fila,
+    // Existe para Muestreo: está en la tabla única y participa en Muestreo
+    // (activa o inactiva), igual que antes con iso_referencias.
+    existe: !!fila && fila.muestreo_estado != null,
+    // Cómo está escrita en la tabla única (para guardar los lotes igual).
+    nombreTabla: fila ? fila.nombre : null,
     plan: plan.tipo_producto || 'General',
     nivel: plan.nivel_inspeccion || 'II',
     ncaMayores: plan.nca_mayores != null ? Number(plan.nca_mayores) : 1.0,
@@ -214,62 +156,9 @@ async function planDeReferencia(referencia) {
   };
 }
 
-// ---- Catálogo "Referencias ISO" (Gestión → Catálogos) ----
-function _filtroReferencias(f = {}) {
-  const cond = ['1=1'];
-  const params = [];
-  if (f.q) { cond.push('(r.nombre LIKE ? OR r.descripcion LIKE ?)'); params.push(`%${f.q}%`, `%${f.q}%`); }
-  if (f.prefijo) { cond.push('r.nombre LIKE ?'); params.push(`${f.prefijo}/%`); }
-  if (f.origen === 'maestro') cond.push('r.en_maestro = 1');
-  if (f.origen === 'otras') cond.push('(r.en_maestro IS NULL OR r.en_maestro <> 1)');
-  if (f.plan) { cond.push('r.tipo_producto = ?'); params.push(f.plan); }
-  if (f.tipo) { cond.push('r.tipo_inspeccion = ?'); params.push(f.tipo); }
-  if (f.estado === 'Activo') cond.push("(r.estado IS NULL OR r.estado <> 'Inactivo')");
-  if (f.estado === 'Inactivo') cond.push("r.estado = 'Inactivo'");
-  return { where: cond.join(' AND '), params };
-}
-
-async function listarReferenciasCatalogo(f = {}) {
-  const db = getDb();
-  const { where, params } = _filtroReferencias(f);
-  const porPagina = 100;
-  const pagina = Math.max(1, parseInt(f.pagina, 10) || 1);
-  const total = await db.get(`SELECT COUNT(*) AS n FROM iso_referencias r WHERE ${where}`, params);
-  const filas = await db.all(
-    `SELECT r.nombre, r.descripcion, r.tipo_producto, r.tipo_inspeccion, r.estado, r.en_maestro,
-            p.nivel_inspeccion, p.nca_mayores, p.nca_menores
-     FROM iso_referencias r LEFT JOIN iso_planes_muestreo p ON p.producto = r.tipo_producto
-     WHERE ${where}
-     ORDER BY r.en_maestro DESC, r.nombre
-     LIMIT ? OFFSET ?`,
-    [...params, porPagina, (pagina - 1) * porPagina]
-  );
-  return { total: Number(total.n) || 0, pagina, porPagina, filas };
-}
-
-// Cambio en bloque: a una lista de referencias (nombres) o a todas las que
-// cumplan el filtro. cambios: { tipo_producto, tipo_inspeccion, estado }.
-async function actualizarReferenciasCatalogo({ nombres, filtro, cambios }) {
-  const db = getDb();
-  const sets = [];
-  const valores = [];
-  if (cambios.tipo_producto) { sets.push('tipo_producto = ?'); valores.push(cambios.tipo_producto); }
-  if (cambios.tipo_inspeccion) { sets.push('tipo_inspeccion = ?'); valores.push(cambios.tipo_inspeccion); }
-  if (cambios.estado) { sets.push('estado = ?'); valores.push(cambios.estado); }
-  if (!sets.length) return 0;
-  if (Array.isArray(nombres) && nombres.length) {
-    let total = 0;
-    for (let i = 0; i < nombres.length; i += 500) {
-      const parte = nombres.slice(i, i + 500);
-      const r = await db.run(`UPDATE iso_referencias SET ${sets.join(', ')} WHERE nombre IN (${parte.map(() => '?').join(',')})`, [...valores, ...parte]);
-      total += (r && r.changes) || 0;
-    }
-    return total;
-  }
-  const { where, params } = _filtroReferencias(filtro || {});
-  const r = await db.run(`UPDATE iso_referencias SET ${sets.join(', ')} WHERE nombre IN (SELECT r.nombre FROM iso_referencias r WHERE ${where})`, [...valores, ...params]);
-  return (r && r.changes) || 0;
-}
+// El catálogo "Referencias ISO" (Gestión → Catálogos) se quitó con la
+// MIGRACIÓN #92: el plan y el tipo de inspección se cambian ahora en
+// Gestión → Referencias (data/maestroItems.js, actualizarMuestreo).
 
 // Se excluyen los códigos marcados "Inactivo" desde la pestaña de
 // Catálogos (ver más abajo): la mayoría de códigos históricos tiene
@@ -441,8 +330,9 @@ function eliminarPlanCatalogo(producto) {
 // borrar un plan de muestreo ya asignado a alguna referencia (iso_referencias.tipo_producto)
 // haría fallar el DELETE. Se cuenta antes de intentar borrar, para avisar
 // en vez de tirar un error crudo.
+// MIGRACIÓN #92: el plan vive en la tabla única (maestro_items.plan_muestreo).
 function contarUsosDePlan(producto) {
-  return getDb().get('SELECT COUNT(*) AS total FROM iso_referencias WHERE tipo_producto = ?', [producto]);
+  return getDb().get('SELECT COUNT(*) AS total FROM maestro_items WHERE plan_muestreo = ?', [producto]);
 }
 
 // ======================== LOTES ========================
@@ -462,7 +352,18 @@ async function upsertLote({ id_lote, referencia, modulo, cantidad_total, metodo_
   const db = getDb();
   // MIGRACIÓN #58: el tipo de inspección vive en la referencia; el lote
   // guarda el que tenía la referencia al crearlo.
-  const plan = (await planDeReferencia(referencia)).tipoInspeccion;
+  // MIGRACIÓN #92: antes la base exigía que la referencia existiera en
+  // iso_referencias (llave foránea); ahora se revisa aquí contra la tabla única.
+  const planRef = await planDeReferencia(referencia);
+  if (!planRef.existe) {
+    const e = new Error(`La referencia "${referencia}" no está en la tabla de referencias de Muestreo. Revísala en Gestión → Referencias.`);
+    e.status = 400;
+    throw e;
+  }
+  const plan = planRef.tipoInspeccion;
+  // El lote se guarda con la referencia como está en la tabla única (antes
+  // la llave foránea obligaba a escribirla exactamente igual).
+  referencia = planRef.nombreTabla || referencia;
   await db.run(
     `INSERT INTO iso_lotes (id_lote, referencia, modulo, cantidad_total, metodo_en_proceso, plan_actual, id_revision, proveedor, oc_factura, maquina)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -478,7 +379,7 @@ async function upsertLote({ id_lote, referencia, modulo, cantidad_total, metodo_
         maquina=excluded.maquina`,
     [id_lote, referencia, modulo, cantidad_total, metodo_en_proceso || null, plan, id_revision || null, proveedor || null, oc_factura || null, maquina || null]
   );
-  return { id_lote, plan_actual: plan };
+  return { id_lote, plan_actual: plan, referencia };
 }
 
 function buscarLotes(q, modulo) {
@@ -499,7 +400,9 @@ async function obtenerLotePorId(id) {
 }
 
 function listarLotes({ estado, modulo, q, limit, desde, hasta, id_revision } = {}) {
-  let sql = `SELECT * FROM iso_lotes WHERE 1=1`;
+  // 09/12/2026 (MIGRACIÓN #91): snc_id = reclamo a proveedor (Salidas no
+  // conformes) creado desde este lote, si ya hay uno.
+  let sql = `SELECT iso_lotes.*, (SELECT MIN(s.id) FROM snc s WHERE s.iso_lote_id = iso_lotes.id_lote AND s.eliminado = 0) AS snc_id FROM iso_lotes WHERE 1=1`;
   const params = [];
   if (estado && estado !== 'Todos') { sql += ` AND estado_final = ?`; params.push(estado); }
   if (modulo) { sql += ` AND modulo = ?`; params.push(modulo); }
@@ -643,21 +546,29 @@ function obtenerSeveridadesDefectos(codigos) {
 // `cantidad_lote` (MIGRACIÓN #59): la cantidad del lote con la que se
 // calculó esta auditoría (un lote en proceso puede auditarse varias veces
 // con cantidades distintas).
-async function crearMuestreo({ id_lote, tipo, analista, cantidad_muestreada, decision, observaciones, turno, area, operario, defectos, piezas_reclasificadas, piezas_reparadas, piezas_rechazadas, plan, resumen, cantidad_lote }) {
+async function crearMuestreo({ id_lote, tipo, analista, cantidad_muestreada, decision, observaciones, turno, area, operario, defectos, piezas_reclasificadas, piezas_reparadas, piezas_rechazadas, plan, resumen, cantidad_lote, duracion_segundos, dbExterno }) {
   const p = plan || null;
   const r = resumen || {};
-  return enTransaccion(async (db) => {
+  // MIGRACIÓN #98: duración real del muestreo (solo la manda Valores y
+  // Cableado; en los demás módulos queda NULL). Se limita a un día.
+  const durNum = Number(duracion_segundos);
+  const duracion = Number.isFinite(durNum) && durNum > 0 ? Math.min(Math.round(durNum), 86400) : null;
+  // dbExterno (MIGRACIÓN #97): permite crear el muestreo dentro de una
+  // transacción que ya abrió quien llama (Valores y Cableado guarda en la
+  // misma transacción el lote y sus datos de Superficie). Sin dbExterno se
+  // comporta igual que siempre: abre y cierra su propia transacción.
+  const ejecutar = async (db) => {
     const result = await db.run(
       `INSERT INTO iso_muestreos (id_lote, tipo, analista, cantidad_muestreada, decision, observaciones, turno, area, operario, piezas_reclasificadas, piezas_reparadas, piezas_rechazadas,
          plan_muestreo, tipo_inspeccion, nivel_inspeccion, letra, muestra_tabla, nca_criticos, nca_mayores, nca_menores,
-         ac_critico, re_critico, ac_mayor, re_mayor, ac_menor, re_menor, no_conformes, criticidad, cantidad_lote)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         ac_critico, re_critico, ac_mayor, re_mayor, ac_menor, re_menor, no_conformes, criticidad, cantidad_lote, duracion_segundos)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [id_lote, tipo, analista, cantidad_muestreada, decision, observaciones || null, turno || null, area || null, operario || null, piezas_reclasificadas || 0, piezas_reparadas || 0, piezas_rechazadas || 0,
        p ? p.plan_muestreo : null, p ? p.tipo_inspeccion : null, p ? p.nivel : null, p ? p.letra : null, p ? p.n : null,
        p ? p.nca.critico : null, p ? p.nca.mayor : null, p ? p.nca.menor : null,
        p ? p.ac.critico : null, p ? p.re.critico : null, p ? p.ac.mayor : null, p ? p.re.mayor : null, p ? p.ac.menor : null, p ? p.re.menor : null,
        r.no_conformes != null ? r.no_conformes : null, r.criticidad || null,
-       cantidad_lote != null ? cantidad_lote : null]
+       cantidad_lote != null ? cantidad_lote : null, duracion]
     );
     const idMuestreo = result.lastID;
     if (defectos && defectos.length > 0) {
@@ -666,7 +577,8 @@ async function crearMuestreo({ id_lote, tipo, analista, cantidad_muestreada, dec
       }
     }
     return idMuestreo;
-  });
+  };
+  return dbExterno ? ejecutar(dbExterno) : enTransaccion(ejecutar);
 }
 
 function contarAlertasEnProceso(idLote) {
@@ -753,9 +665,12 @@ async function cerrarLotesInactivos(dias) {
 async function cambiarPlan({ referencia, plan_nuevo, justificacion, analista }) {
   const db = getDb();
   const planAnterior = (await planDeReferencia(referencia)).tipoInspeccion;
-  await db.run(`UPDATE iso_referencias SET tipo_inspeccion = ? WHERE nombre = ?`, [plan_nuevo, referencia]);
+  // MIGRACIÓN #92: el tipo de inspección se guarda en la tabla única.
+  const clave = claveReferencia(referencia);
+  await db.run(`UPDATE maestro_items SET tipo_inspeccion = ? WHERE clave = ?`, [plan_nuevo, clave]);
   invalidarCacheReferencias();
-  await db.run(`UPDATE iso_lotes SET plan_actual = ? WHERE referencia = ? AND estado_final = 'Pendiente'`, [plan_nuevo, referencia]);
+  invalidarCacheTablaUnica();
+  await db.run(`UPDATE iso_lotes SET plan_actual = ? WHERE (referencia = ? OR UPPER(TRIM(referencia)) = ?) AND estado_final = 'Pendiente'`, [plan_nuevo, referencia, clave]);
   return { plan_anterior: planAnterior, plan_nuevo };
 }
 
@@ -934,8 +849,6 @@ module.exports = {
   obtenerPlanActualPorReferencia,
   sincronizarMaestro,
   planDeReferencia,
-  listarReferenciasCatalogo,
-  actualizarReferenciasCatalogo,
   listarMuestreosHistorial,
   dashboardGeneral,
   ultimoMuestreoFinal,

@@ -14,6 +14,7 @@ const cajaRoja = require('../data/cajaRoja');
 const snc = require('../data/snc');
 const novedades = require('../data/novedades');
 const { generarPdfSnc } = require('../utils/pdfSnc');
+const { generarPdfReclamo } = require('../utils/pdfReclamoProveedor');
 const whatsappUsuario = require('../utils/whatsappUsuario');
 
 const router = express.Router();
@@ -33,6 +34,9 @@ const puedeAportar = requerirPermisoAlternativo(['snc.registrar', 'snc.gestion']
 
 const CARPETA_FOTOS = path.join(EVIDENCIAS_DIR, 'snc');
 const CARPETA_FIRMAS = path.join(EVIDENCIAS_DIR, 'snc', 'firmas');
+// Documentos que manda el proveedor con su respuesta (MIGRACIÓN #91).
+const CARPETA_RESPUESTAS = path.join(EVIDENCIAS_DIR, 'snc', 'proveedores');
+const MIMES_RESPUESTA = [...['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp'], 'application/pdf'];
 const MIMES_FOTO = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp'];
 const MAX_FOTOS = 10;
 
@@ -40,6 +44,13 @@ const MAX_FOTOS = 10;
 // cambiar con CARPETA_PDF_SNC en el .env.
 const CARPETA_PDF = process.env.CARPETA_PDF_SNC
   || 'P:\\1. Equipo Produccion\\15.3 Calidad\\15.3.3 Proyecto Calidad Nuevo\\Formatos\\7.Salidas No Conformes';
+// 11/12/2026 (pedido por Julio): dentro de "7.Salidas No Conformes" los PDFs
+// se separan en dos carpetas: las SNC internas y los reclamos a proveedor.
+const CARPETA_PDF_INTERNA = path.join(CARPETA_PDF, 'Salidas no conformes');
+const CARPETA_PDF_PROVEEDOR = path.join(CARPETA_PDF, 'Reclamo a proveedores');
+// La raíz también se revisa para los PDFs guardados antes de esta separación.
+const CARPETAS_PDF = [CARPETA_PDF_INTERNA, CARPETA_PDF_PROVEEDOR, CARPETA_PDF];
+const carpetaPdfDe = (s) => (snc.esProveedor(s) ? CARPETA_PDF_PROVEEDOR : CARPETA_PDF_INTERNA);
 
 const esGestion = (u) => tienePermiso(u.rol_id, 'snc.gestion');
 const esCreador = (s, u) => Number(s.reporta_id) === Number(u.id);
@@ -65,6 +76,7 @@ function pdfsDeSnc(dir, consecutivo) {
 const fechaValida = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 const textoLimpio = (v, max) => String(v == null ? '' : v).trim().replace(/[ \t]+/g, ' ').slice(0, max);
 const SI_NO = ['Si', 'No'];
+const vacioTexto = (v) => v == null || String(v).trim() === '';
 
 function fechaHoraLocal() {
   const d = new Date();
@@ -118,6 +130,9 @@ async function validarRegistro(b) {
   // 30/11/2026 (MIGRACIÓN #69): ya no se pide "Descripción de la SNC".
   // 01/12/2026: también se quitó "Contención inmediata" del registro (queda
   // solo el tratamiento); lo que ya tenían las SNC anteriores se conserva.
+  // 11/12/2026 (pedido por Julio): vuelve una descripción libre del problema
+  // (opcional), útil sobre todo en los reclamos a proveedor.
+  const descripcion = textoLimpio(b.descripcion, 1000).replace(/\r\n?/g, '\n') || null;
   const respuestas = {};
   for (const c of ['chk_funcional', 'chk_visual', 'chk_retraso', 'chk_tolerancia']) {
     if (!vacio(b[c]) && !SI_NO.includes(b[c])) return { error: 'Las 4 preguntas se responden con Sí o No' };
@@ -148,16 +163,39 @@ async function validarRegistro(b) {
   // Un solo tratamiento para toda la SNC (MIGRACIÓN #62); se puede elegir después.
   if (!vacio(b.tratamiento) && !snc.TRATAMIENTOS.includes(b.tratamiento)) return { error: 'Elige un tratamiento válido' };
 
+  // 09/12/2026 (MIGRACIÓN #91): reclamo a proveedor. Para Proveedor se pide
+  // el nombre del proveedor; OC o factura, lote del proveedor y fecha de
+  // recibo son opcionales. La cantidad "producida" es la RECIBIDA.
+  const origen = b.origen === 'Proveedor' ? 'Proveedor' : 'Interno';
+  const prov = { proveedor: null, oc_factura: null, lote_proveedor: null, fecha_recibo: null };
+  if (origen === 'Proveedor') {
+    prov.proveedor = textoLimpio(b.proveedor, 200) || null;
+    if (!prov.proveedor) return { error: 'Escribe el nombre del proveedor' };
+    prov.oc_factura = textoLimpio(b.oc_factura, 100) || null;
+    prov.lote_proveedor = textoLimpio(b.lote_proveedor, 100).toUpperCase() || null;
+    if (!vacio(b.fecha_recibo) && !fechaValida(b.fecha_recibo)) return { error: 'La fecha de recibo no es válida' };
+    prov.fecha_recibo = vacio(b.fecha_recibo) ? null : b.fecha_recibo;
+  }
+
   return {
     registro: {
       area_id: area.id, area_nombre: area.nombre, referencia, descripcion_referencia: delMaestro ? (delMaestro.descripcion || null) : null,
       maestro_id: delMaestro ? delMaestro.id : null,
       lote: lote || null, cantidad_producida: producida, cantidad_no_conforme: noConforme,
-      defecto_codigo: defectoCodigo, defecto_descripcion: defectoDescripcion,
+      defecto_codigo: defectoCodigo, defecto_descripcion: defectoDescripcion, descripcion,
       ...respuestas,
       severidad, tratamiento: vacio(b.tratamiento) ? null : b.tratamiento,
+      origen, ...prov,
     },
   };
+}
+
+// Pasos internos (6M, plan de acción, verificación por acción) que no aplican
+// a un reclamo a proveedor (MIGRACIÓN #91).
+function soloInterna(res, s) {
+  if (!snc.esProveedor(s)) return false;
+  res.status(400).json({ error: 'Esta SNC es un reclamo a proveedor: la causa y la acción las da el proveedor (paso "Reclamo al proveedor").' });
+  return true;
 }
 
 // ---------------------------------------------------------------- catálogos
@@ -167,6 +205,7 @@ router.get('/snc/catalogos', validarToken, puedeEntrar, asyncHandler(async (req,
     ramas: snc.RAMAS, estadosIdea: snc.ESTADOS_IDEA, tratamientos: snc.TRATAMIENTOS,
     tiposAccion: snc.TIPOS_ACCION, estadosAccion: snc.ESTADOS_ACCION, rolesFirma: snc.ROLES_FIRMA,
     severidades: snc.SEVERIDADES, estados: snc.ESTADOS_SNC, diasVerificacion: snc.DIAS_VERIFICACION,
+    origenes: snc.ORIGENES, estadosReclamo: snc.ESTADOS_RECLAMO, diasRespuestaProveedor: snc.DIAS_RESPUESTA_PROVEEDOR,
     puedeRegistrar: puedeAportarU(req.usuario), esGestion: esGestion(req.usuario),
     veTodas: esGestion(req.usuario),
   });
@@ -185,6 +224,25 @@ router.get('/snc/maestro', validarToken, puedeEntrar, asyncHandler(async (req, r
 
 router.get('/snc/defectos', validarToken, puedeEntrar, asyncHandler(async (req, res) => {
   res.json(await snc.buscarDefectos(textoLimpio(req.query.q, 60)));
+}));
+
+// Proveedores ya usados, para autocompletar (MIGRACIÓN #91). Va antes de /snc/:id.
+router.get('/snc/proveedores', validarToken, puedeEntrar, asyncHandler(async (req, res) => {
+  res.json(await snc.buscarProveedores(textoLimpio(req.query.q, 100)));
+}));
+
+// "Reclamo" desde un lote de proveedor rechazado en Muestreos ISO 2859-1
+// (MIGRACIÓN #91): datos para llenar la SNC nueva.
+router.get('/snc/desde-iso/:lote', validarToken, requerirPermiso('snc.registrar'), asyncHandler(async (req, res) => {
+  const lote = await snc.datosLoteIso(String(req.params.lote || '').slice(0, 100));
+  if (!lote) return res.status(404).json({ error: 'Lote no encontrado en Muestreos ISO 2859-1' });
+  if (lote.modulo !== 'Recepcion') return res.status(400).json({ error: 'El reclamo a proveedor se hace desde un lote de recepción (proveedor)' });
+  if (lote.snc_id) {
+    const s = await snc.buscarSnc(lote.snc_id);
+    const ver = s && (puedeVerSnc(s, req.usuario) || await snc.estaCompartida(s.id, req.usuario.id));
+    return res.json({ ...lote, snc_consecutivo: s ? s.consecutivo : null, snc_visible: !!ver });
+  }
+  res.json(lote);
 }));
 
 // ---------------------------------------------------------------- seguimiento
@@ -208,6 +266,8 @@ router.get('/snc', validarToken, puedeEntrar, asyncHandler(async (req, res) => {
     areaId: Number.isInteger(areaId) ? areaId : null,
     estado: snc.ESTADOS_SNC.includes(req.query.estado) ? req.query.estado : null,
     q: textoLimpio(req.query.q, 100) || null,
+    origen: snc.ORIGENES.includes(req.query.origen) ? req.query.origen : null,
+    proveedor: textoLimpio(req.query.proveedor, 100) || null,
     seguimiento: req.query.seguimiento === '1',
     reportaId: alcance(req.usuario),
   }));
@@ -272,10 +332,21 @@ router.post('/snc/:id/unirme', validarToken, requerirPermiso('snc.registrar'), a
 router.post('/snc', validarToken, requerirPermiso('snc.registrar'), asyncHandler(async (req, res) => {
   const datos = await validarRegistro(req.body);
   if (datos.error) return res.status(400).json({ error: datos.error });
+  // Desde un lote de proveedor de Muestreos ISO 2859-1 (MIGRACIÓN #91): un
+  // solo reclamo por lote.
+  const idLote = textoLimpio((req.body || {}).iso_lote_id, 100);
+  if (idLote) {
+    const lote = await snc.datosLoteIso(idLote);
+    if (!lote) return res.status(404).json({ error: 'El lote de Muestreos no existe' });
+    if (lote.modulo !== 'Recepcion') return res.status(400).json({ error: 'El reclamo a proveedor se hace desde un lote de recepción (proveedor)' });
+    if (lote.snc_id) return res.status(409).json({ error: 'Ese lote ya tiene un reclamo registrado', id: lote.snc_id });
+    if (datos.registro.origen !== 'Proveedor') return res.status(400).json({ error: 'Un reclamo desde un lote de recepción debe ser de origen Proveedor' });
+    datos.registro.iso_lote_id = lote.id_lote;
+  }
   const { fecha, hora } = fechaHoraLocal();
   const creada = await snc.crearSnc({ ...datos, usuario: req.usuario, fecha, hora });
   const r = datos.registro;
-  await auditar(req, creada, 'Creación', `${r.referencia} · ${r.area_nombre} · ${r.cantidad_no_conforme != null ? r.cantidad_no_conforme + ' no conformes' : 'sin cantidades'} · ${r.tratamiento || 'sin tratamiento'}${snc.faltantesRegistro(r).length ? ' · registro incompleto' : ''}`);
+  await auditar(req, creada, 'Creación', `${r.origen === 'Proveedor' ? `reclamo a proveedor ${r.proveedor}${r.iso_lote_id ? ` (lote ${r.iso_lote_id} de Muestreos)` : ''} · ` : ''}${r.referencia} · ${r.area_nombre} · ${r.cantidad_no_conforme != null ? r.cantidad_no_conforme + ' no conformes' : 'sin cantidades'} · ${r.tratamiento || 'sin tratamiento'}${snc.faltantesRegistro(r).length ? ' · registro incompleto' : ''}`);
   res.status(201).json(creada);
 }));
 
@@ -314,6 +385,15 @@ router.put('/snc/:id', validarToken, puedeAportar, asyncHandler(async (req, res)
   if (!puedeEditarRegistro(s, req.usuario)) return res.status(403).json({ error: 'Solo quien registró esta SNC (o Calidad con permiso de gestión) puede editar el registro' });
   const datos = await validarRegistro(req.body);
   if (datos.error) return res.status(400).json({ error: datos.error });
+  // Cambiar el origen (MIGRACIÓN #91) solo si no hay trabajo del otro tipo.
+  const eraProveedor = snc.esProveedor(s);
+  const seraProveedor = datos.registro.origen === 'Proveedor';
+  if (eraProveedor !== seraProveedor) {
+    const c = await snc.obtenerSncCompleta(s.id);
+    if (seraProveedor && (c.ideas.length || c.acciones.length)) return res.status(400).json({ error: 'Esta SNC ya tiene análisis o acciones internas: no se puede pasar a reclamo a proveedor.' });
+    if (!seraProveedor && (s.reclamo_enviado || c.respuestas.length)) return res.status(400).json({ error: 'El reclamo ya se envió al proveedor: no se puede pasar a origen Interno.' });
+    if (!seraProveedor && s.iso_lote_id) return res.status(400).json({ error: 'Esta SNC se creó desde un lote de proveedor de Muestreos: debe seguir como reclamo a proveedor.' });
+  }
   await snc.actualizarRegistro(s.id, { ...datos, usuario: req.usuario });
   await auditar(req, s, 'Edición', 'registro editado');
   res.json({ success: true });
@@ -331,6 +411,7 @@ router.put('/snc/:id/analisis', validarToken, puedeAportar, asyncHandler(async (
 router.post('/snc/:id/ideas', validarToken, puedeAportar, asyncHandler(async (req, res) => {
   const s = await cargar(req, res, true);
   if (!s) return;
+  if (soloInterna(res, s)) return;
   const rama = req.body.rama;
   const texto = textoLimpio(req.body.texto, 500);
   if (!snc.CODIGOS_RAMA.includes(rama)) return res.status(400).json({ error: 'Rama no válida' });
@@ -385,6 +466,7 @@ router.delete('/snc/:id/ideas/:iid', validarToken, puedeAportar, asyncHandler(as
 router.post('/snc/:id/ideas/:iid/soluciones', validarToken, puedeAportar, asyncHandler(async (req, res) => {
   const s = await cargar(req, res, true);
   if (!s) return;
+  if (soloInterna(res, s)) return;
   const idea = await snc.buscarIdea(s.id, parseInt(req.params.iid, 10));
   if (!idea) return res.status(404).json({ error: 'Idea no encontrada' });
   const texto = textoLimpio(req.body.texto, 500);
@@ -422,6 +504,7 @@ function validarDatosAccion(b, conTexto) {
 router.post('/snc/:id/soluciones/:sid/accion', validarToken, puedeAportar, asyncHandler(async (req, res) => {
   const s = await cargar(req, res, true);
   if (!s) return;
+  if (soloInterna(res, s)) return;
   const sol = await snc.buscarSolucion(s.id, parseInt(req.params.sid, 10));
   if (!sol) return res.status(404).json({ error: 'Solución no encontrada' });
   if (sol.accion_id) return res.status(409).json({ error: 'Esta solución ya está en el plan de acción' });
@@ -505,6 +588,7 @@ router.delete('/snc/:id/acciones/:aid', validarToken, puedeAportar, asyncHandler
 router.put('/snc/:id/verificacion', validarToken, puedeAportar, asyncHandler(async (req, res) => {
   const s = await cargar(req, res, true);
   if (!s) return;
+  if (soloInterna(res, s)) return;
   const b = req.body || {};
   // 07/12/2026 (pedido por Julio, MIGRACIÓN #84): se verifica UNA acción
   // realizada. Si sale "No", la acción queda no eficaz y la causa raíz sigue
@@ -552,10 +636,18 @@ router.post('/snc/:id/cerrar', validarToken, puedeAportar, asyncHandler(async (r
   const c = await snc.obtenerSncCompleta(s.id);
   const faltan = [];
   if (c.faltantes_registro.length) faltan.push('completar el registro (' + c.faltantes_registro.join(', ') + ')');
-  if (!c.ideas.some(i => i.estado === 'Raiz')) faltan.push('marcar la causa raíz');
-  if (!c.acciones.length) faltan.push('tener al menos una acción');
-  if (c.acciones.some(a => a.estado !== 'Cerrada')) faltan.push('que ninguna acción quede pendiente o en curso');
-  if (!c.hay_eficaz_para_cerrar) faltan.push('al menos una acción de la causa raíz verificada como eficaz');
+  if (c.reclamo) {
+    // Reclamo a proveedor (MIGRACIÓN #91): enviado, con respuesta del
+    // proveedor y esa respuesta verificada como eficaz.
+    if (c.reclamo.estado === 'Por enviar') faltan.push('enviar el reclamo al proveedor');
+    else if (c.reclamo.estado === 'Esperando respuesta') faltan.push('registrar la respuesta del proveedor');
+    else if (c.reclamo.estado === 'Por verificar') faltan.push('verificar la eficacia de la respuesta del proveedor');
+  } else {
+    if (!c.ideas.some(i => i.estado === 'Raiz')) faltan.push('marcar la causa raíz');
+    if (!c.acciones.length) faltan.push('tener al menos una acción');
+    if (c.acciones.some(a => a.estado !== 'Cerrada')) faltan.push('que ninguna acción quede pendiente o en curso');
+    if (!c.hay_eficaz_para_cerrar) faltan.push('al menos una acción de la causa raíz verificada como eficaz');
+  }
   if (!c.firmas.some(f => f.rol === 'Calidad')) faltan.push('la firma de Calidad');
   if (faltan.length) return res.status(400).json({ error: 'Para cerrar falta: ' + faltan.join(', ') + '.' });
   await snc.cerrarSnc(s.id, req.usuario);
@@ -580,17 +672,172 @@ router.delete('/snc/:id', validarToken, requerirPermiso('snc.gestion'), asyncHan
   await snc.eliminarSnc(s.id, req.usuario);
   await auditar(req, s, 'Eliminación', 'eliminada');
   // El PDF de la carpeta de formatos pasa a _Eliminados (no se borra).
+  // 11/12/2026: se busca en la carpeta interna, la de proveedores y la raíz.
   try {
-    const archivos = fs.existsSync(CARPETA_PDF) ? pdfsDeSnc(CARPETA_PDF, s.consecutivo) : [];
-    if (archivos.length) {
-      const dir = path.join(CARPETA_PDF, '_Eliminados');
+    const dir = path.join(CARPETA_PDF, '_Eliminados');
+    for (const carpeta of CARPETAS_PDF) {
+      const archivos = fs.existsSync(carpeta) ? pdfsDeSnc(carpeta, s.consecutivo) : [];
+      if (!archivos.length) continue;
       if (!fs.existsSync(dir)) fs.mkdirSync(dir);
-      archivos.forEach(f => moverArchivo(path.join(CARPETA_PDF, f), path.join(dir, f)));
+      archivos.forEach(f => moverArchivo(path.join(carpeta, f), path.join(dir, f)));
     }
   } catch (e) {
     console.error('⚠️ No se pudo mover a _Eliminados el PDF de', s.consecutivo, e.message);
   }
   res.json({ success: true });
+}));
+
+// ---------------------------------------------------------------- reclamo a proveedor (MIGRACIÓN #91)
+// Pasos: enviar el reclamo (con su PDF) -> registrar la respuesta del
+// proveedor (causa, acción, fecha y documento) -> verificar su eficacia. Si
+// no fue eficaz, el proveedor debe responder otra vez (nueva fecha límite).
+async function cargarReclamo(req, res) {
+  const s = await cargar(req, res, true);
+  if (!s) return null;
+  if (!snc.esProveedor(s)) { res.status(400).json({ error: 'Esta SNC no es un reclamo a proveedor' }); return null; }
+  return s;
+}
+
+router.post('/snc/:id/reclamo/enviar', validarToken, puedeAportar, asyncHandler(async (req, res) => {
+  const s = await cargarReclamo(req, res);
+  if (!s) return;
+  if (s.reclamo_enviado) return res.status(409).json({ error: 'El reclamo ya está marcado como enviado' });
+  const faltan = snc.faltantesRegistro(s);
+  if (faltan.length) return res.status(400).json({ error: `Antes de enviar el reclamo completa el registro (falta: ${faltan.join(', ')}).` });
+  const b = req.body || {};
+  const fecha = fechaValida(b.fecha) ? b.fecha : snc.hoyLocal();
+  const limite = fechaValida(b.limite) ? b.limite : snc.sumarDias(fecha, snc.DIAS_RESPUESTA_PROVEEDOR);
+  if (limite < fecha) return res.status(400).json({ error: 'La fecha límite no puede ser antes del envío' });
+  await snc.marcarReclamoEnviado(s.id, { fecha, limite, usuario: req.usuario });
+  await auditar(req, s, 'Edición', `reclamo enviado al proveedor ${s.proveedor} el ${fecha} (responder a más tardar el ${limite})`);
+  res.json({ success: true, limite });
+}));
+
+router.delete('/snc/:id/reclamo/enviar', validarToken, puedeAportar, asyncHandler(async (req, res) => {
+  const s = await cargarReclamo(req, res);
+  if (!s) return;
+  const c = await snc.obtenerSncCompleta(s.id);
+  if (c.respuestas.length) return res.status(400).json({ error: 'Ya hay respuestas del proveedor: el envío no se puede deshacer' });
+  await snc.quitarEnvioReclamo(s.id, req.usuario);
+  await auditar(req, s, 'Edición', 'se deshizo el envío del reclamo');
+  res.json({ success: true });
+}));
+
+router.put('/snc/:id/reclamo/limite', validarToken, puedeAportar, asyncHandler(async (req, res) => {
+  const s = await cargarReclamo(req, res);
+  if (!s) return;
+  if (!s.reclamo_enviado) return res.status(400).json({ error: 'Primero marca el reclamo como enviado' });
+  const limite = (req.body || {}).limite;
+  if (!fechaValida(limite)) return res.status(400).json({ error: 'Elige una fecha límite válida' });
+  await snc.cambiarLimiteReclamo(s.id, limite, req.usuario);
+  await auditar(req, s, 'Edición', `fecha límite de respuesta del proveedor: ${limite}`);
+  res.json({ success: true });
+}));
+
+// Respuesta del proveedor: causa y acción obligatorias; documento opcional
+// (PDF o foto, como llegó por correo).
+router.post('/snc/:id/reclamo/respuestas', validarToken, puedeAportar, upload.single('archivo'), asyncHandler(async (req, res) => {
+  const borrarTmp = () => { if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path); };
+  const s = await cargarReclamo(req, res);
+  if (!s) { borrarTmp(); return; }
+  const c = await snc.obtenerSncCompleta(s.id);
+  if (c.reclamo.estado === 'Por enviar') { borrarTmp(); return res.status(400).json({ error: 'Primero marca el reclamo como enviado' }); }
+  if (c.reclamo.estado !== 'Esperando respuesta') { borrarTmp(); return res.status(400).json({ error: 'La última respuesta del proveedor aún no se ha verificado (o ya fue eficaz)' }); }
+  const b = req.body || {};
+  const causa = textoLimpio(b.causa, 2000);
+  const accion = textoLimpio(b.accion, 2000);
+  if (!causa) { borrarTmp(); return res.status(400).json({ error: 'Escribe la causa que encontró el proveedor' }); }
+  if (!accion) { borrarTmp(); return res.status(400).json({ error: 'Escribe la acción que tomó el proveedor' }); }
+  if (!vacioTexto(b.fecha_accion) && !fechaValida(b.fecha_accion)) { borrarTmp(); return res.status(400).json({ error: 'La fecha de la acción no es válida' }); }
+  const fechaRespuesta = fechaValida(b.fecha_respuesta) ? b.fecha_respuesta : snc.hoyLocal();
+  let archivo = null, nombreOriginal = null;
+  if (req.file) {
+    let tipo = null;
+    try { tipo = await FileType.fromFile(req.file.path); } catch (e) { tipo = null; }
+    if (!tipo || !MIMES_RESPUESTA.includes(tipo.mime)) { borrarTmp(); return res.status(400).json({ error: 'El documento debe ser un PDF o una foto' }); }
+    if (!fs.existsSync(CARPETA_RESPUESTAS)) fs.mkdirSync(CARPETA_RESPUESTAS, { recursive: true });
+    archivo = `${s.consecutivo}_respuesta_${Date.now()}-${Math.round(Math.random() * 1e6)}.${tipo.ext}`;
+    moverArchivo(req.file.path, path.join(CARPETA_RESPUESTAS, archivo));
+    nombreOriginal = String(req.file.originalname || '').slice(0, 250);
+  }
+  const id = await snc.agregarRespuesta(s.id, { fecha_respuesta: fechaRespuesta, causa, accion, fecha_accion: vacioTexto(b.fecha_accion) ? null : b.fecha_accion, archivo, nombre_original: nombreOriginal }, req.usuario);
+  await auditar(req, s, 'Edición', `respuesta del proveedor ${s.proveedor} (${fechaRespuesta}): causa "${causa}" · acción "${accion}"`);
+  res.status(201).json({ id });
+}));
+
+router.get('/snc/:id/reclamo/respuestas/:rid/archivo', validarToken, puedeEntrar, asyncHandler(async (req, res) => {
+  const s = await cargar(req, res);
+  if (!s) return;
+  const r = await snc.buscarRespuesta(s.id, parseInt(req.params.rid, 10));
+  if (!r || !r.archivo) return res.status(404).json({ error: 'Documento no encontrado' });
+  const ruta = path.join(CARPETA_RESPUESTAS, r.archivo);
+  if (!fs.existsSync(ruta)) return res.status(404).json({ error: 'El documento ya no está disponible en el servidor.' });
+  res.set('Content-Disposition', `inline; filename="${encodeURIComponent(r.nombre_original || r.archivo)}"`);
+  res.sendFile(ruta);
+}));
+
+router.delete('/snc/:id/reclamo/respuestas/:rid', validarToken, puedeAportar, asyncHandler(async (req, res) => {
+  const s = await cargarReclamo(req, res);
+  if (!s) return;
+  const r = await snc.buscarRespuesta(s.id, parseInt(req.params.rid, 10));
+  if (!r) return res.status(404).json({ error: 'Respuesta no encontrada' });
+  if (r.verif_eficaz) return res.status(400).json({ error: 'Esta respuesta ya se verificó: se conserva como historia.' });
+  if (!esGestion(req.usuario) && Number(r.registrado_por_id) !== Number(req.usuario.id)) return res.status(403).json({ error: 'Solo quien registró la respuesta (o gestión) la puede quitar' });
+  await snc.eliminarRespuesta(s.id, r.id, req.usuario);
+  if (r.archivo) {
+    try {
+      const origen = path.join(CARPETA_RESPUESTAS, r.archivo);
+      if (fs.existsSync(origen)) {
+        const dir = path.join(OBSOLETAS_DIR, 'snc');
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        moverArchivo(origen, path.join(dir, r.archivo));
+      }
+    } catch (e) { console.error('⚠️ No se pudo mover a obsoletas el documento', r.archivo, e.message); }
+  }
+  await auditar(req, s, 'Edición', `respuesta del proveedor quitada (${r.fecha_respuesta})`);
+  res.json({ success: true });
+}));
+
+router.put('/snc/:id/reclamo/respuestas/:rid/verificacion', validarToken, puedeAportar, asyncHandler(async (req, res) => {
+  const s = await cargarReclamo(req, res);
+  if (!s) return;
+  const c = await snc.obtenerSncCompleta(s.id);
+  const rid = parseInt(req.params.rid, 10);
+  const r = c.respuestas.find(x => Number(x.id) === rid);
+  if (!r) return res.status(404).json({ error: 'Respuesta no encontrada' });
+  if (Number(c.reclamo.ultima_id) !== rid) return res.status(400).json({ error: 'Solo se verifica la última respuesta del proveedor' });
+  if (r.verif_eficaz) return res.status(400).json({ error: 'Esta respuesta ya se verificó' });
+  const b = req.body || {};
+  if (!SI_NO.includes(b.eficaz)) return res.status(400).json({ error: 'Indica si la acción del proveedor fue eficaz (Sí o No)' });
+  const resultado = textoLimpio(b.resultado, 2000);
+  if (!resultado) return res.status(400).json({ error: 'Escribe qué se revisó y qué se encontró' });
+  const fecha = fechaValida(b.fecha) ? b.fecha : snc.hoyLocal();
+  await snc.verificarRespuesta(s.id, rid, { fecha, resultado, eficaz: b.eficaz, usuario: req.usuario });
+  await auditar(req, s, 'Edición', `verificación de la respuesta del proveedor: ${b.eficaz === 'Si' ? 'eficaz' : 'NO eficaz (el proveedor debe responder otra vez)'} — ${resultado}`);
+  const d = await snc.obtenerSncCompleta(s.id);
+  res.json({ success: true, eficaz: b.eficaz, limite: d.reclamo.limite });
+}));
+
+// PDF "Reclamo al proveedor": lo que se le envía (sin el análisis ni el plan
+// de acción internos de Plast Innova).
+function nombrePdfReclamo(s) {
+  const prov = String(s.proveedor || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return `Reclamo ${s.consecutivo}${prov ? ' - ' + prov : ''}.pdf`;
+}
+router.get('/snc/:id/pdf-proveedor', validarToken, puedeEntrar, asyncHandler(async (req, res) => {
+  const s = await cargar(req, res);
+  if (!s) return;
+  if (!snc.esProveedor(s)) return res.status(400).json({ error: 'Esta SNC no es un reclamo a proveedor' });
+  const completa = await snc.obtenerSncCompleta(s.id);
+  const chunks = [];
+  const { PassThrough } = require('stream');
+  const salida = new PassThrough();
+  salida.on('data', c => chunks.push(c));
+  await generarPdfReclamo(completa, { carpetaFotos: CARPETA_FOTOS }, salida);
+  res.set('Content-Type', 'application/pdf');
+  res.set('Content-Disposition', `inline; filename="${encodeURIComponent(nombrePdfReclamo(s))}"`);
+  res.set('Cache-Control', 'no-store');
+  res.send(Buffer.concat(chunks));
 }));
 
 // ---------------------------------------------------------------- fotos
@@ -714,20 +961,27 @@ async function archivarPdf(id) {
     const padre = path.dirname(CARPETA_PDF);
     try { await fs.promises.access(padre); } catch (e0) { const e = new Error(`No se encuentra ${padre}`); e.code = 'ENOENT'; throw e; }
     try { await fs.promises.mkdir(CARPETA_PDF); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    // Reclamo a proveedor -> "Reclamo a proveedores"; SNC interna -> "Salidas
+    // no conformes". La carpeta se crea si todavía no existe.
+    const carpeta = carpetaPdfDe(completa);
+    try { await fs.promises.mkdir(carpeta); } catch (e) { if (e.code !== 'EEXIST') throw e; }
     const nombre = nombrePdf(completa);
-    const destino = path.join(CARPETA_PDF, nombre);
+    const destino = path.join(carpeta, nombre);
     const temporal = destino + '.tmp';
     await fs.promises.writeFile(temporal, buffer);
     try { await moverArchivoAsync(temporal, destino); } catch (e) { await fs.promises.unlink(temporal).catch(() => { /* nada */ }); throw e; }
-    // Si la referencia cambió, se borra el PDF con el nombre anterior.
-    let enCarpeta = [];
-    try { enCarpeta = await fs.promises.readdir(CARPETA_PDF); } catch (e) { enCarpeta = []; }
-    const anteriores = enCarpeta.filter(f => f !== nombre && (f === `${completa.consecutivo}.pdf` || (f.startsWith(`${completa.consecutivo} - `) && f.endsWith('.pdf'))));
-    for (const f of anteriores) {
-      try { await fs.promises.unlink(path.join(CARPETA_PDF, f)); } catch (e) { console.error('⚠️ No se pudo borrar el PDF anterior', f, e.message); }
+    // Si la referencia u origen cambió, se borra el PDF con el nombre anterior
+    // en cualquiera de las carpetas (incluida la raíz, por los PDFs antiguos).
+    for (const dir of CARPETAS_PDF) {
+      let enCarpeta = [];
+      try { enCarpeta = await fs.promises.readdir(dir); } catch (e) { enCarpeta = []; }
+      const anteriores = enCarpeta.filter(f => f !== nombre && (f === `${completa.consecutivo}.pdf` || (f.startsWith(`${completa.consecutivo} - `) && f.endsWith('.pdf'))));
+      for (const f of anteriores) {
+        try { await fs.promises.unlink(path.join(dir, f)); } catch (e) { console.error('⚠️ No se pudo borrar el PDF anterior', f, e.message); }
+      }
     }
     await snc.marcarPdfGuardado(id);
-    return { ok: true, ruta: nombre };
+    return { ok: true, ruta: path.join(path.basename(carpeta), nombre) };
   } catch (e) {
     console.error('⚠️ No se pudo guardar el PDF de la SNC', id, 'en la carpeta de formatos:', e.message);
     const ocupado = e.code === 'EBUSY' || e.code === 'EPERM';

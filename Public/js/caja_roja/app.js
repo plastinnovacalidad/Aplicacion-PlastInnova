@@ -1141,6 +1141,7 @@ let usuarioActual = null;
     // el navegador pide confirmación antes. Con la copia guardada (service
     // worker activo) recargar es seguro y no se pregunta nada.
     window.addEventListener('beforeunload', (e) => {
+      if (window.SalidaSegura && window.SalidaSegura.omitirAvisoNavegador()) return;
       if (saliendo) return;
       const sinRed = !navigator.onLine || !enLinea;
       const paginaGuardada = !!(navigator.serviceWorker && navigator.serviceWorker.controller);

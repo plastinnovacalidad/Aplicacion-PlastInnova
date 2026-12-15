@@ -54,7 +54,9 @@ const TABLAS_PERMITIDAS = [
   // Calidad / producción — el núcleo de lo que ya se venía preguntando.
   'garantias', 'garantias_tipificacion_problemas',
   'iso_areas', 'iso_lotes', 'iso_muestreos', 'iso_defectos_encontrados',
-  'iso_planes_muestreo', 'iso_referencias', 'iso_revisiones', 'iso_tipificacion_defectos',
+  // MIGRACIÓN #92 (09/12/2026): 'iso_referencias' pasó a la tabla única de
+  // referencias (maestro_items, con plan_muestreo y tipo_inspeccion).
+  'iso_planes_muestreo', 'maestro_items', 'iso_revisiones', 'iso_tipificacion_defectos',
   'moldes_referencias', 'moldes_versiones', 'moldes_cotas', 'moldes_inspecciones', 'moldes_medidas_detalle',
   'elec_config_cableado', 'elec_fotos_cableado', 'elec_mediciones', 'elec_rangos_revision',
   'clientes', 'referencias_pt', 'Referencias', 'Versiones', 'observaciones', 'recomendaciones',

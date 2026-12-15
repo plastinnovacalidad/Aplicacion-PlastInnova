@@ -33,6 +33,23 @@ let usuarioActual = null;
     { id: 'acciones', texto: 'Soluciones y acciones', icono: 'fa-list-check' },
     { id: 'cierre', texto: 'Verificación y firmas', icono: 'fa-signature' },
   ];
+  // 09/12/2026 (MIGRACIÓN #91): reclamo a proveedor. La causa y la acción
+  // las da el proveedor: en vez de Causas y Soluciones/acciones va el paso
+  // "Reclamo al proveedor" (envío, respuesta y verificación).
+  const PASOS_PROVEEDOR = [
+    { id: 'registro', texto: 'Registro', icono: 'fa-clipboard-list' },
+    { id: 'reclamo', texto: 'Reclamo al proveedor', icono: 'fa-envelope-open-text' },
+    { id: 'cierre', texto: 'Firmas y cierre', icono: 'fa-signature' },
+  ];
+  const esProv = (d) => !!d && d.origen === 'Proveedor';
+  const pasosDe = (d) => (esProv(d) ? PASOS_PROVEEDOR : PASOS);
+  const CLASE_RECLAMO = { 'Por enviar': 'e-Abierta', 'Esperando respuesta': 'e-Acciones', 'Por verificar': 'e-Verificación', Eficaz: 'e-Cerrada' };
+  function chipReclamo(r) {
+    if (!r) return '';
+    let extra = '';
+    if (r.estado === 'Esperando respuesta' && r.dias != null) extra = r.dias < 0 ? ` · vencido hace ${-r.dias} d` : r.dias === 0 ? ' · vence hoy' : ` · vence en ${r.dias} d`;
+    return `<span class="sn-chip ${r.vencido ? 'seg-vencida' : CLASE_RECLAMO[r.estado] || 'e-Abierta'}"><i class="fa-solid fa-envelope-open-text"></i> ${esc(r.estado)}${extra}</span>`;
+  }
   const TEXTO_ESTADO_IDEA = { Idea: 'Idea', Probable: 'Probable', Descartada: 'Descartada', Raiz: 'Causa raíz' };
   // 07/12/2026 (pedido por Julio): la acción terminada se ve como "Realizada"
   // (el valor guardado sigue siendo 'Cerrada'). "Cerrada" queda solo para la SNC.
@@ -45,7 +62,7 @@ let usuarioActual = null;
   let form = null;            // formulario de nueva / edición
   // seguimiento = '1': solo las que tienen la verificación próxima o vencida
   // o acciones vencidas (MIGRACIÓN #69). El portal abre snc.html?seguimiento=1.
-  let filtros = { q: '', area_id: '', estado: '', desde: '', hasta: '', seguimiento: new URLSearchParams(location.search).get('seguimiento') === '1' ? '1' : '' };
+  let filtros = { q: '', area_id: '', estado: '', origen: '', proveedor: '', desde: '', hasta: '', seguimiento: new URLSearchParams(location.search).get('seguimiento') === '1' ? '1' : '' };
   let guardando = false;
   const cacheImg = new Map();
 
@@ -73,6 +90,7 @@ let usuarioActual = null;
     if (sg.verificacion === 'vencida') out.push(`<span class="sn-chip seg-vencida"><i class="fa-solid fa-calendar-xmark"></i> Verificación vencida${sg.dias != null ? ` (${-sg.dias} d)` : ''}</span>`);
     if (sg.verificacion === 'proxima') out.push(`<span class="sn-chip seg-proxima"><i class="fa-solid fa-calendar-day"></i> Por verificar${sg.dias === 0 ? ' hoy' : ` en ${sg.dias} d`}</span>`);
     if (sg.acciones_vencidas) out.push(`<span class="sn-chip seg-vencida"><i class="fa-solid fa-clock"></i> ${sg.acciones_vencidas} acción(es) vencida(s)</span>`);
+    if (sg.reclamo_vencido) out.push(`<span class="sn-chip seg-vencida"><i class="fa-solid fa-envelope-circle-check"></i> Proveedor sin responder${sg.reclamo_dias != null ? ` (${-sg.reclamo_dias} d)` : ''}</span>`);
     return out.join('');
   }
 
@@ -186,11 +204,19 @@ let usuarioActual = null;
       cantidad_no_conforme: d ? d.cantidad_no_conforme : '',
       defecto_codigo: d ? (d.defecto_codigo || '') : '',
       defecto_descripcion: d ? (d.defecto_descripcion || '') : '',
+      descripcion: d ? (d.descripcion || '') : '',
       contencion: d ? (d.contencion || '') : '',
       chk_funcional: d ? d.chk_funcional : '', chk_visual: d ? d.chk_visual : '', chk_retraso: d ? d.chk_retraso : '', chk_tolerancia: d ? d.chk_tolerancia : '',
       severidad: d ? ({ 'Crítica': 'Rojo', Mayor: 'Amarillo', Menor: 'Verde' }[d.severidad] || d.severidad) : '',
       severidadManual: !!d,
       tratamiento: d ? (d.tratamiento || '') : '',
+      // Reclamo a proveedor (MIGRACIÓN #91).
+      origen: d ? (d.origen || 'Interno') : 'Interno',
+      proveedor: d ? (d.proveedor || '') : '',
+      oc_factura: d ? (d.oc_factura || '') : '',
+      lote_proveedor: d ? (d.lote_proveedor || '') : '',
+      fecha_recibo: d ? (d.fecha_recibo || '') : '',
+      origenFijo: !!(d && (d.iso_lote_id || d.reclamo_enviado)),
       fotosNuevas: [],
       fotosExistentes: d ? d.fotos : [],
       sucio: false,
@@ -230,7 +256,23 @@ let usuarioActual = null;
         ${editando ? '<div class="sn-meta-aviso"><i class="fa-solid fa-pen-to-square"></i> Editando el registro. Al guardar vuelves al detalle.</div>' : ''}
         <div class="sn-meta-aviso sn-meta-minimo"><i class="fa-solid fa-circle-info"></i> Para registrar solo hacen falta el <b>área</b> y la <b>referencia</b>. Lo demás lo puedes completar después con "Editar registro".</div>
         ${!editando && form.desdeNovedad ? `<div class="sn-meta-aviso"><i class="fa-solid fa-binoculars"></i> Desde la novedad de planta #${form.desdeNovedad}. Completa las preguntas y el tratamiento; al registrar se copian sus fotos.</div>` : ''}
+        ${!editando && form.desdeIso ? `<div class="sn-meta-aviso sn-meta-minimo"><i class="fa-solid fa-vial"></i> Reclamo desde el lote <b>${esc(form.desdeIso)}</b> de Muestreos ISO 2859-1 (rechazado).${form.notaIso ? ' ' + esc(form.notaIso) : ''} Revisa la cantidad no conforme, completa las preguntas y agrega fotos.</div>` : ''}
       </div>
+
+      <section class="sn-card sn-sec"><div class="sn-sec-cab"><i class="fa-solid fa-route"></i><h3>Origen</h3></div>
+        <div class="sn-sec-cuerpo">
+          <div class="sn-segs sn-segs-origen" id="fOrigen">
+            <button type="button" class="sn-seg o-Interno ${form.origen !== 'Proveedor' ? 'activo' : ''}" data-o="Interno" ${form.origenFijo || form.desdeIso ? 'disabled' : ''}><i class="fa-solid fa-industry"></i> Interno (planta)</button>
+            <button type="button" class="sn-seg o-Proveedor ${form.origen === 'Proveedor' ? 'activo' : ''}" data-o="Proveedor" ${form.origenFijo || form.desdeIso ? 'disabled' : ''}><i class="fa-solid fa-truck"></i> Proveedor (reclamo)</button>
+          </div>
+          <p class="sn-item-sub" style="margin-top:6px;" id="fOrigenAyuda"></p>
+          <div class="sn-grid sn-g4" id="fProvCampos" style="margin-top:10px;">
+            <label class="sn-campo"><span>Proveedor <em>*</em></span><input id="fProv" autocomplete="off" maxlength="200" placeholder="Escribe para buscar" value="${esc(form.proveedor)}"><div class="sn-sug-lista" id="fProvSug" style="display:none;"></div></label>
+            <label class="sn-campo">OC o factura<input id="fOc" class="sn-dato" maxlength="100" value="${esc(form.oc_factura)}" placeholder="Opcional"></label>
+            <label class="sn-campo">Lote del proveedor<input id="fLoteProv" class="sn-dato" maxlength="100" value="${esc(form.lote_proveedor)}" placeholder="Opcional"></label>
+            <label class="sn-campo">Fecha de recibo<input id="fRecibo" type="date" value="${esc(form.fecha_recibo)}"></label>
+          </div>
+        </div></section>
 
       <section class="sn-card sn-sec"><div class="sn-sec-cab"><i class="fa-solid fa-box"></i><h3>1. Producto</h3></div>
         <div class="sn-sec-cuerpo">
@@ -244,7 +286,7 @@ let usuarioActual = null;
       <section class="sn-card sn-sec"><div class="sn-sec-cab"><i class="fa-solid fa-calculator"></i><h3>2. Cantidades</h3></div>
         <div class="sn-sec-cuerpo">
           <div class="sn-grid sn-g3">
-            <label class="sn-campo"><span>Cantidad producida</span><input id="fProd" type="number" inputmode="numeric" min="1" class="sn-dato" value="${esc(form.cantidad_producida)}"></label>
+            <label class="sn-campo"><span id="fProdEtiqueta">Cantidad producida</span><input id="fProd" type="number" inputmode="numeric" min="1" class="sn-dato" value="${esc(form.cantidad_producida)}"></label>
             <label class="sn-campo"><span>Cantidad no conforme</span><input id="fNc" type="number" inputmode="numeric" min="1" class="sn-dato" value="${esc(form.cantidad_no_conforme)}"></label>
             <div class="sn-campo">% no conforme<div class="sn-calculado" id="fPct">—</div></div>
           </div>
@@ -253,6 +295,7 @@ let usuarioActual = null;
       <section class="sn-card sn-sec"><div class="sn-sec-cab"><i class="fa-solid fa-triangle-exclamation"></i><h3>3. No conformidad</h3></div>
         <div class="sn-sec-cuerpo">
           <label class="sn-campo"><span>Defecto</span><input id="fDef" autocomplete="off" placeholder="Busca en el catálogo o escríbelo" value="${esc(form.defecto_codigo ? textoDefecto(form.defecto_codigo, form.defecto_descripcion) : form.defecto_descripcion)}"><small id="fDefInfo">${form.defecto_codigo ? 'Del catálogo de defectos' : ''}</small><div class="sn-sug-lista" id="fDefSug" style="display:none;"></div></label>
+          <label class="sn-campo" style="margin-top:10px;"><span>Descripción del problema u observación</span><textarea id="fDescProblema" maxlength="1000" rows="3" placeholder="Opcional: describe el problema o agrega una observación">${esc(form.descripcion)}</textarea><small>Opcional. Sale en el PDF y en el reclamo al proveedor.</small></label>
         </div></section>
 
       <section class="sn-card sn-sec"><div class="sn-sec-cab"><i class="fa-solid fa-screwdriver-wrench"></i><h3>4. Tratamiento</h3></div>
@@ -284,6 +327,7 @@ let usuarioActual = null;
     $('snVista').querySelectorAll('input, select, textarea').forEach(el => el.addEventListener('input', marcarSucio));
     $('fArea').addEventListener('change', () => { form.area_id = $('fArea').value; });
     $('fLote').addEventListener('input', () => { form.lote = $('fLote').value; });
+    $('fDescProblema').addEventListener('input', () => { form.descripcion = $('fDescProblema').value; });
     $('fProd').addEventListener('input', () => { form.cantidad_producida = $('fProd').value; pintarPct(); });
     $('fNc').addEventListener('input', () => { form.cantidad_no_conforme = $('fNc').value; pintarPct(); });
     $('fTrat').addEventListener('click', (e) => {
@@ -302,11 +346,62 @@ let usuarioActual = null;
     }));
     enlazarReferencia();
     enlazarDefecto();
+    enlazarOrigen();
     $('fGuardar').addEventListener('click', guardarFormulario);
     if (editando) $('fCancelar').addEventListener('click', () => { form.sucio = false; abrirDetalle(form.id, 'registro'); });
     pintarPct();
     pintarRefDesc();
     pintarFotosForm();
+  }
+
+  // Origen Interno / Proveedor (MIGRACIÓN #91) y autocompletar del proveedor.
+  function pintarOrigen() {
+    const prov = form.origen === 'Proveedor';
+    $('fProvCampos').style.display = prov ? '' : 'none';
+    $('fProdEtiqueta').textContent = prov ? 'Cantidad recibida' : 'Cantidad producida';
+    $('fOrigenAyuda').textContent = prov
+      ? 'Reclamo a proveedor: después de registrar envías el reclamo (PDF), registras la respuesta del proveedor y verificas si su acción fue eficaz.'
+      : 'Problema de la planta: análisis de causa (6M), plan de acción y verificación.';
+    $('fOrigen').querySelectorAll('[data-o]').forEach(b => b.classList.toggle('activo', b.getAttribute('data-o') === form.origen));
+  }
+  function enlazarOrigen() {
+    $('fOrigen').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-o]');
+      if (!b || b.disabled) return;
+      form.origen = b.getAttribute('data-o');
+      form.sucio = true;
+      pintarOrigen();
+    });
+    $('fOc').addEventListener('input', () => { form.oc_factura = $('fOc').value; });
+    $('fLoteProv').addEventListener('input', () => { form.lote_proveedor = $('fLoteProv').value; });
+    $('fRecibo').addEventListener('input', () => { form.fecha_recibo = $('fRecibo').value; });
+    const input = $('fProv'), lista = $('fProvSug');
+    let t = null, opciones = [];
+    const cerrar = () => { lista.style.display = 'none'; };
+    input.addEventListener('input', () => {
+      form.proveedor = input.value;
+      clearTimeout(t);
+      const q = input.value.trim();
+      if (q.length < 1) { cerrar(); return; }
+      t = setTimeout(async () => {
+        const { res, data } = await api('/api/snc/proveedores?q=' + encodeURIComponent(q));
+        opciones = res.ok && Array.isArray(data) ? data : [];
+        if (input.value.trim() !== q || !opciones.length) { cerrar(); return; }
+        lista.innerHTML = opciones.map((p, i) => `<button type="button" class="sn-sug" data-i="${i}"><b>${esc(p)}</b></button>`).join('');
+        lista.style.display = 'block';
+      }, 250);
+    });
+    lista.addEventListener('mousedown', (e) => {
+      const b = e.target.closest('.sn-sug');
+      if (!b) return;
+      e.preventDefault();
+      form.proveedor = opciones[Number(b.getAttribute('data-i'))];
+      input.value = form.proveedor;
+      form.sucio = true;
+      cerrar();
+    });
+    input.addEventListener('blur', () => setTimeout(cerrar, 150));
+    pintarOrigen();
   }
 
   function pintarPct() {
@@ -424,6 +519,7 @@ let usuarioActual = null;
     // 05/12/2026: solo área y referencia son obligatorias.
     if (!form.area_id) { toast('Elige el área', 'error'); $('fArea').focus(); return; }
     if (!String(form.referencia || '').trim()) { toast('Escribe la referencia', 'error'); $('fRef').focus(); return; }
+    if (form.origen === 'Proveedor' && !String(form.proveedor || '').trim()) { toast('Escribe el nombre del proveedor', 'error'); $('fProv').focus(); return; }
     // Antes de registrar una nueva: ¿ya hay una SNC con la misma referencia y defecto?
     const parRevisar = [form.referencia, form.defecto_codigo, form.defecto_descripcion].join('|');
     if (!form.id && form.repetidasRevisadas !== parRevisar && (form.defecto_codigo || form.defecto_descripcion)) {
@@ -435,9 +531,11 @@ let usuarioActual = null;
       // Vacías se mandan vacías (registro incompleto), no como 0.
       cantidad_producida: String(form.cantidad_producida ?? '').trim() === '' ? null : Number(form.cantidad_producida),
       cantidad_no_conforme: String(form.cantidad_no_conforme ?? '').trim() === '' ? null : Number(form.cantidad_no_conforme),
-      defecto_codigo: form.defecto_codigo, defecto_descripcion: form.defecto_descripcion,
+      defecto_codigo: form.defecto_codigo, defecto_descripcion: form.defecto_descripcion, descripcion: form.descripcion,
       chk_funcional: form.chk_funcional, chk_visual: form.chk_visual, chk_retraso: form.chk_retraso, chk_tolerancia: form.chk_tolerancia,
       tratamiento: form.tratamiento,
+      origen: form.origen, proveedor: form.proveedor, oc_factura: form.oc_factura, lote_proveedor: form.lote_proveedor, fecha_recibo: form.fecha_recibo,
+      iso_lote_id: form.id ? undefined : (form.desdeIso || undefined),
     };
     guardando = true;
     const btn = $('fGuardar');
@@ -445,8 +543,15 @@ let usuarioActual = null;
     try {
       const editando = !!form.id;
       const { res, data } = await api(editando ? `/api/snc/${form.id}` : '/api/snc', { method: editando ? 'PUT' : 'POST', json: cuerpo });
-      if (!res.ok) { toast((data && data.error) || 'No se pudo guardar', 'error'); return; }
+      if (!res.ok) {
+        toast((data && data.error) || 'No se pudo guardar', 'error');
+        // El lote de Muestreos ya tenía reclamo: se abre ese.
+        if (res.status === 409 && data && data.id) { form.sucio = false; form = null; vista = 'detalle'; await abrirDetalle(data.id, 'registro'); }
+        return;
+      }
       const id = editando ? form.id : data.id;
+      const eraProveedor = form.origen === 'Proveedor';
+      if (!editando && form.desdeIso) { try { history.replaceState(null, '', location.pathname); } catch (e) { /* nada */ } }
       if (form.area_id) localStorage.setItem(K_AREA, form.area_id);
       // Creada desde una novedad de planta (MIGRACIÓN #71): copiar sus fotos y enlazarla.
       if (!editando && form.desdeNovedad) {
@@ -478,7 +583,7 @@ let usuarioActual = null;
       form = null;
       vista = 'detalle';
       marcarPestana();
-      await abrirDetalle(id, editando ? 'registro' : 'causas');
+      await abrirDetalle(id, editando ? 'registro' : (eraProveedor ? 'reclamo' : 'causas'));
     } finally {
       guardando = false;
       if (btn.isConnected) { btn.disabled = false; }
@@ -533,15 +638,17 @@ let usuarioActual = null;
         <label class="sn-campo">Buscar<input id="lQ" placeholder="Consecutivo, referencia, lote o descripción" value="${esc(filtros.q)}"></label>
         <label class="sn-campo">Área<select id="lArea"><option value="">Todas</option>${cat.areas.map(a => `<option value="${a.id}" ${String(a.id) === filtros.area_id ? 'selected' : ''}>${esc(a.nombre)}</option>`).join('')}</select></label>
         <label class="sn-campo">Estado<select id="lEstado"><option value="">Todos</option>${cat.estados.map(e => `<option ${e === filtros.estado ? 'selected' : ''}>${e}</option>`).join('')}</select></label>
+        <label class="sn-campo">Origen<select id="lOrigen"><option value="">Todos</option><option value="Interno" ${filtros.origen === 'Interno' ? 'selected' : ''}>Interno</option><option value="Proveedor" ${filtros.origen === 'Proveedor' ? 'selected' : ''}>Proveedor (reclamos)</option></select></label>
+        <label class="sn-campo">Proveedor<input id="lProv" placeholder="Nombre del proveedor" value="${esc(filtros.proveedor)}"></label>
         <label class="sn-campo">Desde<input id="lDesde" type="date" value="${esc(filtros.desde)}"></label>
         <label class="sn-campo">Hasta<input id="lHasta" type="date" value="${esc(filtros.hasta)}"></label>
-        <label class="sn-campo">Seguimiento<select id="lSeg"><option value="">Todas</option><option value="1" ${filtros.seguimiento ? 'selected' : ''}>Por verificar, vencidas o con acciones vencidas</option></select></label>
+        <label class="sn-campo">Seguimiento<select id="lSeg"><option value="">Todas</option><option value="1" ${filtros.seguimiento ? 'selected' : ''}>Por verificar, vencidas, acciones o reclamos vencidos</option></select></label>
       </div>
       <div class="sn-lista" id="lLista"><p class="sn-vacio">Cargando…</p></div>`;
     let t = null;
     const recargar = () => { clearTimeout(t); t = setTimeout(cargarLista, 300); };
-    [['lQ', 'q'], ['lArea', 'area_id'], ['lEstado', 'estado'], ['lDesde', 'desde'], ['lHasta', 'hasta'], ['lSeg', 'seguimiento']].forEach(([id, k]) => {
-      $(id).addEventListener(id === 'lQ' ? 'input' : 'change', () => { filtros[k] = $(id).value; recargar(); });
+    [['lQ', 'q'], ['lArea', 'area_id'], ['lEstado', 'estado'], ['lOrigen', 'origen'], ['lProv', 'proveedor'], ['lDesde', 'desde'], ['lHasta', 'hasta'], ['lSeg', 'seguimiento']].forEach(([id, k]) => {
+      $(id).addEventListener(id === 'lQ' || id === 'lProv' ? 'input' : 'change', () => { filtros[k] = $(id).value; recargar(); });
     });
     await cargarLista();
   }
@@ -553,18 +660,19 @@ let usuarioActual = null;
     const cont = $('lLista');
     if (!cont) return;
     if (!res.ok) { cont.innerHTML = '<p class="sn-vacio">No se pudo cargar la lista.</p>'; return; }
-    if (!data.length) { cont.innerHTML = `<p class="sn-vacio">${filtros.seguimiento ? 'No hay verificaciones próximas o vencidas ni acciones vencidas.' : 'No hay salidas no conformes con esos filtros.'}</p>`; return; }
+    if (!data.length) { cont.innerHTML = `<p class="sn-vacio">${filtros.seguimiento ? 'No hay verificaciones próximas o vencidas, acciones vencidas ni reclamos vencidos.' : 'No hay salidas no conformes con esos filtros.'}</p>`; return; }
     cont.innerHTML = data.map(s => `
       <button type="button" class="sn-card sn-item ${s.seguimiento && s.seguimiento.alerta ? 'con-alerta' : ''}" data-id="${s.id}">
         <div><div class="sn-item-cons">${esc(s.consecutivo)}</div><div class="sn-item-sub">${fechaCorta(s.fecha)} ${esc(s.hora || '')}</div></div>
         <div>
           <div class="sn-item-titulo">${esc(s.referencia)} · ${esc(textoDefecto(s.defecto_codigo, s.defecto_descripcion))}${s.maestro_id ? '' : ' <span class="sn-chip sinenlace" title="La referencia no está en las referencias del ERP">Sin enlazar</span>'}</div>
-          <div class="sn-item-sub">${esc(s.area_nombre || '')}${s.tratamiento ? ' · ' + esc(s.tratamiento) : ''}${s.cantidad_producida ? ` · ${numero(s.cantidad_no_conforme)} de ${numero(s.cantidad_producida)} (${pct(s.cantidad_no_conforme, s.cantidad_producida)} %)` : ''} · ${s.ideas} idea(s) · ${s.acciones_cerradas}/${s.acciones} acciones</div>
+          ${esProv(s) ? `<div class="sn-item-sub sn-item-prov"><i class="fa-solid fa-truck"></i> ${esc(s.proveedor || '')}${s.oc_factura ? ' · OC/factura ' + esc(s.oc_factura) : ''}${s.lote_proveedor ? ' · Lote prov. ' + esc(s.lote_proveedor) : ''}</div>` : ''}
+          <div class="sn-item-sub">${esc(s.area_nombre || '')}${s.tratamiento ? ' · ' + esc(s.tratamiento) : ''}${s.cantidad_producida ? ` · ${numero(s.cantidad_no_conforme)} de ${numero(s.cantidad_producida)} (${pct(s.cantidad_no_conforme, s.cantidad_producida)} %)` : ''}${esProv(s) ? '' : ` · ${s.ideas} idea(s) · ${s.acciones_cerradas}/${s.acciones} acciones`}</div>
           ${s.faltantes_registro && s.faltantes_registro.length ? `<div class="sn-avisos-seg"><span class="sn-chip seg-proxima"><i class="fa-solid fa-pen-to-square"></i> Registro incompleto: falta ${esc(s.faltantes_registro.join(', '))}</span></div>` : ''}
           ${s.causa_raiz ? `<div class="sn-item-sub"><i class="fa-solid fa-star" style="color:var(--sn-naranja)"></i> ${esc(s.causa_raiz)}</div>` : ''}
           ${s.seguimiento && s.seguimiento.alerta ? `<div class="sn-avisos-seg">${chipsSeguimiento(s.seguimiento)}</div>` : ''}
         </div>
-        <div class="sn-item-chips">${chipColor(s.severidad)}<span class="sn-chip e-${esc(s.estado)}">${esc(s.estado)}</span></div>
+        <div class="sn-item-chips">${esProv(s) ? '<span class="sn-chip prov"><i class="fa-solid fa-truck"></i> Proveedor</span>' : ''}${chipColor(s.severidad)}<span class="sn-chip e-${esc(s.estado)}">${esc(s.estado)}</span>${esProv(s) ? chipReclamo(s.reclamo) : ''}</div>
       </button>`).join('');
     cont.querySelectorAll('.sn-item').forEach(b => b.addEventListener('click', () => { vista = 'detalle'; abrirDetalle(Number(b.getAttribute('data-id')), 'registro'); }));
   }
@@ -698,6 +806,8 @@ let usuarioActual = null;
     if (!res.ok) { toast((data && data.error) || 'No se pudo abrir', 'error'); return; }
     detalle = data;
     if (pasoInicial) paso = pasoInicial;
+    // Un reclamo a proveedor no tiene los pasos 6M ni acciones (y al revés).
+    if (!pasosDe(detalle).some(p => p.id === paso)) paso = esProv(detalle) && (paso === 'causas' || paso === 'acciones') ? 'reclamo' : 'registro';
     vista = 'detalle';
     marcarPestana();
     renderDetalle();
@@ -711,28 +821,31 @@ let usuarioActual = null;
 
   function renderDetalle() {
     const d = detalle;
-    const cuentas = { registro: d.fotos.length ? `${d.fotos.length} foto(s)` : '', causas: d.ideas.length, acciones: d.acciones.length, cierre: d.firmas.length ? `${d.firmas.length} firma(s)` : '' };
+    const cuentas = { registro: d.fotos.length ? `${d.fotos.length} foto(s)` : '', causas: d.ideas.length, acciones: d.acciones.length, cierre: d.firmas.length ? `${d.firmas.length} firma(s)` : '', reclamo: d.reclamo ? d.reclamo.estado : '' };
     $('snVista').innerHTML = `
       <div class="sn-card sn-det-cab">
         <h2>${esc(d.consecutivo)}</h2>
         ${chipColor(d.severidad)}
         <span class="sn-chip e-${esc(d.estado)}">${esc(d.estado)}</span>
+        ${esProv(d) ? '<span class="sn-chip prov"><i class="fa-solid fa-truck"></i> Reclamo a proveedor</span>' + chipReclamo(d.reclamo) : ''}
         ${chipsSeguimiento(d.seguimiento)}
         <span class="sn-espacio"></span>
-        <button type="button" class="sn-btn sn-btn-sec sn-btn-mini" id="dPdf"><i class="fa-solid fa-file-pdf"></i> Ver PDF</button>
+        <button type="button" class="sn-btn sn-btn-sec sn-btn-mini" id="dPdf"><i class="fa-solid fa-file-pdf"></i> ${esProv(d) ? 'PDF interno' : 'Ver PDF'}</button>
+        ${esProv(d) ? '<button type="button" class="sn-btn sn-btn-sec sn-btn-mini" id="dPdfProv"><i class="fa-solid fa-file-export"></i> PDF para el proveedor</button>' : ''}
         <button type="button" class="sn-btn sn-btn-sec sn-btn-mini" id="dWhatsapp"><i class="fa-brands fa-whatsapp"></i> Enviar a mi WhatsApp</button>
         ${cat.puedeRegistrar ? '<button type="button" class="sn-btn sn-btn-sec sn-btn-mini" id="dCarpeta"><i class="fa-solid fa-folder-open"></i> Guardar en carpeta</button>' : ''}
         ${d.esGestion && d.cerrado ? '<button type="button" class="sn-btn sn-btn-sec sn-btn-mini" id="dReabrir"><i class="fa-solid fa-lock-open"></i> Reabrir</button>' : ''}
         ${d.esGestion ? '<button type="button" class="sn-btn sn-btn-peligro sn-btn-mini" id="dEliminar"><i class="fa-solid fa-trash"></i> Eliminar</button>' : ''}
-        <div class="sn-item-sub">${esc(d.referencia)} · ${esc(textoDefecto(d.defecto_codigo, d.defecto_descripcion))} · ${esc(d.area_nombre || '')} · Reportó ${esc(d.reporta_nombre || '')} el ${fechaCorta(d.fecha)} ${esc(d.hora)}${d.pdf_guardado_en ? ` · PDF en carpeta: ${fechaHora(d.pdf_guardado_en)}` : ''}</div>
+        <div class="sn-item-sub">${esProv(d) ? `<b>${esc(d.proveedor || '')}</b> · ` : ''}${esc(d.referencia)} · ${esc(textoDefecto(d.defecto_codigo, d.defecto_descripcion))} · ${esc(d.area_nombre || '')} · Reportó ${esc(d.reporta_nombre || '')} el ${fechaCorta(d.fecha)} ${esc(d.hora)}${d.pdf_guardado_en ? ` · PDF en carpeta: ${fechaHora(d.pdf_guardado_en)}` : ''}</div>
       </div>
       ${d.faltantes_registro && d.faltantes_registro.length ? `<div class="sn-incompleto-aviso"><i class="fa-solid fa-pen-to-square"></i> <span><b>Registro incompleto.</b> Falta: ${esc(d.faltantes_registro.join(', '))}. Complétalo en el paso 1 con "Editar registro" antes de cerrar la SNC.</span></div>` : ''}
       ${d.compartidaConmigo ? `<div class="sn-compartida-aviso"><i class="fa-solid fa-user-group"></i> La registró ${esc(d.reporta_nombre || 'otra persona')} y te la compartieron porque registrabas el mismo problema.</div>` : ''}
       ${d.cerrado ? `<div class="sn-cerrada-aviso"><i class="fa-solid fa-circle-check"></i> Cerrada el ${fechaHora(d.cerrado_en)} por ${esc(d.cerrado_por_nombre || '')}. Para cambiarla hay que reabrirla (gestión).</div>` : ''}
-      <div class="sn-pasos">${PASOS.map((p, i) => `<button type="button" class="sn-paso ${p.id === paso ? 'activo' : ''}" data-paso="${p.id}"><i class="fa-solid ${p.icono}"></i> ${i + 1}. ${p.texto} ${cuentas[p.id] !== '' && cuentas[p.id] != null ? `<span class="sn-cuenta">${cuentas[p.id]}</span>` : ''}</button>`).join('')}</div>
+      <div class="sn-pasos">${pasosDe(d).map((p, i) => `<button type="button" class="sn-paso ${p.id === paso ? 'activo' : ''}" data-paso="${p.id}"><i class="fa-solid ${p.icono}"></i> ${i + 1}. ${p.texto} ${cuentas[p.id] !== '' && cuentas[p.id] != null ? `<span class="sn-cuenta">${cuentas[p.id]}</span>` : ''}</button>`).join('')}</div>
       <div id="dPaso"></div>`;
     document.querySelectorAll('.sn-paso').forEach(b => b.addEventListener('click', () => { paso = b.getAttribute('data-paso'); renderDetalle(); }));
     $('dPdf').addEventListener('click', () => verPdf());
+    if ($('dPdfProv')) $('dPdfProv').addEventListener('click', () => verPdf(null, 'proveedor'));
     $('dWhatsapp').addEventListener('click', enviarMiWhatsapp);
     if ($('dCarpeta')) $('dCarpeta').addEventListener('click', guardarEnCarpeta);
     if ($('dReabrir')) $('dReabrir').addEventListener('click', async () => { if (await enviar(`/api/snc/${d.id}/reabrir`, 'POST')) { toast('SNC reabierta', 'ok'); recargarDetalle(); } });
@@ -740,16 +853,18 @@ let usuarioActual = null;
       if (!confirm(`¿Eliminar ${d.consecutivo}? Deja de aparecer en la lista y su PDF pasa a _Eliminados.`)) return;
       if (await enviar(`/api/snc/${d.id}`, 'DELETE')) { toast('SNC eliminada', 'ok'); irA('lista'); }
     });
-    ({ registro: pasoRegistro, causas: pasoCausas, acciones: pasoAcciones, cierre: pasoCierre })[paso]();
+    ({ registro: pasoRegistro, causas: pasoCausas, acciones: pasoAcciones, reclamo: pasoReclamo, cierre: pasoCierre })[paso]();
   }
 
-  async function verPdf(ventanaAbierta) {
+  // tipo 'proveedor': PDF "Reclamo al proveedor" (MIGRACIÓN #91).
+  async function verPdf(ventanaAbierta, tipo) {
     const ventana = ventanaAbierta && ventanaAbierta.document ? ventanaAbierta : window.open('', '_blank');
     try {
-      const res = await fetch(`/api/snc/${detalle.id}/pdf`, { headers: { 'Authorization': 'Bearer ' + token } });
+      const res = await fetch(`/api/snc/${detalle.id}/${tipo === 'proveedor' ? 'pdf-proveedor' : 'pdf'}`, { headers: { 'Authorization': 'Bearer ' + token } });
       if (!res.ok) throw new Error();
       const url = URL.createObjectURL(await res.blob());
       if (ventana) ventana.location.href = url;
+      else if (tipo === 'proveedor') { const a = document.createElement('a'); a.href = url; a.download = `Reclamo ${detalle.consecutivo}.pdf`; a.click(); }
       else { const a = document.createElement('a'); a.href = url; a.download = `${detalle.consecutivo} - ${String(detalle.referencia || '').replace(/[\\/:*?"<>|]+/g, '-')}.pdf`; a.click(); }
     } catch (e) {
       if (ventana) ventana.close();
@@ -792,10 +907,12 @@ let usuarioActual = null;
         <div class="sn-sec-cuerpo">
           <h4 class="sn-subtitulo">Producto</h4>
           <div class="sn-datos">${caja('Área', esc(d.area_nombre))}${caja('Referencia', esc(d.referencia) + (d.maestro_id ? '' : ' <span class="sn-chip sinenlace" title="La referencia no está en las referencias del ERP">Sin enlazar</span>'))}${caja('Descripción', esc(d.descripcion_referencia))}${caja('Lote', esc(d.lote))}</div>
+          ${esProv(d) ? `<h4 class="sn-subtitulo">Proveedor</h4>
+          <div class="sn-datos">${caja('Proveedor', esc(d.proveedor))}${caja('OC o factura', esc(d.oc_factura))}${caja('Lote del proveedor', esc(d.lote_proveedor))}${caja('Fecha de recibo', fechaCorta(d.fecha_recibo))}${d.iso_lote_id ? caja('Lote de Muestreos', esc(d.iso_lote_id)) : ''}</div>` : ''}
           <h4 class="sn-subtitulo">Cantidades</h4>
-          <div class="sn-datos">${caja('Producida', d.cantidad_producida ? numero(d.cantidad_producida) : '')}${caja('No conforme', d.cantidad_no_conforme ? numero(d.cantidad_no_conforme) : '')}${caja('% no conforme', d.cantidad_producida ? pct(d.cantidad_no_conforme, d.cantidad_producida) + ' %' : '')}</div>
+          <div class="sn-datos">${caja(esProv(d) ? 'Recibida' : 'Producida', d.cantidad_producida ? numero(d.cantidad_producida) : '')}${caja('No conforme', d.cantidad_no_conforme ? numero(d.cantidad_no_conforme) : '')}${caja('% no conforme', d.cantidad_producida ? pct(d.cantidad_no_conforme, d.cantidad_producida) + ' %' : '')}</div>
           <h4 class="sn-subtitulo">No conformidad</h4>
-          <div class="sn-datos">${caja('Defecto', esc(textoDefecto(d.defecto_codigo, d.defecto_descripcion)), true)}</div>
+          <div class="sn-datos">${caja('Defecto', esc(textoDefecto(d.defecto_codigo, d.defecto_descripcion)), true)}${String(d.descripcion || '').trim() ? caja('Descripción del problema u observación', esc(d.descripcion).replace(/\r?\n/g, '<br>'), true) : ''}</div>
         </div></section>
       <section class="sn-card sn-sec"><div class="sn-sec-cab"><i class="fa-solid fa-screwdriver-wrench"></i><h3>Tratamiento</h3></div>
         <div class="sn-sec-cuerpo">${d.tratamiento ? `<span class="sn-seg t-${esc(d.tratamiento)} activo" style="display:inline-flex;cursor:default;">${esc(d.tratamiento)}</span> <span class="sn-item-sub">para las ${numero(d.cantidad_no_conforme)} piezas no conformes</span>` : '<p class="sn-item-sub">Sin tratamiento registrado.</p>'}</div></section>
@@ -1041,11 +1158,215 @@ let usuarioActual = null;
     });
   }
 
+  // ------------------------------------------------------------ paso 2 (proveedor): reclamo
+  // 09/12/2026 (MIGRACIÓN #91): 1) enviar el reclamo (PDF para el proveedor)
+  // y marcarlo como enviado con su fecha límite; 2) registrar la respuesta
+  // del proveedor (causa, acción, fecha y documento); 3) verificar si su
+  // acción fue eficaz. Si no lo fue, se le pide otra respuesta.
+  function hoyTexto() { const x = new Date(); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
+  function sumarDiasTexto(f, n) { const [a, m, dd] = f.split('-').map(Number); const x = new Date(a, m - 1, dd + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
+
+  function pasoReclamo() {
+    const d = detalle;
+    const r = d.reclamo || { estado: 'Por enviar' };
+    const editable = d.puedeAportar && !d.cerrado;
+    const dias = cat.diasRespuestaProveedor || 15;
+    const hoy = hoyTexto();
+    const faltan = d.faltantes_registro || [];
+    const respuestas = d.respuestas || []; // la más reciente primero
+    const ultima = respuestas[0] || null;
+
+    // ---- 1. Envío
+    let envio;
+    if (!d.reclamo_enviado) {
+      envio = `
+        <p class="sn-item-sub">Descarga el <b>PDF para el proveedor</b>, envíaselo (correo o WhatsApp) y marca aquí que lo enviaste. Desde ese día corre el plazo para que responda.</p>
+        ${faltan.length ? `<p class="sn-aviso-raiz sn-aviso-falta"><i class="fa-solid fa-pen-to-square"></i> Antes de enviarlo completa el registro: falta ${esc(faltan.join(', '))}.</p>` : ''}
+        <div class="sn-grid sn-g3 sn-reclamo-envio">
+          <label class="sn-campo">Fecha de envío<input id="rcFecha" type="date" value="${hoy}" ${editable ? '' : 'disabled'}></label>
+          <label class="sn-campo">Responder a más tardar<input id="rcLimite" type="date" value="${sumarDiasTexto(hoy, dias)}" ${editable ? '' : 'disabled'}><small>Por defecto ${dias} días</small></label>
+          <div class="sn-campo sn-campo-botones"><span>&nbsp;</span><div class="sn-botones-fila">
+            <button type="button" class="sn-btn sn-btn-sec" id="rcPdf"><i class="fa-solid fa-file-export"></i> PDF para el proveedor</button>
+            ${editable ? `<button type="button" class="sn-btn sn-btn-pri" id="rcEnviar" ${faltan.length ? 'disabled title="Completa el registro"' : ''}><i class="fa-solid fa-paper-plane"></i> Marcar como enviado</button>` : ''}
+          </div></div>
+        </div>`;
+    } else {
+      const venc = r.estado === 'Esperando respuesta' && r.dias != null
+        ? (r.dias < 0 ? `<span class="sn-chip seg-vencida"><i class="fa-solid fa-calendar-xmark"></i> Vencido hace ${-r.dias} día(s)</span>` : r.dias <= 3 ? `<span class="sn-chip seg-proxima"><i class="fa-solid fa-calendar-day"></i> ${r.dias === 0 ? 'Vence hoy' : `Faltan ${r.dias} día(s)`}</span>` : `<span class="sn-chip e-Abierta">Faltan ${r.dias} día(s)</span>`)
+        : '';
+      envio = `
+        <div class="sn-datos">
+          <div class="sn-dato-caja"><span>Enviado</span><b>${fechaCorta(d.reclamo_enviado)}${d.reclamo_enviado_por ? ' · ' + esc(d.reclamo_enviado_por) : ''}</b></div>
+          <div class="sn-dato-caja"><span>Fecha límite de respuesta</span><b>${fechaCorta(r.limite || d.reclamo_limite)}</b></div>
+          <div class="sn-dato-caja"><span>Estado del reclamo</span><b>${esc(r.estado)}</b></div>
+        </div>
+        <div class="sn-reclamo-linea">${venc}
+          ${editable && r.estado === 'Esperando respuesta' ? `<label class="sn-campo sn-campo-linea">Cambiar fecha límite<input id="rcNuevoLimite" type="date" value="${esc(r.limite || '')}"></label><button type="button" class="sn-btn sn-btn-sec sn-btn-mini" id="rcGuardarLimite"><i class="fa-solid fa-floppy-disk"></i> Guardar fecha</button>` : ''}
+          <span class="sn-espacio"></span>
+          <button type="button" class="sn-btn sn-btn-sec sn-btn-mini" id="rcPdf"><i class="fa-solid fa-file-export"></i> PDF para el proveedor</button>
+          ${editable && !respuestas.length ? '<button type="button" class="sn-btn sn-btn-sec sn-btn-mini" id="rcDeshacer"><i class="fa-solid fa-rotate-left"></i> Deshacer envío</button>' : ''}
+        </div>`;
+    }
+
+    // ---- 2. Respuestas (historial) y verificación de la última
+    const respuestaHtml = (x, n) => {
+      const esUltima = ultima && x.id === ultima.id;
+      const verif = x.verif_eficaz
+        ? `<p class="sn-verif-res ${x.verif_eficaz === 'Si' ? 'ok' : 'no'}">${x.verif_eficaz === 'Si' ? '<i class="fa-solid fa-circle-check"></i> Eficaz' : '<i class="fa-solid fa-circle-xmark"></i> No eficaz'} · verificada el ${fechaCorta(x.verif_fecha)} · ${esc(x.verif_usuario_nombre || '')}</p><div class="sn-item-sub">${esc(x.verif_resultado || '')}</div>`
+        : (esUltima && editable ? `
+          <div class="sn-verif-nueva" data-verif="${x.id}">
+            <div class="sn-grid" style="grid-template-columns:200px minmax(0,1fr);">
+              <label class="sn-campo">Fecha de verificación<input data-vfecha type="date" value="${hoy}"></label>
+              <div class="sn-campo">¿La acción del proveedor fue eficaz? (no se repitió en las siguientes entregas)<div class="sn-sino" data-veficaz><button type="button" class="no" data-v="Si">Sí</button><button type="button" class="si" data-v="No">No</button></div></div>
+            </div>
+            <label class="sn-campo" style="margin-top:10px;">Qué se revisó y qué se encontró<textarea data-vresultado maxlength="2000" placeholder="Obligatorio. Ej: se revisaron las 2 entregas siguientes y no se repitió el defecto"></textarea></label>
+            <div class="sn-acciones-pie" style="margin-top:10px;"><span class="sn-item-sub">Si sale <b>No</b>, se le pide al proveedor una nueva respuesta (nuevo plazo de ${dias} días).</span><span class="sn-espacio"></span><button type="button" class="sn-btn sn-btn-pri" data-vguardar><i class="fa-solid fa-floppy-disk"></i> Guardar verificación</button></div>
+          </div>` : '<p class="sn-item-sub">Verificación pendiente.</p>');
+      return `
+        <li class="${x.verif_eficaz === 'Si' ? 'ok' : x.verif_eficaz === 'No' ? 'no' : 'pendiente'}" data-respuesta="${x.id}">
+          <div class="sn-verif-cab"><b>Respuesta ${respuestas.length - n}</b><span class="sn-item-sub">Recibida el ${fechaCorta(x.fecha_respuesta)} · registró ${esc(x.registrado_por_nombre || '—')}</span>
+            ${editable && !x.verif_eficaz ? '<button type="button" class="sn-btn-icono" data-quitar-resp aria-label="Quitar respuesta" title="Quitar respuesta"><i class="fa-solid fa-xmark"></i></button>' : ''}</div>
+          <div class="sn-verif-causa"><i class="fa-solid fa-star"></i> Causa: <b>${esc(x.causa)}</b></div>
+          <div class="sn-verif-causa"><i class="fa-solid fa-list-check"></i> Acción: <b>${esc(x.accion)}</b>${x.fecha_accion ? ` <span class="sn-item-sub">· implementada el ${fechaCorta(x.fecha_accion)}</span>` : ''}</div>
+          ${x.tiene_archivo ? `<div><button type="button" class="sn-btn sn-btn-sec sn-btn-mini" data-doc="${x.id}"><i class="fa-solid fa-paperclip"></i> ${esc(x.nombre_original || 'Documento del proveedor')}</button></div>` : ''}
+          ${verif}
+        </li>`;
+    };
+
+    const puedeResponder = editable && d.reclamo_enviado && r.estado === 'Esperando respuesta';
+    const formResp = puedeResponder ? `
+      <div class="sn-card sn-resp-nueva">
+        <h4 class="sn-subtitulo">${respuestas.length ? 'Nueva respuesta del proveedor' : 'Registrar la respuesta del proveedor'}</h4>
+        <div class="sn-grid sn-g2">
+          <label class="sn-campo">Fecha en que respondió<input id="rsFecha" type="date" value="${hoy}"></label>
+          <label class="sn-campo">Fecha en que implementa la acción<input id="rsFechaAccion" type="date"><small>Opcional</small></label>
+        </div>
+        <label class="sn-campo" style="margin-top:10px;"><span>Causa que encontró el proveedor <em>*</em></span><textarea id="rsCausa" maxlength="2000" placeholder="Copia o resume lo que respondió"></textarea></label>
+        <label class="sn-campo" style="margin-top:10px;"><span>Acción correctiva del proveedor <em>*</em></span><textarea id="rsAccion" maxlength="2000"></textarea></label>
+        <div class="sn-acciones-pie" style="margin-top:10px;">
+          <button type="button" class="sn-btn sn-btn-sec" id="rsAdjuntar"><i class="fa-solid fa-paperclip"></i> Adjuntar documento (PDF o foto)</button>
+          <span class="sn-item-sub" id="rsArchivoNombre"></span>
+          <span class="sn-espacio"></span>
+          <button type="button" class="sn-btn sn-btn-pri" id="rsGuardar"><i class="fa-solid fa-floppy-disk"></i> Guardar respuesta</button>
+        </div>
+        <input type="file" id="rsArchivo" accept="application/pdf,image/*" style="display:none;">
+      </div>` : '';
+
+    const ayuda = {
+      'Por enviar': '',
+      'Esperando respuesta': respuestas.length ? 'La última acción del proveedor no fue eficaz: se espera una nueva respuesta.' : 'Esperando la respuesta del proveedor.',
+      'Por verificar': 'Verifica con las siguientes entregas si la acción del proveedor funcionó.',
+      Eficaz: 'La acción del proveedor fue eficaz. Falta la firma de Calidad para cerrar (paso 3).',
+    }[r.estado] || '';
+
+    $('dPaso').innerHTML = `
+      <section class="sn-card sn-sec"><div class="sn-sec-cab"><i class="fa-solid fa-paper-plane"></i><h3>1. Envío del reclamo</h3></div>
+        <div class="sn-sec-cuerpo">${envio}</div></section>
+      <section class="sn-card sn-sec"><div class="sn-sec-cab"><i class="fa-solid fa-reply"></i><h3>2. Respuesta del proveedor y verificación</h3></div>
+        <div class="sn-sec-cuerpo">
+          ${ayuda && d.reclamo_enviado ? `<p class="sn-aviso-raiz"><i class="fa-solid fa-circle-info"></i> ${ayuda}</p>` : ''}
+          ${!d.reclamo_enviado ? '<p class="sn-item-sub">La respuesta se registra después de enviar el reclamo.</p>' : ''}
+          ${formResp}
+          ${respuestas.length ? `<ol class="sn-verif-hist sn-resp-hist">${respuestas.map(respuestaHtml).join('')}</ol>` : (d.reclamo_enviado ? '<p class="sn-item-sub">Sin respuestas todavía.</p>' : '')}
+        </div></section>`;
+
+    cargarImagenes($('dPaso'));
+    $('rcPdf').addEventListener('click', () => verPdf(null, 'proveedor'));
+    $('dPaso').querySelectorAll('[data-doc]').forEach(b => b.addEventListener('click', () => abrirDocumento(b.getAttribute('data-doc'))));
+    if (!editable) return;
+
+    if ($('rcEnviar')) $('rcEnviar').addEventListener('click', async () => {
+      const fecha = $('rcFecha').value, limite = $('rcLimite').value;
+      if (!fecha || !limite) { toast('Pon la fecha de envío y la fecha límite', 'error'); return; }
+      if (limite < fecha) { toast('La fecha límite no puede ser antes del envío', 'error'); return; }
+      if (!confirm(`¿Marcar el reclamo como enviado a ${d.proveedor} el ${fechaCorta(fecha)}? Debe responder a más tardar el ${fechaCorta(limite)}.`)) return;
+      if (await enviar(`/api/snc/${d.id}/reclamo/enviar`, 'POST', { fecha, limite })) { toast('Reclamo marcado como enviado', 'ok'); recargarDetalle(); }
+    });
+    if ($('rcGuardarLimite')) $('rcGuardarLimite').addEventListener('click', async () => {
+      const limite = $('rcNuevoLimite').value;
+      if (!limite) { toast('Elige la fecha límite', 'error'); return; }
+      if (await enviar(`/api/snc/${d.id}/reclamo/limite`, 'PUT', { limite })) { toast('Fecha límite cambiada', 'ok'); recargarDetalle(); }
+    });
+    if ($('rcDeshacer')) $('rcDeshacer').addEventListener('click', async () => {
+      if (!confirm('¿Deshacer el envío del reclamo? Vuelve a quedar "Por enviar".')) return;
+      if (await enviar(`/api/snc/${d.id}/reclamo/enviar`, 'DELETE')) { toast('Envío deshecho', 'ok'); recargarDetalle(); }
+    });
+
+    let archivo = null;
+    if ($('rsAdjuntar')) {
+      $('rsAdjuntar').addEventListener('click', () => { $('rsArchivo').value = ''; $('rsArchivo').click(); });
+      $('rsArchivo').addEventListener('change', () => {
+        archivo = $('rsArchivo').files[0] || null;
+        $('rsArchivoNombre').innerHTML = archivo ? `<i class="fa-solid fa-file"></i> ${esc(archivo.name)} <button type="button" class="sn-btn-icono" id="rsQuitarArchivo" aria-label="Quitar documento"><i class="fa-solid fa-xmark"></i></button>` : '';
+        if ($('rsQuitarArchivo')) $('rsQuitarArchivo').addEventListener('click', () => { archivo = null; $('rsArchivoNombre').innerHTML = ''; });
+      });
+      $('rsGuardar').addEventListener('click', async () => {
+        const causa = $('rsCausa').value.trim(), accion = $('rsAccion').value.trim();
+        if (!causa) { toast('Escribe la causa que encontró el proveedor', 'error'); $('rsCausa').focus(); return; }
+        if (!accion) { toast('Escribe la acción del proveedor', 'error'); $('rsAccion').focus(); return; }
+        const fd = new FormData();
+        fd.append('fecha_respuesta', $('rsFecha').value);
+        fd.append('fecha_accion', $('rsFechaAccion').value);
+        fd.append('causa', causa);
+        fd.append('accion', accion);
+        if (archivo) fd.append('archivo', archivo);
+        const b = $('rsGuardar');
+        b.disabled = true;
+        try {
+          const res = await fetch(`/api/snc/${d.id}/reclamo/respuestas`, { method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) { toast(data.error || 'No se pudo guardar la respuesta', 'error'); return; }
+          toast('Respuesta del proveedor guardada', 'ok');
+          recargarDetalle();
+        } finally { if (b.isConnected) b.disabled = false; }
+      });
+    }
+
+    $('dPaso').querySelectorAll('[data-quitar-resp]').forEach(b => b.addEventListener('click', async () => {
+      const id = b.closest('[data-respuesta]').getAttribute('data-respuesta');
+      if (confirm('¿Quitar esta respuesta del proveedor?') && await enviar(`/api/snc/${d.id}/reclamo/respuestas/${id}`, 'DELETE')) { toast('Respuesta quitada', 'ok'); recargarDetalle(); }
+    }));
+
+    const cajaV = $('dPaso').querySelector('[data-verif]');
+    if (cajaV) {
+      const q = (sel) => cajaV.querySelector(sel);
+      let eficaz = '';
+      q('[data-veficaz]').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; eficaz = b.getAttribute('data-v'); q('[data-veficaz]').querySelectorAll('button').forEach(x => x.classList.toggle('activo', x === b)); });
+      q('[data-vguardar]').addEventListener('click', async () => {
+        if (!eficaz) { toast('Indica si la acción del proveedor fue eficaz (Sí o No)', 'error'); return; }
+        const resultado = q('[data-vresultado]').value.trim();
+        if (!resultado) { toast('Escribe qué se revisó y qué se encontró', 'error'); return; }
+        if (eficaz === 'No' && !confirm('La acción del proveedor queda como NO eficaz y se le pide una nueva respuesta. ¿Guardar?')) return;
+        const rv = await enviar(`/api/snc/${d.id}/reclamo/respuestas/${cajaV.getAttribute('data-verif')}/verificacion`, 'PUT', { fecha: q('[data-vfecha]').value, resultado, eficaz });
+        if (rv) { toast(rv.eficaz === 'Si' ? 'Verificación guardada: eficaz' : `No eficaz: el proveedor debe responder otra vez antes del ${fechaCorta(rv.limite)}`, rv.eficaz === 'Si' ? 'ok' : 'error'); recargarDetalle(); }
+      });
+    }
+  }
+
+  async function abrirDocumento(rid) {
+    const ventana = window.open('', '_blank');
+    try {
+      const res = await fetch(`/api/snc/${detalle.id}/reclamo/respuestas/${rid}/archivo`, { headers: { 'Authorization': 'Bearer ' + token } });
+      if (!res.ok) throw new Error();
+      const url = URL.createObjectURL(await res.blob());
+      if (ventana) ventana.location.href = url;
+    } catch (e) {
+      if (ventana) ventana.close();
+      toast('No se pudo abrir el documento', 'error');
+    }
+  }
+
   // ------------------------------------------------------------ paso 4: verificación y firmas
   function pasoCierre() {
     const d = detalle;
     const puede = d.puedeAportar;
-    const requisitos = [
+    const requisitos = esProv(d) ? [
+      ['Registro completo', !(d.faltantes_registro && d.faltantes_registro.length)],
+      ['Reclamo enviado', !!d.reclamo_enviado],
+      ['Respuesta del proveedor', (d.respuestas || []).length > 0],
+      ['Respuesta eficaz', !!(d.reclamo && d.reclamo.estado === 'Eficaz')],
+      ['Firma de Calidad', d.firmas.some(f => f.rol === 'Calidad')],
+    ] : [
       ['Registro completo', !(d.faltantes_registro && d.faltantes_registro.length)],
       ['Causa raíz marcada', d.ideas.some(i => i.estado === 'Raiz')],
       ['Al menos una acción', d.acciones.length > 0],
@@ -1102,7 +1423,9 @@ let usuarioActual = null;
     const avisoGeneral = !d.acciones.length
       ? 'Pasa las soluciones de la causa raíz al plan de acción (paso 3). Cada acción se verifica cuando esté realizada.'
       : ningunaEficaz ? 'Ninguna acción fue eficaz: agrega otra acción a la causa raíz en el paso 3. La causa raíz sigue siendo la misma.' : '';
-    $('dPaso').innerHTML = `
+    const seccionVerif = esProv(d)
+      ? '<p class="sn-aviso-raiz"><i class="fa-solid fa-circle-info"></i> En un reclamo, la verificación de eficacia se hace sobre la respuesta del proveedor (paso 2, Reclamo al proveedor).</p>'
+      : `
       <section class="sn-card sn-sec"><div class="sn-sec-cab"><i class="fa-solid fa-magnifying-glass-chart"></i><h3>Verificación de eficacia por acción</h3></div>
         <div class="sn-sec-cuerpo">
           ${avisoGeneral ? `<p class="sn-aviso-raiz"><i class="fa-solid fa-circle-info"></i> ${avisoGeneral}</p>` : ''}
@@ -1116,7 +1439,8 @@ let usuarioActual = null;
               ${v.causa_texto ? `<div class="sn-verif-causa"><i class="fa-solid fa-star"></i> Causa: <b>${esc(v.causa_texto)}</b></div>` : ''}
               <div>${esc(v.resultado || '—')}</div>
             </li>`).join('')}</ol>` : '<p class="sn-item-sub">Sin verificaciones todavía.</p>'}
-        </div></section>
+        </div></section>`;
+    $('dPaso').innerHTML = seccionVerif + `
       <section class="sn-card sn-sec"><div class="sn-sec-cab"><i class="fa-solid fa-signature"></i><h3>Firmas</h3>${puede ? '<button type="button" class="sn-btn sn-btn-sec sn-btn-mini" id="fAgregarFirma"><i class="fa-solid fa-plus"></i> Agregar firma</button>' : ''}</div>
         <div class="sn-sec-cuerpo"><div class="sn-firmas">${d.firmas.map(f => `<div class="sn-firma" data-firma="${f.id}"><img data-src="/api/snc/${d.id}/firmas/${f.id}" alt="Firma de ${esc(f.nombre)}"><b>${esc(f.nombre)}</b><small>${esc(f.rol)}${f.cargo ? ' · ' + esc(f.cargo) : ''}<br>${fechaHora(f.firmado_en)}</small>${puede ? '<button type="button" class="sn-btn-icono" data-quitar-firma aria-label="Quitar firma"><i class="fa-solid fa-xmark"></i></button>' : ''}</div>`).join('') || '<p class="sn-item-sub">Sin firmas todavía. Calidad y los implicados firman con el dedo.</p>'}</div></div></section>
       ${!d.cerrado ? `<section class="sn-card sn-sec"><div class="sn-sec-cab"><i class="fa-solid fa-lock"></i><h3>Cerrar la SNC</h3></div>
@@ -1234,7 +1558,10 @@ let usuarioActual = null;
       if ($('snVisor').style.display !== 'none') $('snVisor').style.display = 'none';
       else if ($('snFirmaModal').style.display !== 'none') $('snFirmaModal').style.display = 'none';
     });
-    window.addEventListener('beforeunload', (e) => { if (form && form.sucio) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', (e) => {
+      if (window.SalidaSegura && window.SalidaSegura.omitirAvisoNavegador()) return;
+      if (form && form.sucio) { e.preventDefault(); e.returnValue = ''; }
+    });
     const idUrl = Number(new URLSearchParams(location.search).get('id'));
     if (idUrl) { await abrirDetalle(idUrl, 'registro'); return; }
     // "Pasar a SNC" desde Novedades de planta (snc.html?novedad=ID).
@@ -1259,6 +1586,37 @@ let usuarioActual = null;
       }
       if (rn.ok && n && n.snc_id) { await abrirDetalle(n.snc_id, 'registro'); return; }
       toast((n && n.error) || 'No se pudo abrir la novedad', 'error');
+    }
+    // "Reclamo" desde un lote de proveedor rechazado en Muestreos ISO 2859-1
+    // (snc.html?iso_lote=ID, MIGRACIÓN #91).
+    const isoUrl = new URLSearchParams(location.search).get('iso_lote');
+    if (isoUrl && cat.puedeRegistrar) {
+      const { res: rl, data: l } = await api('/api/snc/desde-iso/' + encodeURIComponent(isoUrl));
+      if (rl.ok && l && l.snc_id) {
+        if (l.snc_visible) { await abrirDetalle(l.snc_id, 'reclamo'); return; }
+        toast(`Ese lote ya tiene un reclamo (${l.snc_consecutivo || 'otra SNC'}) registrado por otra persona.`, 'error');
+      } else if (rl.ok && l) {
+        const def = (l.defectos || [])[0];
+        const um = l.ultimo_muestreo;
+        vista = 'nueva';
+        marcarPestana();
+        renderFormulario(null, {
+          desdeIso: l.id_lote,
+          notaIso: um ? `En el muestreo: ${numero(um.no_conformes)} no conformes de ${numero(um.cantidad_muestreada)} revisadas.` : '',
+          origen: 'Proveedor',
+          referencia: l.referencia || '',
+          lote: l.id_lote || '',
+          proveedor: l.proveedor || '',
+          oc_factura: l.oc_factura || '',
+          fecha_recibo: l.fecha_creacion ? String(l.fecha_creacion).slice(0, 10) : '',
+          cantidad_producida: l.cantidad_total || '',
+          defecto_codigo: def ? def.codigo : '',
+          defecto_descripcion: def ? (def.descripcion || def.codigo) : '',
+          tratamiento: 'Rechazar',
+          sucio: true,
+        });
+        return;
+      } else toast((l && l.error) || 'No se pudo abrir el lote de Muestreos', 'error');
     }
     irA('lista');
   }

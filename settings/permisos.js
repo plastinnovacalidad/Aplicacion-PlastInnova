@@ -31,6 +31,8 @@ const PERMISOS_DISPONIBLES = [
   { codigo: 'tablero_calidad.ver',    descripcion: 'Ver el Tablero de calidad (cruce de productos no conformes y producción)' },
   // 09/12/2026 (pedido por Julio, MIGRACIÓN #90): metas fijas del Tablero de calidad.
   { codigo: 'tablero_calidad.metas',  descripcion: 'Definir las metas de % no conforme del Tablero de calidad (general y por área)' },
+  // 14/12/2026 (pedido por Julio, MIGRACIÓN #96): flujo de rechazos.
+  { codigo: 'tablero_calidad.prefijos', descripcion: 'Editar los prefijos de motivo y áreas origen del mapa de flujo de rechazos (Tablero de calidad)' },
   // 09/12/2026 (pedido por Julio): botón "Importar desde app de Garantías".
   { codigo: 'garantias.importar',     descripcion: 'Importar garantías desde la app de Garantías (subir el respaldo y cargar)' },
   { codigo: 'portal.volver',          descripcion: 'Ver botón para volver al portal principal' },
@@ -103,10 +105,16 @@ const PERMISOS_DISPONIBLES = [
   { codigo: 'valores_cableado.especificaciones', descripcion: 'Valores y Cableado: ver las especificaciones de cableado (cortar puntas, referencia cable, posición punto, empujar cables)' },
   { codigo: 'valores_cableado.foto_circuito',    descripcion: 'Valores y Cableado: ver la foto del circuito' },
   { codigo: 'valores_cableado.foto_cableado',    descripcion: 'Valores y Cableado: ver la foto de la forma de cableado' },
+  { codigo: 'valores_cableado.foto_organizacion_canastas', descripcion: 'Valores y Cableado: ver la foto de la organización del circuito en la canasta' },
   { codigo: 'valores_cableado.revision',         descripcion: 'Valores y Cableado: ver los valores de Revisión (14 V)' },
   { codigo: 'valores_cableado.prueba_minimo',    descripcion: 'Valores y Cableado: ver los valores de Prueba Mínimo' },
   { codigo: 'valores_cableado.prueba_maximo',    descripcion: 'Valores y Cableado: ver los valores de Prueba Máximo' },
   { codigo: 'valores_cableado.observaciones',    descripcion: 'Valores y Cableado: ver el panel de Observaciones y Recomendaciones (además se necesitan observaciones.ver / recomendaciones.*)' },
+  // MIGRACIÓN #97 (14/12/2026, pedido por Julio): registrar muestreos ISO
+  // 2859-1 desde la propia ficha de Valores y Cableado (botón "Hacer
+  // muestreo"), sin tener que entrar al módulo de Muestreos ISO. Es un
+  // permiso aparte para poder dar solo lectura a quien no muestrea.
+  { codigo: 'valores_cableado.muestrear',        descripcion: 'Valores y Cableado: registrar muestreos ISO 2859-1 (plan, hallazgos y decisión) desde la ficha' },
   // MIGRACIÓN #63 (24/11/2026, pedido por Julio): se eliminó por completo
   // el módulo Reportes (Comunicados, Problemas y Trazabilidad de
   // soluciones), con sus tablas. Sus permisos (reportes.*, problemas.* y
@@ -137,6 +145,9 @@ const PERMISOS_DISPONIBLES = [
   // hallazgos de la ronda diaria. Cualquiera con acceso al módulo reporta.
   { codigo: 'novedades.reportar', descripcion: 'Novedades de planta: ver, reportar con foto, compartir y marcar como corregida' },
   { codigo: 'novedades.gestion',  descripcion: 'Novedades de planta: verificar (cerrar), reabrir, editar cualquiera y eliminar' },
+  // 10/12/2026 (pedido por Julio, MIGRACIÓN #93): sin este permiso, quien
+  // solo reporta ve únicamente las novedades que reportó.
+  { codigo: 'novedades.ver_todas', descripcion: 'Novedades de planta: ver las novedades de todos (sin este permiso, solo las que reportó)' },
   // Inspección de almacén (MIGRACIÓN #72, 01/12/2026, pedido por Julio).
   { codigo: 'inspecciones.registrar', descripcion: 'Inspección de almacén: hacer inspecciones, registrar hallazgos con foto y cerrarlas con la firma del almacén' },
   { codigo: 'inspecciones.ver',       descripcion: 'Inspección de almacén: consultar inspecciones e informes (sin editar)' },

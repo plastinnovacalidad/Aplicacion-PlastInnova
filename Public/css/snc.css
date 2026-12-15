@@ -368,3 +368,29 @@ body { font-family: var(--sn-ui); background: var(--sn-fondo); color: var(--sn-t
 .sn-verif-res.ok { color: var(--sn-verde); }
 .sn-verif-res.no { color: var(--sn-rojo); }
 @media (max-width: 820px) { .sn-verif-accion .sn-grid { grid-template-columns: 1fr !important; } }
+
+/* ---- Reclamo a proveedor (MIGRACIÓN #91, 09/12/2026) ---- */
+.sn-segs.sn-segs-origen { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 560px; }
+.sn-seg.o-Interno.activo { background: var(--sn-azul); }
+.sn-seg.o-Proveedor.activo { background: #6B3FA0; }
+.sn-seg:disabled { cursor: not-allowed; opacity: .75; }
+.sn-seg i { margin-right: 6px; }
+.sn-chip.prov { background: #F1EAFB; color: #5B2E91; }
+.sn-item-prov { color: #5B2E91; font-weight: 600; }
+.sn-reclamo-envio { align-items: end; }
+.sn-botones-fila { display: flex; gap: 8px; flex-wrap: wrap; }
+.sn-campo-botones span { visibility: hidden; }
+.sn-reclamo-linea { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.sn-campo-linea { flex-direction: row; align-items: center; gap: 8px; }
+.sn-campo-linea input { min-height: 40px; width: auto; }
+.sn-resp-nueva { padding: 12px 14px; margin-bottom: 14px; box-shadow: none; background: #FBFCFD; }
+.sn-resp-hist .sn-verif-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sn-resp-hist .sn-verif-cab .sn-btn-icono { margin-left: auto; min-height: 32px; min-width: 32px; }
+.sn-resp-hist .sn-verif-causa { margin: 4px 0; }
+.sn-resp-hist li.pendiente { border-left-color: var(--sn-azul); }
+.sn-aviso-raiz.sn-aviso-falta { background: #FDEEDB; color: #8A4500; }
+@media (max-width: 600px) {
+  .sn-segs.sn-segs-origen { grid-template-columns: minmax(0, 1fr); }
+  .sn-campo-botones span { display: none; }
+}
+.sn-resp-hist li .sn-verif-causa b { color: var(--sn-titulo); }

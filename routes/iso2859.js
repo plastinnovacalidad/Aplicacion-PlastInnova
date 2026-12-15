@@ -228,52 +228,10 @@ router.delete('/iso2859/catalogos/areas/:id', validarToken, puedeGestionarCatalo
   res.json({ success: true });
 }));
 
-// ---- Referencias ISO (MIGRACIÓN #58): las del maestro de Caja roja más las
-// antiguas. Se listan de a 100 con filtros y se cambian en bloque (plan,
-// tipo de inspección o estado), a una selección o a todo lo filtrado.
-const FILTROS_REFERENCIAS = (q) => ({
-  q: String(q.q || '').trim().slice(0, 100) || null,
-  prefijo: ['LAM', 'CIR', 'SUP', 'INY'].includes(q.prefijo) ? q.prefijo : null,
-  origen: ['maestro', 'otras'].includes(q.origen) ? q.origen : null,
-  plan: q.plan ? String(q.plan).slice(0, 100) : null,
-  tipo: TIPOS_INSPECCION.includes(q.tipo) ? q.tipo : null,
-  estado: ['Activo', 'Inactivo'].includes(q.estado) ? q.estado : null,
-});
-
-router.get('/iso2859/catalogos/referencias/admin', validarToken, puedeGestionarCatalogos, asyncHandler(async (req, res) => {
-  await iso.sincronizarMaestro();
-  res.json(await iso.listarReferenciasCatalogo({ ...FILTROS_REFERENCIAS(req.query), pagina: req.query.pagina }));
-}));
-
-router.put('/iso2859/catalogos/referencias/admin', validarToken, puedeGestionarCatalogos, asyncHandler(async (req, res) => {
-  const { nombres, filtro, cambios } = req.body || {};
-  const c = {};
-  if (cambios && cambios.tipo_producto) {
-    const plan = await iso.obtenerPlanPorProducto(String(cambios.tipo_producto));
-    if (!plan) return res.status(400).json({ error: 'Ese plan de muestreo no existe' });
-    c.tipo_producto = plan.producto;
-  }
-  if (cambios && cambios.tipo_inspeccion) {
-    if (!TIPOS_INSPECCION.includes(cambios.tipo_inspeccion)) return res.status(400).json({ error: 'Tipo de inspección inválido' });
-    c.tipo_inspeccion = cambios.tipo_inspeccion;
-  }
-  if (cambios && cambios.estado) {
-    if (!['Activo', 'Inactivo'].includes(cambios.estado)) return res.status(400).json({ error: 'Estado inválido' });
-    c.estado = cambios.estado;
-  }
-  if (!Object.keys(c).length) return res.status(400).json({ error: 'No hay cambios para aplicar' });
-  const lista = Array.isArray(nombres) ? nombres.map(String).filter(Boolean).slice(0, 30000) : null;
-  if (!lista && !filtro) return res.status(400).json({ error: 'Elige las referencias a cambiar' });
-  const cantidad = await iso.actualizarReferenciasCatalogo({ nombres: lista, filtro: lista ? null : FILTROS_REFERENCIAS(filtro || {}), cambios: c });
-  iso.invalidarCacheReferencias();
-  const que = Object.entries(c).map(([k, v]) => `${k === 'tipo_producto' ? 'plan' : k === 'tipo_inspeccion' ? 'tipo de inspección' : 'estado'} = ${v}`).join(', ');
-  await registrarCambio({
-    modulo: 'Catálogos', entidad: 'iso_referencias', entidadId: lista && lista.length === 1 ? lista[0] : null, accion: 'Edición',
-    detalle: `${cantidad} referencia(s) ISO cambiadas: ${que}.${lista ? (lista.length <= 5 ? ' ' + lista.join(', ') : '') : ' (todas las del filtro)'}`,
-    usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre,
-  });
-  res.json({ success: true, cantidad });
-}));
+// ---- Referencias ISO (MIGRACIÓN #58): desde la MIGRACIÓN #92 (09/12/2026,
+// una sola tabla de referencias) el plan de muestreo, el tipo de inspección
+// y el estado en Muestreo se cambian en Gestión -> Referencias (tabla
+// única): ver PUT /api/maestro/muestreo en routes/maestro.js.
 
 router.get('/iso2859/catalogos/planes/admin/todos', validarToken, puedeGestionarCatalogos, asyncHandler(async (req, res) => {
   res.json(await iso.listarPlanesCatalogo());

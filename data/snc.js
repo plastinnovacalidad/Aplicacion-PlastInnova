@@ -40,6 +40,14 @@ const DIAS_REPETIDAS_CERRADAS = 90;
 // Avisar la verificación cuando falten estos días o menos.
 const DIAS_AVISO_VERIFICACION = 7;
 const ESTADOS_SNC = ['Abierta', 'Análisis', 'Acciones', 'Verificación', 'Cerrada'];
+// 09/12/2026 (pedido por Julio, MIGRACIÓN #91): reclamo a proveedor. Una SNC
+// de origen Proveedor no lleva el análisis 6M ni el plan de acción internos:
+// se le envía el reclamo al proveedor, Calidad registra su respuesta (causa,
+// acción y fecha) y verifica si fue eficaz. Vacío = Interno (las anteriores).
+const ORIGENES = ['Interno', 'Proveedor'];
+const DIAS_RESPUESTA_PROVEEDOR = 15;
+const ESTADOS_RECLAMO = ['Por enviar', 'Esperando respuesta', 'Por verificar', 'Eficaz'];
+const esProveedor = (s) => !!s && s.origen === 'Proveedor';
 
 function ahoraISO() {
   return new Date().toISOString();
@@ -148,8 +156,42 @@ function conteosDeAcciones(anotadas) {
 // "Verificación" cuando hay acciones realizadas por verificar o alguna eficaz.
 // (Lo de la MIGRACIÓN #83 —causa raíz descartada— solo queda para las SNC
 // que alcanzaron a usarlo: sin causa raíz nueva siguen en "Análisis".)
+// Estado del reclamo a proveedor (MIGRACIÓN #91). respuestas: filas de
+// snc_reclamo_respuestas de UNA SNC (cualquier orden).
+//   Por enviar          - aún no se marcó como enviado al proveedor
+//   Esperando respuesta - enviado; sin respuesta, o la última no fue eficaz
+//                         (el proveedor debe responder otra vez)
+//   Por verificar       - llegó la respuesta y falta verificar su eficacia
+//   Eficaz              - la última respuesta se verificó como eficaz
+function reclamoDe(s, respuestas, hoy) {
+  if (!esProveedor(s)) return null;
+  const orden = [...(respuestas || [])].sort((a, b) => Number(a.id) - Number(b.id));
+  const ultima = orden[orden.length - 1] || null;
+  let estado;
+  if (!s.reclamo_enviado) estado = 'Por enviar';
+  else if (!ultima || ultima.verif_eficaz === 'No') estado = 'Esperando respuesta';
+  else if (!ultima.verif_eficaz) estado = 'Por verificar';
+  else estado = 'Eficaz';
+  const limite = s.reclamo_limite ? String(s.reclamo_limite).slice(0, 10) : null;
+  const dias = estado === 'Esperando respuesta' && limite ? diasEntre(hoy, limite) : null;
+  return {
+    estado, limite, dias,
+    vencido: Number(s.cerrado) !== 1 && dias != null && dias < 0,
+    respuestas: orden.length,
+    no_eficaces: orden.filter(r => r.verif_eficaz === 'No').length,
+    ultima_id: ultima ? ultima.id : null,
+  };
+}
+
 function estadoDe(s, conteos) {
   if (Number(s.cerrado) === 1) return 'Cerrada';
+  // Reclamo a proveedor (MIGRACIÓN #91): el estado sale del reclamo.
+  if (conteos && conteos.reclamo) {
+    const e = conteos.reclamo.estado;
+    if (e === 'Por enviar') return 'Abierta';
+    if (e === 'Esperando respuesta') return 'Análisis';
+    return 'Verificación';
+  }
   const acc = Number(conteos.acciones) || 0;
   const hayRaiz = (Number(conteos.hay_raiz) || 0) > 0;
   if (!hayRaiz && (Number(conteos.descartadas_verif) || 0) > 0) return 'Análisis';
@@ -200,11 +242,18 @@ function formatoConsecutivo(anio, numero) {
 // ---------------------------------------------------------------- registro
 // 30/11/2026: maestro_id = enlace a la tabla única de referencias (MIGRACIÓN #66).
 const CAMPOS_REGISTRO = ['area_id', 'area_nombre', 'referencia', 'descripcion_referencia', 'maestro_id', 'lote', 'cantidad_producida',
-  'cantidad_no_conforme', 'defecto_codigo', 'defecto_descripcion', 'chk_funcional', 'chk_visual',
-  'chk_retraso', 'chk_tolerancia', 'severidad', 'tratamiento'];
+  'cantidad_no_conforme', 'defecto_codigo', 'defecto_descripcion', 'descripcion', 'chk_funcional', 'chk_visual',
+  'chk_retraso', 'chk_tolerancia', 'severidad', 'tratamiento',
+  // 09/12/2026 (MIGRACIÓN #91): reclamo a proveedor. Para Proveedor,
+  // cantidad_producida es la cantidad RECIBIDA.
+  'origen', 'proveedor', 'oc_factura', 'lote_proveedor', 'fecha_recibo'];
+// Solo al crear: lote de Muestreos ISO 2859-1 desde el que se hizo el reclamo.
+const CAMPOS_SOLO_CREAR = ['iso_lote_id'];
 // 01/12/2026: 'contencion' salió del registro (la columna se conserva).
-// 30/11/2026 (MIGRACIÓN #69): "Descripción de la SNC" se quitó del registro
-// (la columna descripcion se conserva con lo que ya tenían las anteriores).
+// 30/11/2026 (MIGRACIÓN #69): "Descripción de la SNC" se quitó del registro.
+// 11/12/2026 (pedido por Julio): la columna descripcion se vuelve a usar como
+// "Descripción del problema u observación" (opcional), sobre todo para los
+// reclamos a proveedor. Así también se conservan las que ya la tenían.
 // "contencion" = contención inmediata (qué se hizo con el producto), que
 // antes se anotaba como acción directa.
 
@@ -215,11 +264,12 @@ async function crearSnc({ registro, usuario, fecha, hora }) {
     const numero = await siguienteNumero(db, anio);
     const consecutivo = formatoConsecutivo(anio, numero);
     const ahora = ahoraISO();
-    const valores = CAMPOS_REGISTRO.map(c => registro[c] == null ? null : registro[c]);
+    const campos = [...CAMPOS_REGISTRO, ...CAMPOS_SOLO_CREAR];
+    const valores = campos.map(c => registro[c] == null ? null : registro[c]);
     const res = await db.run(
-      `INSERT INTO snc (consecutivo, anio, numero, fecha, hora, reporta_id, reporta_nombre, ${CAMPOS_REGISTRO.join(', ')},
+      `INSERT INTO snc (consecutivo, anio, numero, fecha, hora, reporta_id, reporta_nombre, ${campos.join(', ')},
          problema, cerrado, creado_en, actualizado_en, actualizado_por_nombre, eliminado)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ${CAMPOS_REGISTRO.map(() => '?').join(', ')}, ?, 0, ?, ?, ?, 0)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ${campos.map(() => '?').join(', ')}, ?, 0, ?, ?, ?, 0)`,
       [consecutivo, anio, numero, fecha, hora, usuario.id, usuario.nombre, ...valores,
        registro.defecto_descripcion || null, ahora, ahora, usuario.nombre]
     );
@@ -245,15 +295,17 @@ async function obtenerSncCompleta(id) {
   const db = getDb();
   const s = await buscarSnc(id);
   if (!s) return null;
-  const [fotos, ideas, soluciones, acciones, firmas, verificaciones] = await Promise.all([
+  const [fotos, ideas, soluciones, acciones, firmas, verificaciones, respuestas] = await Promise.all([
     db.all('SELECT id, archivo, nombre_original, creado_en FROM snc_fotos WHERE snc_id = ? ORDER BY id', [id]),
     db.all('SELECT id, rama, texto, estado, autor_nombre, creado_en, descartada_verif_en FROM snc_ideas WHERE snc_id = ? ORDER BY id', [id]),
     db.all('SELECT id, idea_id, texto, accion_id, autor_nombre, creado_en FROM snc_soluciones WHERE snc_id = ? ORDER BY id', [id]),
     db.all('SELECT * FROM snc_acciones WHERE snc_id = ? ORDER BY id', [id]),
     db.all('SELECT id, rol, nombre, cargo, archivo, firmado_en, registrado_por_nombre FROM snc_firmas WHERE snc_id = ? ORDER BY id', [id]),
     db.all('SELECT id, fecha, resultado, eficaz, usuario_nombre, creado_en, causa_id, causa_texto, accion_id FROM snc_verificaciones WHERE snc_id = ? ORDER BY id DESC', [id]),
+    esProveedor(s) ? db.all('SELECT * FROM snc_reclamo_respuestas WHERE snc_id = ? ORDER BY id', [id]) : Promise.resolve([]),
   ]);
   const hoy = hoyLocal();
+  const reclamo = reclamoDe(s, respuestas, hoy);
   const raizIds = new Set(soluciones.filter(x => x.accion_id && ideas.some(i => i.estado === 'Raiz' && Number(i.id) === Number(x.idea_id))).map(x => Number(x.accion_id)));
   const anotadas = anotarAcciones(acciones, verificaciones, raizIds, hoy);
   const cv = conteosDeAcciones(anotadas);
@@ -262,6 +314,7 @@ async function obtenerSncCompleta(id) {
     hay_raiz: ideas.filter(i => i.estado === 'Raiz').length,
     descartadas_verif: ideas.filter(i => i.descartada_verif_en).length,
     ...cv,
+    reclamo,
   };
   const estado = estadoDe(s, conteos);
   const textoAccion = new Map(acciones.map(a => [Number(a.id), a.texto]));
@@ -273,7 +326,11 @@ async function obtenerSncCompleta(id) {
     hay_eficaz_para_cerrar: cv.hay_eficaz_para_cerrar,
     faltantes_registro: faltantesRegistro(s),
     verificaciones: verificaciones.map(v => ({ ...v, accion_texto: v.accion_id ? (textoAccion.get(Number(v.accion_id)) || '(acción borrada)') : null })),
-    seguimiento: seguimientoDe({ ...s, estado, verificacion_programada: cv.proxima_verificacion, acciones_vencidas: acciones.filter(a => a.estado !== 'Cerrada' && a.fecha_compromiso && a.fecha_compromiso < hoy).length }, hoy),
+    seguimiento: seguimientoDe({ ...s, estado, reclamo, verificacion_programada: cv.proxima_verificacion, acciones_vencidas: acciones.filter(a => a.estado !== 'Cerrada' && a.fecha_compromiso && a.fecha_compromiso < hoy).length }, hoy),
+    origen: s.origen || 'Interno',
+    reclamo,
+    // La más reciente primero (como el historial de verificaciones).
+    respuestas: [...respuestas].sort((a, b) => Number(b.id) - Number(a.id)).map(({ archivo, ...r }) => ({ ...r, tiene_archivo: !!archivo })),
     fotos,
     ideas: ideas.map(i => ({ ...i, soluciones: soluciones.filter(x => Number(x.idea_id) === Number(i.id)) })),
     acciones: anotadas, firmas,
@@ -284,6 +341,7 @@ async function obtenerSncCompleta(id) {
 // referencia; esto dice qué falta para que el registro esté completo.
 function faltantesRegistro(s) {
   const faltan = [];
+  if (esProveedor(s) && !String(s.proveedor || '').trim()) faltan.push('proveedor');
   if (!(Number(s.cantidad_producida) > 0) || !(Number(s.cantidad_no_conforme) > 0)) faltan.push('cantidades');
   if (!['chk_funcional', 'chk_visual', 'chk_retraso', 'chk_tolerancia'].every(c => s[c] === 'Si' || s[c] === 'No')) faltan.push('las 4 preguntas');
   if (!s.defecto_descripcion && !s.defecto_codigo) faltan.push('defecto');
@@ -309,15 +367,20 @@ async function listarSnc(f = {}) {
     params.push(...f.ids);
   }
   if (f.q) {
-    cond.push('(s.consecutivo LIKE ? OR s.referencia LIKE ? OR s.lote LIKE ? OR s.descripcion LIKE ? OR s.defecto_descripcion LIKE ?)');
-    for (let i = 0; i < 5; i++) params.push(`%${f.q}%`);
+    cond.push('(s.consecutivo LIKE ? OR s.referencia LIKE ? OR s.lote LIKE ? OR s.descripcion LIKE ? OR s.defecto_descripcion LIKE ? OR s.proveedor LIKE ? OR s.oc_factura LIKE ? OR s.lote_proveedor LIKE ?)');
+    for (let i = 0; i < 8; i++) params.push(`%${f.q}%`);
   }
+  // 09/12/2026 (MIGRACIÓN #91): reclamos a proveedor.
+  if (f.origen === 'Proveedor') cond.push("s.origen = 'Proveedor'");
+  else if (f.origen === 'Interno') cond.push("(s.origen IS NULL OR s.origen <> 'Proveedor')");
+  if (f.proveedor) { cond.push('s.proveedor LIKE ?'); params.push(`%${f.proveedor}%`); }
   const hoy = hoyLocal();
   const filas = await getDb().all(
     `SELECT s.id, s.consecutivo, s.fecha, s.hora, s.reporta_nombre, s.area_nombre, s.referencia, s.descripcion_referencia, s.maestro_id, s.lote,
             s.cantidad_producida, s.cantidad_no_conforme, s.defecto_codigo, s.defecto_descripcion, s.descripcion, s.severidad, s.tratamiento,
             s.cerrado, s.cerrado_en, s.reporta_id, s.verificacion_eficaz, s.verificacion_programada,
             s.chk_funcional, s.chk_visual, s.chk_retraso, s.chk_tolerancia,
+            s.origen, s.proveedor, s.oc_factura, s.lote_proveedor, s.reclamo_enviado, s.reclamo_limite,
             (SELECT MAX(a.cerrada_en) FROM snc_acciones a WHERE a.snc_id = s.id AND a.estado = 'Cerrada') AS ultima_accion_cerrada_en,
             (SELECT MAX(v.creado_en) FROM snc_verificaciones v WHERE v.snc_id = s.id) AS ultima_verificacion_en,
             (SELECT COUNT(*) FROM snc_acciones a WHERE a.snc_id = s.id AND a.estado <> 'Cerrada' AND a.fecha_compromiso IS NOT NULL AND a.fecha_compromiso < ?) AS acciones_vencidas,
@@ -339,12 +402,14 @@ async function listarSnc(f = {}) {
   // verificación de cada acción; se traen las acciones y verificaciones de
   // las SNC listadas y se calculan aquí.
   const porSnc = await accionesAnotadasDe(filas.map(s => Number(s.id)), hoy);
+  const respuestasPor = await respuestasDe(filas.filter(esProveedor).map(s => Number(s.id)));
   let lista = filas.map(s => {
     const anotadas = porSnc.get(Number(s.id)) || [];
     const cv = conteosDeAcciones(anotadas);
-    const conteos = { ...s, ...cv };
+    const reclamo = reclamoDe(s, respuestasPor.get(Number(s.id)) || [], hoy);
+    const conteos = { ...s, ...cv, reclamo };
     const estado = estadoDe(s, conteos);
-    const base = { ...s, ...cv, verificacion_programada: cv.proxima_verificacion, estado };
+    const base = { ...s, ...cv, origen: s.origen || 'Interno', reclamo, verificacion_programada: cv.proxima_verificacion, estado };
     return {
       ...base,
       acciones_por_verificar_lista: anotadas.filter(a => a.por_verificar).map(a => ({ id: a.id, texto: a.texto, fecha: a.verif_programada, dias: a.verif_dias })),
@@ -370,7 +435,26 @@ function seguimientoDe(s, hoy) {
     else if (dias <= DIAS_AVISO_VERIFICACION) verificacion = 'proxima';
   }
   const accionesVencidas = s.estado === 'Cerrada' ? 0 : Number(s.acciones_vencidas) || 0;
-  return { verificacion, dias, acciones_vencidas: accionesVencidas, alerta: !!verificacion || accionesVencidas > 0 };
+  // 09/12/2026 (MIGRACIÓN #91): reclamo a proveedor sin respuesta y con la
+  // fecha límite pasada.
+  const reclamoVencido = !!(s.reclamo && s.reclamo.vencido);
+  return {
+    verificacion, dias, acciones_vencidas: accionesVencidas,
+    reclamo_vencido: reclamoVencido, reclamo_dias: s.reclamo ? s.reclamo.dias : null,
+    alerta: !!verificacion || accionesVencidas > 0 || reclamoVencido,
+  };
+}
+
+// Respuestas de proveedor de varias SNC: Map snc_id -> lista (MIGRACIÓN #91).
+async function respuestasDe(ids) {
+  const mapa = new Map();
+  if (!ids.length) return mapa;
+  for (let i = 0; i < ids.length; i += 400) {
+    const parte = ids.slice(i, i + 400);
+    const filas = await getDb().all(`SELECT id, snc_id, verif_eficaz FROM snc_reclamo_respuestas WHERE snc_id IN (${parte.map(() => '?').join(',')})`, parte);
+    for (const f of filas) { const k = Number(f.snc_id); if (!mapa.has(k)) mapa.set(k, []); mapa.get(k).push(f); }
+  }
+  return mapa;
 }
 
 // Acciones anotadas (verificación por acción) de varias SNC: Map snc_id -> lista.
@@ -407,6 +491,7 @@ async function resumenSeguimiento(reportaId) {
     verificaciones_proximas: lista.filter(s => s.seguimiento.verificacion === 'proxima').length,
     verificaciones_vencidas: lista.filter(s => s.seguimiento.verificacion === 'vencida').length,
     acciones_vencidas: lista.reduce((t, s) => t + s.seguimiento.acciones_vencidas, 0),
+    reclamos_vencidos: lista.filter(s => s.seguimiento.reclamo_vencido).length,
     snc: lista.length,
   };
 }
@@ -707,6 +792,91 @@ async function posiblesRepetidas({ referencia, defecto_codigo: codigo, defecto_d
   return listarSnc({ ids });
 }
 
+// ---------------------------------------------------------------- reclamo a proveedor (MIGRACIÓN #91)
+// Proveedores ya usados (en Muestreos ISO 2859-1 y en SNC), para autocompletar.
+async function buscarProveedores(q) {
+  const db = getDb();
+  const filtro = q ? ' AND proveedor LIKE ?' : '';
+  const params = q ? [`%${q}%`] : [];
+  const [deIso, deSnc] = await Promise.all([
+    db.all(`SELECT DISTINCT proveedor FROM iso_lotes WHERE proveedor IS NOT NULL AND proveedor <> ''${filtro}`, params),
+    db.all(`SELECT DISTINCT proveedor FROM snc WHERE eliminado = 0 AND proveedor IS NOT NULL AND proveedor <> ''${filtro}`, params),
+  ]);
+  const vistos = new Map();
+  for (const r of [...deSnc, ...deIso]) {
+    const t = String(r.proveedor).trim().replace(/\s+/g, ' ');
+    const k = claveTexto(t);
+    if (t && !vistos.has(k)) vistos.set(k, t);
+  }
+  return [...vistos.values()].sort((a, b) => a.localeCompare(b, 'es')).slice(0, 15);
+}
+
+// Datos de un lote de Muestreos ISO 2859-1 para llenar el reclamo.
+async function datosLoteIso(idLote) {
+  const db = getDb();
+  const lote = await db.get('SELECT id_lote, referencia, modulo, cantidad_total, proveedor, oc_factura, estado_final, fecha_creacion FROM iso_lotes WHERE id_lote = ?', [idLote]);
+  if (!lote) return null;
+  const muestreos = await db.all('SELECT id_muestreo, fecha_hora, decision, cantidad_muestreada, no_conformes, cantidad_lote FROM iso_muestreos WHERE id_lote = ? ORDER BY fecha_hora DESC, id_muestreo DESC', [idLote]);
+  const ultimo = muestreos[0] || null;
+  let defectos = [];
+  if (ultimo) {
+    defectos = await db.all(
+      `SELECT de.codigo_defecto AS codigo, td.descripcion, SUM(de.cantidad) AS cantidad
+       FROM iso_defectos_encontrados de LEFT JOIN iso_tipificacion_defectos td ON td.codigo = de.codigo_defecto
+       WHERE de.id_muestreo = ? GROUP BY de.codigo_defecto, td.descripcion ORDER BY SUM(de.cantidad) DESC`, [ultimo.id_muestreo]);
+  }
+  const existente = await db.get('SELECT MIN(id) AS id FROM snc WHERE iso_lote_id = ? AND eliminado = 0', [idLote]);
+  return { ...lote, ultimo_muestreo: ultimo, defectos, snc_id: existente && existente.id ? existente.id : null };
+}
+
+async function marcarReclamoEnviado(id, { fecha, limite, usuario }) {
+  await getDb().run('UPDATE snc SET reclamo_enviado = ?, reclamo_limite = ?, reclamo_enviado_por = ?, actualizado_en = ?, actualizado_por_nombre = ? WHERE id = ?',
+    [fecha, limite, usuario.nombre, ahoraISO(), usuario.nombre, id]);
+}
+
+async function cambiarLimiteReclamo(id, limite, usuario) {
+  await getDb().run('UPDATE snc SET reclamo_limite = ?, actualizado_en = ?, actualizado_por_nombre = ? WHERE id = ?', [limite, ahoraISO(), usuario.nombre, id]);
+}
+
+// Deshacer "enviado" (solo si aún no hay respuestas).
+async function quitarEnvioReclamo(id, usuario) {
+  await getDb().run('UPDATE snc SET reclamo_enviado = NULL, reclamo_limite = NULL, reclamo_enviado_por = NULL, actualizado_en = ?, actualizado_por_nombre = ? WHERE id = ?', [ahoraISO(), usuario.nombre, id]);
+}
+
+async function agregarRespuesta(sncId, d, usuario) {
+  const r = await getDb().run(
+    `INSERT INTO snc_reclamo_respuestas (snc_id, fecha_respuesta, causa, accion, fecha_accion, archivo, nombre_original, registrado_por_id, registrado_por_nombre, creado_en)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [sncId, d.fecha_respuesta, d.causa, d.accion, d.fecha_accion || null, d.archivo || null, d.nombre_original || null, usuario.id, usuario.nombre, ahoraISO()]);
+  await tocar(sncId, usuario);
+  return r.lastID;
+}
+
+function buscarRespuesta(sncId, respuestaId) {
+  return getDb().get('SELECT * FROM snc_reclamo_respuestas WHERE id = ? AND snc_id = ?', [respuestaId, sncId]);
+}
+
+async function eliminarRespuesta(sncId, respuestaId, usuario) {
+  await getDb().run('DELETE FROM snc_reclamo_respuestas WHERE id = ? AND snc_id = ?', [respuestaId, sncId]);
+  await tocar(sncId, usuario);
+}
+
+// Verificación de la respuesta del proveedor. Si sale "No", el reclamo vuelve
+// a "Esperando respuesta" con una fecha límite nueva (hoy + 15 días).
+async function verificarRespuesta(sncId, respuestaId, { fecha, resultado, eficaz, usuario }) {
+  await enTransaccion(async (db) => {
+    const t = ahoraISO();
+    await db.run('UPDATE snc_reclamo_respuestas SET verif_fecha = ?, verif_resultado = ?, verif_eficaz = ?, verif_usuario_nombre = ?, verif_en = ? WHERE id = ? AND snc_id = ?',
+      [fecha, resultado, eficaz, usuario.nombre, t, respuestaId, sncId]);
+    if (eficaz === 'No') {
+      await db.run('UPDATE snc SET reclamo_limite = ?, actualizado_en = ?, actualizado_por_nombre = ? WHERE id = ?',
+        [sumarDias(hoyLocal(), DIAS_RESPUESTA_PROVEEDOR), t, usuario.nombre, sncId]);
+    } else {
+      await db.run('UPDATE snc SET actualizado_en = ?, actualizado_por_nombre = ? WHERE id = ?', [t, usuario.nombre, sncId]);
+    }
+  });
+}
+
 // SNC compartidas (MIGRACIÓN #81).
 async function estaCompartida(sncId, usuarioId) {
   return !!(await getDb().get('SELECT 1 AS si FROM snc_compartidas WHERE snc_id = ? AND usuario_id = ?', [sncId, usuarioId]));
@@ -720,6 +890,8 @@ async function compartirSnc(sncId, usuario) {
 
 module.exports = {
   RAMAS, CODIGOS_RAMA, ESTADOS_IDEA, TRATAMIENTOS, TIPOS_ACCION, ESTADOS_ACCION, ROLES_FIRMA, SEVERIDADES, ESTADOS_SNC,
+  ORIGENES, DIAS_RESPUESTA_PROVEEDOR, ESTADOS_RECLAMO, esProveedor, reclamoDe, buscarProveedores, datosLoteIso,
+  marcarReclamoEnviado, cambiarLimiteReclamo, quitarEnvioReclamo, agregarRespuesta, buscarRespuesta, eliminarRespuesta, verificarRespuesta,
   DIAS_VERIFICACION, DIAS_REPETIDAS_CERRADAS, severidadSugerida, faltantesRegistro, hoyLocal, sumarDias, resumenSeguimiento, panelSeguimiento,
   revisarProgramada, programarVerificacion, cambiarProgramada, cambiarProgramadaAccion, verifProgramadaAccion, posiblesRepetidas, estaCompartida, compartirSnc, listarAreasActivas, buscarArea, buscarDefectos, buscarDefecto,
   crearSnc, actualizarRegistro, tocar, buscarSnc, obtenerSncCompleta, listarSnc,

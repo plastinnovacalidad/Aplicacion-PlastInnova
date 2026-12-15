@@ -42,8 +42,12 @@ const ORIGENES = [
     mapa: { Fecha: 'FecPro_Lote', Lote: 'No_Lote', Referencia: 'Codigo_Lote', Cantidad: 'Cantidad_Lote' } },
   { id: 'iny', nombre: 'Inyección', partes: ['30. Inyeccion', '30.5 Inyección', '30.5.10 Estandar OEE', 'Rendimiento.xlsx'], tabla: 'TEntregas',
     mapa: { Fecha: 'Fecha_Entrega', Lote: 'Lote_Entrega', Referencia: 'Referencia_Entrega', Cantidad: 'CantidadReal_Entrega', Linea: 'Nombre_Entrega', Proceso: 'Linea_Entrega' } },
-  { id: 'smd', nombre: 'Superficie SMD', partes: ['27. CircuitosSMD', 'Rendimiento Superficie.xlsm'], tabla: 'Entregas',
-    mapa: { Fecha: 'Fecha_Entrega', Lote: 'Lote_Entrega', Referencia: 'Referencia_Entrega', Cantidad: 'CantidadReal_Entrega', Linea: 'Operario_Entrega' } },
+  // 14/12/2026 (Julio): se lee "27.3 Orden_Produccion\Estandar_Superficie.xlsm" (tabla
+  // TEntregas, una fila por lote desde enero de 2025, entregados y pendientes),
+  // más al día que "Rendimiento Superficie.xlsm". Línea = responsable, igual
+  // que antes (antes era el operario).
+  { id: 'smd', nombre: 'Superficie SMD', partes: ['27. CircuitosSMD', '27.3 Orden_Produccion', 'Estandar_Superficie.xlsm'], tabla: 'TEntregas',
+    mapa: { Fecha: 'Fecha_Entrega', Lote: 'Lote_Entrega', Referencia: 'Codigo_Entrega', Cantidad: 'Cantidad_Entrega', Linea: 'Responsable_Entrega' } },
   { id: 'cab', nombre: 'Cableado', partes: ['29. Cableado', '29.6 Estandar OEE', 'Rendimiento.xlsm'], tabla: 'TEntregas',
     mapa: { Fecha: 'Fecha_Entrega', Lote: 'Lote_Entrega', Referencia: 'Referencia_Entrega', Cantidad: 'CantidadReal_Entrega', Linea: 'Linea_Entrega', Proceso: 'Operacion_Entrega' } },
   { id: 'cro', nombre: 'Cromado', partes: ['31. Cromado', '31.8 Produccion', 'Movimientos de Produccion 2026 1.xlsm'], tabla: 'RECIBE',

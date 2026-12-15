@@ -14,6 +14,7 @@ const { enTransaccion } = require('../db/connection');
 const metroData = require('../data/metrologia');
 const whatsappService = require('../whatsapp_bot_service');
 const whatsappUsuario = require('../utils/whatsappUsuario');
+const { registrarCambio } = require('../data/auditoria');
 
 const router = express.Router();
 
@@ -343,8 +344,27 @@ router.get('/moldes/referencias/:codigo', validarToken, requerirPermisoAlternati
   const verObs = puedeVerObservacion(req), editarObs = puedeEditarObservacion(req);
   // 09/12/2026 (MIGRACIÓN #89): sin permiso de ver, las observaciones
   // antiguas de las inspecciones no se envían.
+  // 10/12/2026 (pedido por Julio): cada inspección trae su resultado para el
+  // historial (cotas medidas, cuántas fuera y cuáles), y aparte las medidas
+  // de la referencia para la gráfica de tendencia. Solo lectura.
+  const medidasRef = await metroData.listarMedidasDeReferencia(ref.id);
+  const porInspeccion = new Map();
+  for (const m of medidasRef) {
+    if (!porInspeccion.has(m.inspeccion_id)) porInspeccion.set(m.inspeccion_id, { total: 0, fuera: [] });
+    const r = porInspeccion.get(m.inspeccion_id);
+    r.total++;
+    if (String(m.estado || '').toUpperCase() !== 'CONFORME') r.fuera.push(m.cota);
+  }
   const inspecciones = (await metroData.listarInspecciones(ref.id))
-    .map(i => (verObs ? i : { ...i, observacion: null }));
+    .map(i => (verObs ? i : { ...i, observacion: null }))
+    .map(i => {
+      const r = porInspeccion.get(i.id) || { total: 0, fuera: [] };
+      return { ...i, total_cotas: r.total, total_fuera: r.fuera.length, cotas_fuera: r.fuera };
+    });
+  const medidasHistorial = medidasRef.map(m => ({
+    inspeccion_id: m.inspeccion_id, cota_id: m.cota_id, cota: m.cota, medida_real: m.medida_real,
+    estado: m.estado, tolerancia_minima: m.tolerancia_minima, tolerancia_maxima: m.tolerancia_maxima,
+  }));
   const seguimiento = await metroData.listarSeguimientoSinInspeccion(ref.id);
   // 07/12/2026 (MIGRACIÓN #88): observación fija de la referencia, su
   // historial y si esta persona la puede cambiar. 09/12/2026 (MIGRACIÓN
@@ -366,6 +386,7 @@ router.get('/moldes/referencias/:codigo', validarToken, requerirPermisoAlternati
     versiones,
     cotas,
     inspecciones,
+    medidasHistorial,
     seguimiento,
     observacionFija
   });
@@ -460,11 +481,10 @@ router.post('/moldes/referencias/:codigo/medidas', validarToken, requerirPermiso
       return inspeccionId;
     });
 
-    // 02/12/2026: el PDF de la inspección se le manda por WhatsApp a quien
-    // la guardó (por detrás). El envío a los administradores sigue aparte.
-    const whatsapp = await whatsappUsuario.enviarEnSegundoPlano(req.usuario, () => archivoPdfInspeccion(inspeccionId),
-      (molde && String(molde).trim()) || codigo, `Reporte de inspección de metrología #${inspeccionId}`);
-    res.status(201).json({ success: true, inspeccion_id: inspeccionId, whatsapp });
+    // 10/12/2026 (pedido por Julio): al guardar solo queda el registro; el
+    // reporte (imagen) se genera y se envía únicamente con el botón "Enviar
+    // a mi WhatsApp" del detalle (antes se mandaba el PDF por detrás).
+    res.status(201).json({ success: true, inspeccion_id: inspeccionId });
   } catch (e) {
     if (req.files) req.files.forEach(f => { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); });
     responderError(req, res, e);
@@ -824,7 +844,27 @@ router.post('/moldes/inspeccion/:id/enviar-reporte', validarToken, requerirPermi
   }
 }));
 
-// ---- WhatsApp del usuario (02/12/2026) ----
+// ---- WhatsApp del usuario (02/12/2026; imagen desde el 10/12/2026) ----
+// Arma la imagen del reporte rápido (ver whatsapp_bot_service.
+// generarImagenReporteMetrologia) y la devuelve en memoria (el archivo
+// temporal se borra de una). nota: observación opcional escrita al enviar.
+async function archivoImagenInspeccion(inspId, nota) {
+  const inspeccion = await metroData.buscarInspeccionConCreador(inspId);
+  if (!inspeccion) throw new Error('Inspección no encontrada');
+  const medidas = await metroData.listarMedidasDeInspeccion(inspId);
+  const versionActiva = await metroData.buscarVersionActiva(inspeccion.referencia_id);
+  const planoRuta = versionActiva ? versionActiva.archivo_ruta : null;
+  const codigo = inspeccion.molde || `Molde #${inspeccion.referencia_id}`;
+  const ruta = await whatsappService.generarImagenReporteMetrologia(codigo, inspeccion, medidas, planoRuta, nota);
+  try {
+    const buffer = await fs.promises.readFile(ruta);
+    const nombre = `Inspeccion_${String(codigo).replace(/[^A-Za-z0-9_-]+/g, '_')}_${inspId}.png`;
+    return { buffer, mimetype: 'image/png', nombre, codigo };
+  } finally {
+    fs.unlink(ruta, () => {});
+  }
+}
+
 // Arma el mismo PDF que reciben los administradores y lo devuelve en memoria
 // (el archivo temporal se borra de una).
 async function archivoPdfInspeccion(inspId) {
@@ -849,17 +889,35 @@ async function archivoPdfInspeccion(inspId) {
   }
 }
 
-// Botón "Enviar a mi WhatsApp" del detalle de una inspección.
+const TRATAMIENTOS_REPORTE = ['Liberar', 'Rechazar', 'Reclasificar', 'Reparar'];
+
+// Botón "Enviar a mi WhatsApp" del detalle de una inspección. 10/12/2026:
+// manda la IMAGEN del reporte y acepta una observación opcional (body.nota)
+// que sale en la imagen con el nombre de quien la escribió; no cambia la
+// inspección guardada y queda en la auditoría. Además el tratamiento
+// (body.tratamiento: Liberar / Rechazar / Reclasificar / Reparar) es
+// obligatorio y sale en la imagen en lugar de la acción automática.
 router.post('/moldes/inspeccion/:id/whatsapp', validarToken, requerirPermisoAlternativo(['metrologia.ver', 'metrologia.inspeccionar', 'metrologia.gestion']), asyncHandler(async (req, res) => {
   const inspId = parseInt(req.params.id, 10);
   if (isNaN(inspId)) return res.status(400).json({ error: 'ID inválido' });
+  const tratamiento = String((req.body || {}).tratamiento || '').trim();
+  if (!TRATAMIENTOS_REPORTE.includes(tratamiento)) return res.status(400).json({ error: 'Elige el tratamiento: Liberar, Rechazar, Reclasificar o Reparar.' });
+  const textoNota = String((req.body || {}).nota == null ? '' : req.body.nota).replace(/\r\n/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, 1000);
+  const fecha = new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const nota = { texto: textoNota, autor: req.usuario.nombre || '', fecha, tratamiento };
   let archivo;
-  try { archivo = await archivoPdfInspeccion(inspId); } catch (e) {
+  try { archivo = await archivoImagenInspeccion(inspId, nota); } catch (e) {
     if (e.message === 'Inspección no encontrada') return res.status(404).json({ error: e.message });
+    if (/no está conectado/.test(e.message)) return res.status(503).json({ error: 'El bot de WhatsApp no está conectado: no se pudo generar ni enviar la imagen.' });
     throw e;
   }
   const r = await whatsappUsuario.enviarAhora(req.usuario, { buffer: archivo.buffer, mimetype: archivo.mimetype, nombre: archivo.nombre }, archivo.codigo);
   if (!r.enviado) return res.status(r.sinTelefono ? 400 : 503).json({ error: r.motivo || 'No se pudo enviar por WhatsApp' });
+  await registrarCambio({
+    modulo: 'Metrología', entidad: 'moldes_inspecciones', entidadId: inspId, accion: 'Creación',
+    detalle: `Reporte de la inspección #${inspId} (${archivo.codigo}) enviado a WhatsApp. Tratamiento: ${tratamiento}` + (textoNota ? `. Observación: ${textoNota}` : ''),
+    usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre,
+  });
   res.json({ success: true });
 }));
 

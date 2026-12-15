@@ -29,14 +29,30 @@ function bot() {
 }
 
 // archivo: { ruta } | { buffer, mimetype, nombre } | null (solo texto).
+// También acepta un arreglo de archivos (Novedades de planta: la imagen del
+// reporte y las fotos adjuntas). La primera imagen lleva el pie y las demás
+// se envían sin texto.
 async function enviarA(telefono, archivo, pie) {
   const w = bot();
-  if (archivo) {
-    if (typeof w.enviarArchivoConPie !== 'function') return { enviado: false, motivo: 'El envío por WhatsApp no está disponible.' };
-    return (await w.enviarArchivoConPie(telefono, archivo, pie)) || { enviado: false, motivo: 'No se pudo enviar por WhatsApp' };
+  const lista = (Array.isArray(archivo) ? archivo : [archivo]).filter(Boolean);
+  if (!lista.length) {
+    if (typeof w.enviarTextoA !== 'function') return { enviado: false, motivo: 'El envío por WhatsApp no está disponible.' };
+    return (await w.enviarTextoA(telefono, pie)) || { enviado: false, motivo: 'No se pudo enviar por WhatsApp' };
   }
-  if (typeof w.enviarTextoA !== 'function') return { enviado: false, motivo: 'El envío por WhatsApp no está disponible.' };
-  return (await w.enviarTextoA(telefono, pie)) || { enviado: false, motivo: 'No se pudo enviar por WhatsApp' };
+  if (typeof w.enviarArchivoConPie !== 'function') return { enviado: false, motivo: 'El envío por WhatsApp no está disponible.' };
+  let enviados = 0;
+  let motivo = '';
+  for (let i = 0; i < lista.length; i++) {
+    const r = (await w.enviarArchivoConPie(telefono, lista[i], i === 0 ? pie : null))
+      || { enviado: false, motivo: 'No se pudo enviar por WhatsApp' };
+    if (r.enviado) enviados++;
+    else if (!motivo) motivo = r.motivo || 'No se pudo enviar por WhatsApp';
+  }
+  if (enviados === lista.length) return { enviado: true };
+  return {
+    enviado: false,
+    motivo: enviados ? `Se enviaron ${enviados} de ${lista.length} archivos. ${motivo}` : motivo,
+  };
 }
 
 async function enviarAhora(usuario, archivo, pie) {

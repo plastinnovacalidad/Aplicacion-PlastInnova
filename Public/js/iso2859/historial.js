@@ -180,6 +180,10 @@ const Iso2859Historial = {
     const container = document.getElementById('hi-tabla-container');
     const puedeReportes = tienePermiso('iso2859.reportes') || tienePermiso('iso2859.gestion');
     const puedeCerrar = tienePermiso('iso2859.muestrear') || tienePermiso('iso2859.gestion');
+    // 09/12/2026 (MIGRACIÓN #91): reclamo a proveedor en Salidas no conformes
+    // desde un lote de recepción rechazado.
+    const puedeReclamar = tienePermiso('snc.registrar');
+    const puedeVerSnc = ['snc.registrar', 'snc.ver', 'snc.gestion'].some(p => tienePermiso(p));
 
     if (lotes.length === 0) {
       container.innerHTML = '<p style="color:#718096;">No se encontraron lotes con esos filtros.</p>';
@@ -211,6 +215,8 @@ const Iso2859Historial = {
                 ${puedeCerrar && (!l.estado_final || l.estado_final === 'Pendiente') ? `<button type="button" data-accion="cerrar" title="Cerrar sin llegar a hacer la Auditoría Final"><i class="fa-solid fa-lock"></i> Cerrar</button>` : ''}
                 ${puedeCerrar && l.estado_final === 'Rechazado' ? `<button type="button" data-accion="reclasificar" title="Darle otro destino en vez de desecharlo"><i class="fa-solid fa-arrows-rotate"></i> Reclasificar</button>` : ''}
                 ${puedeCerrar && l.estado_final === 'Rechazado' ? `<button type="button" data-accion="reparar" title="Mandarlo a reparación en vez de desecharlo"><i class="fa-solid fa-screwdriver-wrench"></i> Reparar</button>` : ''}
+                ${l.modulo === 'Recepcion' && l.snc_id && puedeVerSnc ? `<button type="button" data-accion="reclamo" title="Ver el reclamo al proveedor de este lote (Salidas no conformes)"><i class="fa-solid fa-envelope-open-text"></i> Ver reclamo</button>` : ''}
+                ${l.modulo === 'Recepcion' && !l.snc_id && l.estado_final === 'Rechazado' && puedeReclamar ? `<button type="button" data-accion="reclamo" title="Crear el reclamo al proveedor en Salidas no conformes"><i class="fa-solid fa-envelope-open-text"></i> Reclamo</button>` : ''}
               </td>
             </tr>
           `).join('')}
@@ -228,6 +234,7 @@ const Iso2859Historial = {
         else if (accion === 'cerrar') this.cerrarLote(l.id_lote);
         else if (accion === 'reclasificar') this.cambiarTratamiento(l.id_lote, 'Reclasificado');
         else if (accion === 'reparar') this.cambiarTratamiento(l.id_lote, 'Reparacion');
+        else if (accion === 'reclamo') window.open(l.snc_id ? `snc.html?id=${l.snc_id}` : `snc.html?iso_lote=${encodeURIComponent(l.id_lote)}`, '_blank');
       });
     });
   },

@@ -50,6 +50,13 @@ const CARPETAS_FOTOS = process.env.CARPETAS_FOTOS
 const CARPETA_FOTOS_CABLEADO = process.env.CARPETA_FOTOS_CABLEADO
   || 'P:\\1. Equipo Produccion\\15.3 Calidad\\Proyectos aplicaciones\\Forma de cablear';
 
+// Carpeta donde viven las fotos de "organización del circuito en la canasta"
+// del módulo Valores y Cableado. Funciona igual que la de forma de cableado:
+// el archivo se guarda/busca por su nombre dentro de esta carpeta.
+// Configurable en .env (CARPETA_FOTOS_ORGANIZACION_CANASTAS).
+const CARPETA_FOTOS_ORGANIZACION_CANASTAS = process.env.CARPETA_FOTOS_ORGANIZACION_CANASTAS
+  || 'P:\\1. Equipo Produccion\\15.3 Calidad\\Proyectos aplicaciones\\Organizacion canastas';
+
 // 04/12/2026 (pedido por Julio): carpeta de red donde están los planos de
 // producto de inyección (una subcarpeta por número: "🟢 1001", "🟢 1002"…).
 // Metrología puede mostrar los planos que estén aquí, y la carga de cotas
@@ -147,8 +154,10 @@ const LOGO_PATH = path.join(RAIZ_PROYECTO, 'Plast Innova design system', 'assets
 // A diferencia de las de arriba, esta carpeta SÍ puede no existir todavía
 // (vive en el escritorio de Julio, fuera del proyecto) — se crea sola la
 // primera vez que hace falta, en vez de fallar si todavía no existe.
-if (!fs.existsSync(CARPETA_FOTOS_CABLEADO)) {
-  try { fs.mkdirSync(CARPETA_FOTOS_CABLEADO, { recursive: true }); } catch (e) { /* se reintenta más adelante si hace falta */ }
+for (const carpetaFotos of [CARPETA_FOTOS_CABLEADO, CARPETA_FOTOS_ORGANIZACION_CANASTAS]) {
+  if (!fs.existsSync(carpetaFotos)) {
+    try { fs.mkdirSync(carpetaFotos, { recursive: true }); } catch (e) { /* se reintenta más adelante si hace falta */ }
+  }
 }
 
 const PORT = process.env.PORT || 3000;
@@ -195,6 +204,7 @@ module.exports = {
   SALT_ROUNDS,
   CARPETAS_FOTOS,
   CARPETA_FOTOS_CABLEADO,
+  CARPETA_FOTOS_ORGANIZACION_CANASTAS,
   RUTAS_CSV_PATH,
   COTAS_CSV_PATH,
   CARPETA_PLANOS_PRODUCTO,

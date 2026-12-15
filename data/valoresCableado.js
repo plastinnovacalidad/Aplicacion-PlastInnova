@@ -99,7 +99,7 @@ async function listarProductos() {
       rr.amperaje_min_bajas, rr.amperaje_min_altas, rr.amperaje_max,
       rr.potencia_min_bajas, rr.potencia_min_altas, rr.potencia_max,
       cc.cortar_puntas, cc.posicion_punto, cc.empujar_cables, cc.forma_cableado, cc.referencia_cable,
-      cc.no_aplica_medias, cc.tipo_circuito
+      cc.no_aplica_medias, cc.tipo_circuito, cc.foto_organizacion
     FROM versiones v
     JOIN referencias r ON r.id = v.referencia_id
     LEFT JOIN elec_mediciones m ON m.version_id = v.id
@@ -126,6 +126,10 @@ async function listarProductos() {
     // foto de circuito se busca por version_id. Basta con que la versión
     // tenga un "forma_cableado" asignado para intentar mostrar su foto.
     if (row.forma_cableado) imagenes.push({ tipo: 'cableado', forma_cableado: row.forma_cableado });
+    // Foto de "organización del circuito en la canasta" (MIGRACIÓN #99): se
+    // guarda el nombre del archivo en la carpeta Organizacion canastas, igual
+    // que la forma de cableado se resuelve al pedirla.
+    if (row.foto_organizacion) imagenes.push({ tipo: 'organizacion', nombre: row.foto_organizacion });
 
     return {
       id: row.version_id,
@@ -151,6 +155,7 @@ async function listarProductos() {
       posicion_punto: row.posicion_punto,
       empujar_cables: row.empujar_cables,
       forma_cableado: row.forma_cableado,
+      foto_organizacion: row.foto_organizacion,
       referencia_cable: row.referencia_cable,
       no_aplica_medias: row.no_aplica_medias,
       tipo_circuito: row.tipo_circuito || 'normal',
@@ -214,7 +219,7 @@ async function obtenerFichaVersion(versionId) {
       rr.amperaje_min_bajas, rr.amperaje_min_altas, rr.amperaje_max,
       rr.potencia_min_bajas, rr.potencia_min_altas, rr.potencia_max,
       cc.cortar_puntas, cc.posicion_punto, cc.empujar_cables, cc.forma_cableado, cc.referencia_cable,
-      cc.no_aplica_medias, cc.tipo_circuito
+      cc.no_aplica_medias, cc.tipo_circuito, cc.foto_organizacion
     FROM versiones v
     JOIN referencias r ON r.id = v.referencia_id
     LEFT JOIN elec_mediciones m ON m.version_id = v.id
@@ -246,6 +251,7 @@ async function obtenerFichaVersion(versionId) {
     posicion_punto: row.posicion_punto,
     empujar_cables: row.empujar_cables,
     forma_cableado: row.forma_cableado,
+    foto_organizacion: row.foto_organizacion,
     referencia_cable: row.referencia_cable,
     no_aplica_medias: row.no_aplica_medias,
     tipo_circuito: row.tipo_circuito || 'normal',
@@ -309,15 +315,24 @@ async function guardarFichaVersion(versionId, datos = {}) {
     [versionId, datos.voltaje_min ?? null, datos.voltaje_max ?? null, datos.amperaje_min_medias ?? null, datos.amperaje_min_altas ?? null, datos.amperaje_max ?? null, datos.potencia_min_medias ?? null, datos.potencia_min_altas ?? null, datos.potencia_max ?? null]
   );
 
+  // Foto de organización del circuito en la canasta (MIGRACIÓN #99): nombre
+  // del archivo en la carpeta Organizacion canastas. Si la petición no trae
+  // el campo, se conserva el que ya tenía la versión; si viene vacío, se
+  // borra (la foto sigue en la carpeta).
+  let fotoOrganizacion = typeof datos.foto_organizacion === 'string' ? datos.foto_organizacion.trim() : (datos.foto_organizacion ?? null);
+  if (!fotoOrganizacion) fotoOrganizacion = null;
+  const vieneFotoOrganizacion = Object.prototype.hasOwnProperty.call(datos, 'foto_organizacion');
+
   await db.run(
-    `INSERT INTO elec_config_cableado (version_id, cortar_puntas, posicion_punto, empujar_cables, forma_cableado, referencia_cable, no_aplica_medias, tipo_circuito)
-     VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, 'normal'))
+    `INSERT INTO elec_config_cableado (version_id, cortar_puntas, posicion_punto, empujar_cables, forma_cableado, referencia_cable, no_aplica_medias, tipo_circuito, foto_organizacion)
+     VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, 'normal'), ?)
      ON CONFLICT(version_id) DO UPDATE SET
        cortar_puntas=excluded.cortar_puntas, posicion_punto=excluded.posicion_punto,
        empujar_cables=excluded.empujar_cables, forma_cableado=excluded.forma_cableado, referencia_cable=excluded.referencia_cable,
        no_aplica_medias=excluded.no_aplica_medias,
-       tipo_circuito=COALESCE(?, elec_config_cableado.tipo_circuito)`,
-    [versionId, datos.cortar_puntas ? 1 : 0, datos.posicion_punto ?? null, datos.empujar_cables ? 1 : 0, formaCableado, datos.referencia_cable ?? null, datos.no_aplica_medias ? 1 : 0, tipoCircuito, tipoCircuito]
+       tipo_circuito=COALESCE(?, elec_config_cableado.tipo_circuito),
+       foto_organizacion=CASE WHEN ? = 1 THEN excluded.foto_organizacion ELSE elec_config_cableado.foto_organizacion END`,
+    [versionId, datos.cortar_puntas ? 1 : 0, datos.posicion_punto ?? null, datos.empujar_cables ? 1 : 0, formaCableado, datos.referencia_cable ?? null, datos.no_aplica_medias ? 1 : 0, tipoCircuito, fotoOrganizacion, tipoCircuito, vieneFotoOrganizacion ? 1 : 0]
   );
 
   // Variantes extra (Color 2, Stop, Direccional). Solo se tocan las que

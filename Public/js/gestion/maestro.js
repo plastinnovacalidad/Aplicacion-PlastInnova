@@ -2,6 +2,10 @@
 // Tabla única de referencias: resumen, carga del CSV del ERP (revisar y
 // luego aplicar), búsqueda, lista de pendientes de crear en el ERP e
 // historial de cargas. Usa token, tienePermiso() y escapeHtml() de gestion.html / comun.js.
+// MIGRACIÓN #92 (09/12/2026, una sola tabla de referencias): aquí también se
+// ven y se cambian el plan de muestreo, el tipo de inspección y el estado en
+// Muestreo de cada referencia (antes Catálogos -> Referencias ISO). Eso pide
+// 'catalogos.gestionar', igual que antes.
 (function () {
   'use strict';
 
@@ -15,6 +19,14 @@
   let archivoTexto = null, archivoNombre = null;
   let busqueda = { desde: 0, total: 0 };
   let temporizador = null;
+  // Muestreo (MIGRACIÓN #92).
+  const seleccion = new Set();
+  let filasVistas = [];
+  let planes = [];
+  const puedeMuestreo = () => tienePermiso('catalogos.gestionar');
+  const TIPOS = ['Normal', 'Reforzada', 'Reducida'];
+  const ESTADO_MUESTREO = { Activo: 'Activa', Inactivo: 'Inactiva' };
+  const columnas = () => 7 + (puedeMuestreo() ? 4 : 0);
 
   const $ = (id) => document.getElementById(id);
   const esc = (t) => escapeHtml(t == null ? '' : String(t));
@@ -65,12 +77,30 @@
             <option value="inactivas">Inactivas</option>
             <option value="">Activas e inactivas</option>
           </select>
+          ${puedeMuestreo() ? `
+          <select id="mtPlan" aria-label="Plan de muestreo"><option value="">Todos los planes de muestreo</option></select>
+          <select id="mtTipo" aria-label="Tipo de inspección"><option value="">Todos los tipos de inspección</option>${TIPOS.map(t => `<option value="${t}">${t}</option>`).join('')}</select>
+          <select id="mtMuestreo" aria-label="Estado en Muestreo">
+            <option value="">En Muestreo: todas</option>
+            <option value="Activo">En Muestreo: activas</option>
+            <option value="Inactivo">En Muestreo: inactivas</option>
+            <option value="ninguno">No participan en Muestreo</option>
+          </select>` : ''}
         </div>
+        ${puedeMuestreo() ? `
+        <div class="ref-acciones" id="mtAcciones">
+          <span id="mtSelInfo"></span>
+          <select id="mtCambioPlan"><option value="">Plan: sin cambio</option></select>
+          <select id="mtCambioTipo"><option value="">Inspección: sin cambio</option>${TIPOS.map(t => `<option value="${t}">Inspección: ${t}</option>`).join('')}</select>
+          <select id="mtCambioMuestreo"><option value="">Muestreo: sin cambio</option><option value="Activo">Muestreo: activa</option><option value="Inactivo">Muestreo: inactiva</option></select>
+          <button type="button" class="btn-small btn-edit" id="mtAplicarSel"><i class="fa-solid fa-check"></i> Aplicar a seleccionadas</button>
+          <button type="button" class="btn-small btn-edit" style="background:#555;" id="mtAplicarFiltro"><i class="fa-solid fa-filter"></i> Aplicar a todo el filtro</button>
+        </div>` : ''}
         <div class="mt-conteo" id="mtConteo"></div>
         <div class="ref-tabla-wrap mt-tabla-wrap">
           <table class="admin-table">
-            <thead><tr><th>Referencia</th><th>ID ERP</th><th>Descripción</th><th>Tipo</th><th>Unidad</th><th>Origen</th><th>Se usa en</th></tr></thead>
-            <tbody id="mtTabla"><tr><td colspan="7" class="mt-vacio">Cargando...</td></tr></tbody>
+            <thead><tr>${puedeMuestreo() ? '<th><input type="checkbox" id="mtMarcarTodas" title="Marcar las referencias que se ven" aria-label="Marcar las referencias que se ven"></th>' : ''}<th>Referencia</th><th>ID ERP</th><th>Descripción</th><th>Tipo</th><th>Unidad</th><th>Origen</th><th>Se usa en</th>${puedeMuestreo() ? '<th>Plan de muestreo</th><th>Inspección</th><th>En Muestreo</th>' : ''}</tr></thead>
+            <tbody id="mtTabla"><tr><td colspan="${columnas()}" class="mt-vacio">Cargando...</td></tr></tbody>
           </table>
         </div>
         <div class="mt-mas"><button type="button" class="mt-btn mt-btn-sec" id="mtMas" style="display:none"><i class="fa-solid fa-angles-down"></i> Mostrar más</button></div>
@@ -91,6 +121,24 @@
     $('mtOrigen').addEventListener('change', () => buscar(false));
     $('mtEstado').addEventListener('change', () => buscar(false));
     $('mtMas').addEventListener('click', () => buscar(true));
+    if (puedeMuestreo()) {
+      ['mtPlan', 'mtTipo', 'mtMuestreo'].forEach(id => $(id).addEventListener('change', () => buscar(false)));
+      $('mtAplicarSel').addEventListener('click', () => aplicarMuestreo(false));
+      $('mtAplicarFiltro').addEventListener('click', () => aplicarMuestreo(true));
+      $('mtMarcarTodas').addEventListener('change', (e) => {
+        filasVistas.forEach(f => { if (e.target.checked) seleccion.add(f.id); else seleccion.delete(f.id); });
+        document.querySelectorAll('#mtTabla input[data-id]').forEach(c => { c.checked = e.target.checked; });
+        pintarSeleccion();
+      });
+      $('mtTabla').addEventListener('change', (e) => {
+        const c = e.target.closest('input[data-id]');
+        if (!c) return;
+        const id = Number(c.dataset.id);
+        if (c.checked) seleccion.add(id); else seleccion.delete(id);
+        pintarSeleccion();
+      });
+      cargarPlanes();
+    }
     $('mtResultado').addEventListener('click', (e) => {
       if (e.target.closest('#mtAplicar')) aplicar();
       if (e.target.closest('#mtCancelar')) limpiarCarga();
@@ -219,24 +267,78 @@
   }
 
   // ---------------------------------------------------------------- búsqueda
+  function filtroActual() {
+    const f = { q: $('mtQ').value.trim(), origen: $('mtOrigen').value, estado: $('mtEstado').value };
+    if (puedeMuestreo()) { f.plan = $('mtPlan').value; f.tipo = $('mtTipo').value; f.muestreo = $('mtMuestreo').value; }
+    return f;
+  }
+
   async function buscar(mas) {
     const desde = mas ? busqueda.desde + PAGINA : 0;
-    const params = new URLSearchParams({ q: $('mtQ').value.trim(), origen: $('mtOrigen').value, estado: $('mtEstado').value, limite: PAGINA, desde });
+    const f = filtroActual();
+    const params = new URLSearchParams({ limite: PAGINA, desde });
+    Object.keys(f).forEach(k => { if (f[k]) params.set(k, f[k]); });
     const { res, data } = await api('/api/maestro/items?' + params);
-    if (!res.ok || !data) { $('mtTabla').innerHTML = '<tr><td colspan="7" class="mt-vacio">No se pudo cargar la lista.</td></tr>'; return; }
+    if (!res.ok || !data) { $('mtTabla').innerHTML = `<tr><td colspan="${columnas()}" class="mt-vacio">No se pudo cargar la lista.</td></tr>`; return; }
     busqueda = { desde, total: data.total };
+    if (!mas) { filasVistas = []; seleccion.clear(); if ($('mtMarcarTodas')) $('mtMarcarTodas').checked = false; }
+    filasVistas = filasVistas.concat(data.filas);
+    const m = puedeMuestreo();
     const filas = data.filas.map(f => {
       const o = ORIGEN[f.origen] || { texto: f.origen, clase: '' };
+      const tipoI = f.tipo_inspeccion || 'Normal';
       return `<tr class="${f.activa ? '' : 'mt-inactiva'}">
+        ${m ? `<td><input type="checkbox" data-id="${Number(f.id)}" ${seleccion.has(Number(f.id)) ? 'checked' : ''} aria-label="Marcar ${esc(f.referencia)}"></td>` : ''}
         <td class="mt-ref">${esc(f.referencia)}${f.activa ? '' : ' <span class="mt-chip inact">Inactiva</span>'}</td>
         <td>${esc(f.f120_id || '')}</td><td class="mt-desc">${esc(f.descripcion || '')}</td><td>${esc(f.tipo || '')}</td><td>${esc(f.unidad || '')}</td>
-        <td><span class="mt-chip ${o.clase}">${esc(o.texto)}</span></td><td>${esc(f.modulos || '')}</td></tr>`;
+        <td><span class="mt-chip ${o.clase}">${esc(o.texto)}</span></td><td>${esc(f.modulos || '')}</td>
+        ${m ? `<td>${f.muestreo_estado ? esc(f.plan_muestreo || 'General') : '<span style="color:#a0aec0">—</span>'}</td>
+        <td>${f.muestreo_estado ? `<span class="chip-tipo ${esc(tipoI)}">${esc(tipoI)}</span>` : '<span style="color:#a0aec0">—</span>'}</td>
+        <td>${f.muestreo_estado ? `<span class="mt-chip ${f.muestreo_estado === 'Activo' ? 'erp' : 'inact'}">${esc(ESTADO_MUESTREO[f.muestreo_estado] || f.muestreo_estado)}</span>` : '<span style="color:#a0aec0">No participa</span>'}</td>` : ''}</tr>`;
     }).join('');
     if (mas) $('mtTabla').insertAdjacentHTML('beforeend', filas);
-    else $('mtTabla').innerHTML = filas || '<tr><td colspan="7" class="mt-vacio">No hay referencias con ese filtro.</td></tr>';
+    else $('mtTabla').innerHTML = filas || `<tr><td colspan="${columnas()}" class="mt-vacio">No hay referencias con ese filtro.</td></tr>`;
+    pintarSeleccion();
     const mostradas = Math.min(desde + data.filas.length, data.total);
     $('mtConteo').textContent = data.total ? `${num(mostradas)} de ${num(data.total)} referencia(s)` : '';
     $('mtMas').style.display = mostradas < data.total ? '' : 'none';
+  }
+
+  // ---------------------------------------------------------------- Muestreo (MIGRACIÓN #92)
+  async function cargarPlanes() {
+    const { res, data } = await api('/api/iso2859/catalogos/planes/admin/todos');
+    planes = res.ok && Array.isArray(data) ? data : [];
+    const nca = (v) => Number(v).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 3 });
+    $('mtPlan').insertAdjacentHTML('beforeend', planes.map(p => `<option value="${esc(p.producto)}">${esc(p.producto)}</option>`).join(''));
+    $('mtCambioPlan').insertAdjacentHTML('beforeend', planes.map(p => `<option value="${esc(p.producto)}">Plan: ${esc(p.producto)} (${esc(p.nivel_inspeccion)} · ${nca(p.nca_mayores)}/${nca(p.nca_menores)})</option>`).join(''));
+  }
+
+  function pintarSeleccion() {
+    const el = $('mtSelInfo');
+    if (el) el.innerHTML = `<strong>${num(seleccion.size)}</strong> seleccionada(s). Cambiar a:`;
+  }
+
+  async function aplicarMuestreo(todoElFiltro) {
+    const cambios = {};
+    const plan = $('mtCambioPlan').value, tipo = $('mtCambioTipo').value, estado = $('mtCambioMuestreo').value;
+    if (plan) cambios.plan_muestreo = plan;
+    if (tipo) cambios.tipo_inspeccion = tipo;
+    if (estado) cambios.muestreo_estado = estado;
+    if (!Object.keys(cambios).length) { alert('Elige qué quieres cambiar: plan de muestreo, tipo de inspección o estado en Muestreo.'); return; }
+    const cuerpo = { cambios };
+    let cuantas;
+    if (todoElFiltro) { cuerpo.filtro = filtroActual(); cuantas = busqueda.total; }
+    else {
+      if (!seleccion.size) { alert('Marca al menos una referencia, o usa "Aplicar a todo el filtro".'); return; }
+      cuerpo.ids = Array.from(seleccion); cuantas = cuerpo.ids.length;
+    }
+    const resumenTxt = [plan && 'plan ' + plan, tipo && 'inspección ' + tipo, estado && 'Muestreo ' + (ESTADO_MUESTREO[estado] || estado).toLowerCase()].filter(Boolean).join(', ');
+    if (!confirm(`Vas a cambiar ${num(cuantas)} referencia(s): ${resumenTxt}. ¿Continuar?`)) return;
+    const { res, data } = await api('/api/maestro/muestreo', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+    if (!res.ok) { alert('Error: ' + ((data && data.error) || 'No se pudo guardar')); return; }
+    ['mtCambioPlan', 'mtCambioTipo', 'mtCambioMuestreo'].forEach(id => { $(id).value = ''; });
+    alert(`Listo: ${num(data.cantidad)} referencia(s) actualizadas.`);
+    buscar(false);
   }
 
   async function cargarCargas() {

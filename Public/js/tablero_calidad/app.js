@@ -14,8 +14,11 @@
 //   - Ranking (09/12/2026): referencias, colores, motivos y lotes, por % no
 //     conforme (con producción mínima) o por cantidad.
 //   - Garantías (09/12/2026): garantías APROBADAS (solicitudes y unidades,
-//     sin %): franja en el Resumen y pestaña con mes, tipo, referencias,
-//     problemas y colores. No se filtran por área (no la traen).
+//     sin %): solo un cuadro en el Resumen con la cantidad y los problemas
+//     más frecuentes. No se filtran por área (no la traen). 14/12/2026: se
+//     quitó la pestaña Garantías (el detalle está en el módulo de garantías).
+//   - Flujo de rechazos (14/12/2026): qué área detectó y a qué área origen le
+//     corresponde (Sankey). Tiene sus propios filtros: ver flujo.js.
 //   - Lotes (F1, F2, F3, Inyección y Cableado): producido, PNC y % del lote;
 //     tocar un lote abre sus registros de producción y de PNC.
 // Filtros para todo: periodo, área, color y referencia/lote. Tocar un área o
@@ -46,7 +49,6 @@ let usuarioActual = null;
   let pestana = 'resumen';
   let inicio = null, secInicio = 0;
   let ranking = null, secRanking = 0, criterioRanking = 'pct';
-  let garantiasD = null, secGarantias = 0;
   const verMasRanking = {};
   let graficas = [];
   let estado = null;
@@ -127,7 +129,7 @@ let usuarioActual = null;
   function cambio() {
     $('tcArea').value = F.area; $('tcColor').value = F.color; $('tcQ').value = F.q;
     pintarChips();
-    resumen = null; lotes = null; inicio = null; ranking = null; garantiasD = null;
+    resumen = null; lotes = null; inicio = null; ranking = null;
     cargar();
   }
 
@@ -156,7 +158,7 @@ let usuarioActual = null;
   async function cargar() {
     const mia = ++secuencia;
     $('tcKpis').innerHTML = '<div class="pn-cargando"><div class="pn-esq"></div></div>';
-    if (!['lotes', 'resumen', 'ranking', 'garantias'].includes(pestana)) $('tcPanel').innerHTML = '<div class="pn-cargando"><div class="pn-esq"></div><div class="pn-esq"></div></div>';
+    if (!['lotes', 'resumen', 'ranking', 'flujo'].includes(pestana)) $('tcPanel').innerHTML = '<div class="pn-cargando"><div class="pn-esq"></div><div class="pn-esq"></div></div>';
     try {
       const r = await api('resumen?' + parametros());
       if (mia !== secuencia) return;
@@ -193,8 +195,11 @@ let usuarioActual = null;
   // ------------------------------------------------------------ pestañas
   function cambiarPestana(p, sinPintar) {
     pestana = p;
-    // Los indicadores de producción no aplican al Resumen ni a Garantías.
-    $('tcKpis').hidden = p === 'resumen' || p === 'garantias';
+    // Los indicadores de producción no aplican al Resumen ni al Flujo.
+    $('tcKpis').hidden = p === 'resumen' || p === 'flujo';
+    // El flujo de rechazos tiene sus propios filtros (semana y áreas).
+    $('tcForm').hidden = p === 'flujo';
+    if (p !== 'flujo' && window.FlujoRechazos) window.FlujoRechazos.ocultar();
     document.querySelectorAll('.pn-tab').forEach(t => { const act = t.dataset.tab === p; t.classList.toggle('activa', act); t.setAttribute('aria-selected', act ? 'true' : 'false'); });
     if (!sinPintar) pintarPestana();
   }
@@ -203,7 +208,7 @@ let usuarioActual = null;
     if (pestana === 'resumen') { cargarInicio(); return; }
     if (pestana === 'lotes') { cargarLotes(); return; }
     if (pestana === 'ranking') { cargarRanking(); return; }
-    if (pestana === 'garantias') { cargarGarantias(); return; }
+    if (pestana === 'flujo') { if (window.FlujoRechazos) window.FlujoRechazos.mostrar($('tcPanel')); return; }
     if (!resumen) return;
     if (pestana === 'area') pintarAreas();
     else if (pestana === 'color') pintarColores();
@@ -350,15 +355,14 @@ let usuarioActual = null;
     const ar0 = r.porArea.filter(x => x.producido > 0);
     const g = r.garantias;
     const franjaG = g ? `
-      <button type="button" class="rs-card rs-gar" data-ir="garantias" title="Ver las garantías">
+      <div class="rs-card rs-gar">
         <div class="rs-gar-kpi"><h3><i class="fa-solid fa-shield-halved"></i> Garantías aprobadas</h3>
           <div class="rs-val">${num(g.solicitudes)}${g.anterior ? flecha(g.solicitudes - g.anterior.solicitudes, true) : ''}</div>
           <div class="pn-kpi-pie">${g.anterior ? chipDelta(g.solicitudes, g.anterior.solicitudes) : ''}<small>${num(g.unidades)} unidades${g.anterior ? ` · antes: ${num(g.anterior.solicitudes)}` : ''}</small></div>
           ${g.porArea ? '<small class="rs-gar-nota">Las garantías no se filtran por área.</small>' : ''}</div>
-        <div class="rs-gar-graf"><p class="rs-sub">Solicitudes por mes</p><div class="rs-canvas"><canvas id="rsGar" aria-label="Garantías aprobadas por mes"></canvas></div></div>
         <div class="rs-gar-top"><p class="rs-sub">Problemas más frecuentes</p>
           <ol class="rs-top">${g.problemas.length ? g.problemas.map(x => `<li>${esc(x.problema)}<b>${num(x.solicitudes)}</b><span class="rs-riel"><span style="width:${Math.max(2, x.solicitudes / (g.problemas[0].solicitudes || 1) * 100)}%"></span></span></li>`).join('') : '<li>Sin garantías aprobadas en el periodo.</li>'}</ol></div>
-      </button>` : '';
+      </div>` : '';
     const avisos = (r.avisos.fechasInvalidasPnc || r.avisos.fechasInvalidasProd)
       ? ` No se cuentan ${num(r.avisos.fechasInvalidasPnc)} registro(s) de no conformes y ${num(r.avisos.fechasInvalidasProd)} de producción con fecha vacía o futura.` : '';
     $('tcPanel').innerHTML = `
@@ -434,15 +438,6 @@ let usuarioActual = null;
       });
       graficas.push(g);
     });
-    if (g) {
-      graficas.push(new Chart($('rsGar'), {
-        type: 'bar',
-        data: { labels: g.serie.map(x => nombreMes(x.mes, x.parcial)), datasets: [{ data: g.serie.map(x => x.solicitudes), backgroundColor: g.serie.map(x => (x.parcial ? '#1A286488' : '#1A2864')), borderRadius: 3 }] },
-        options: { maintainAspectRatio: false, animation: false, layout: { padding: { left: 10, right: 10 } }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${num(c.raw)} solicitudes · ${num(g.serie[c.dataIndex].unidades)} unidades` } } },
-          scales: { y: { display: false, beginAtZero: true, suggestedMax: Math.max(...g.serie.map(x => x.solicitudes)) * 1.2 || 1 }, x: { grid: { display: false }, ticks: { font: { size: 10 } } } } },
-        plugins: [etiquetas(v => num(v))],
-      }));
-    }
     $('tcPanel').querySelectorAll('[data-ir]').forEach(b => b.addEventListener('click', () => cambiarPestana(b.dataset.ir)));
   }
 
@@ -516,83 +511,6 @@ let usuarioActual = null;
     p.querySelectorAll('[data-ref]').forEach(b => b.addEventListener('click', () => { F.q = b.dataset.ref; cambio(); }));
     p.querySelectorAll('[data-color]').forEach(b => b.addEventListener('click', () => { F.color = b.dataset.color; cambio(); }));
     p.querySelectorAll('[data-lote]').forEach(b => b.addEventListener('click', () => abrirLote(b.dataset.lote)));
-  }
-
-  // ------------------------------------------------------------ garantías
-  async function cargarGarantias() {
-    if (garantiasD) { pintarGarantias(); return; }
-    const mia = ++secGarantias;
-    $('tcPanel').innerHTML = '<div class="pn-cargando"><div class="pn-esq"></div><div class="pn-esq"></div></div>';
-    try {
-      const r = await api('garantias?' + parametros());
-      if (mia !== secGarantias || pestana !== 'garantias') return;
-      garantiasD = r;
-      pintarGarantias();
-    } catch (e) {
-      if (mia !== secGarantias) return;
-      $('tcPanel').innerHTML = `<p class="pn-an-vacio">${esc(e.message)}</p>`;
-    }
-  }
-
-  function pintarGarantias() {
-    destruirGraficas();
-    const g = garantiasD, a = g.anterior;
-    const MOSTRAR = 10;
-    const lista = (id, icono, titulo, L, nombre, attr) => {
-      const todas = verMasRanking[id];
-      const filas = todas ? L.filas : L.filas.slice(0, MOSTRAR);
-      const max = Math.max(...L.filas.map(x => x.unidades), 1);
-      const resto = L.filas.length - MOSTRAR;
-      return `<div class="lt-card pn-an-top rk-card"><header><h3><i class="fa-solid ${icono}"></i> ${titulo}</h3><span>${L.total.toLocaleString('es-CO')}</span></header>
-        ${filas.length ? `<ol class="pn-an-barras">${filas.map((x, i) => {
-          const cuerpo = `<span class="pn-an-pos">${i + 1}</span>
-            <span class="pn-an-cuerpo"><span class="pn-an-nombre" title="${esc(nombre(x, true))}">${nombre(x)}</span>
-              <span class="pn-an-riel"><span class="pn-an-barra ga-barra" style="width:${Math.max(2, x.unidades / max * 100)}%"></span></span></span>
-            <span class="pn-an-num"><b>${num(x.unidades)}</b><small>${num(x.solicitudes)} solicitud${x.solicitudes === 1 ? '' : 'es'}</small></span>`;
-          return attr ? `<li><button type="button" class="pn-an-fila" ${attr(x)}>${cuerpo}</button></li>` : `<li><div class="pn-an-fila">${cuerpo}</div></li>`;
-        }).join('')}</ol>` : '<p class="pn-an-vacio">Sin garantías aprobadas con estos filtros.</p>'}
-        ${resto > 0 ? `<button type="button" class="tc-filtrar rk-mas" data-mas="${id}"><i class="fa-solid ${todas ? 'fa-chevron-up' : 'fa-chevron-down'}"></i> ${todas ? 'Ver menos' : `Ver ${resto} más`}</button>` : ''}
-        ${L.total > L.filas.length && todas ? `<p class="tc-sub">Se muestran los primeros ${L.filas.length} de ${L.total.toLocaleString('es-CO')}.</p>` : ''}
-      </div>`;
-    };
-    const avisos = [];
-    if (g.porArea) avisos.push('Las garantías no se filtran por área: se muestran las de todas las áreas.');
-    if (g.invalidas) avisos.push(`No se cuentan ${num(g.invalidas)} garantía(s) aprobada(s) con fecha de reporte vacía, ilegible o futura.`);
-    $('tcPanel').innerHTML = `
-      <div class="pn-kpis tc-kpis-3">
-        <div class="pn-kpi"><span class="pn-kpi-et">Garantías aprobadas</span><b>${num(g.solicitudes)}</b>
-          <div class="pn-kpi-pie">${a ? delta(g.solicitudes, a.solicitudes) + `<small>antes: ${num(a.solicitudes)} (${fechaCorta(a.desde)} – ${fechaCorta(a.hasta)})</small>` : ''}</div></div>
-        <div class="pn-kpi"><span class="pn-kpi-et">Unidades</span><b>${num(g.unidades)}</b>
-          <div class="pn-kpi-pie">${a ? delta(g.unidades, a.unidades) + `<small>antes: ${num(a.unidades)}</small>` : ''}</div></div>
-        <div class="pn-kpi"><span class="pn-kpi-et">Por tipo</span>
-          <ul class="ga-tipos">${g.porTipo.map(t => `<li><span>${esc(t.tipo)}</span><b>${num(t.solicitudes)}</b><small>${num(t.unidades)} u.</small></li>`).join('')}</ul></div>
-      </div>
-      ${avisos.length ? `<p class="pn-nota"><i class="fa-solid fa-circle-info"></i> ${avisos.join(' ')}</p>` : ''}
-      <div class="lt-card pn-panel-g ga-mes"><header><h3><i class="fa-solid fa-chart-column"></i> Garantías aprobadas por mes</h3><p class="tc-sub">Últimos 12 meses hasta el final del periodo, por fecha de reporte (* = mes incompleto). Solo cantidades: una garantía llega meses después de producir.</p></header>
-        <div class="ga-canvas"><canvas id="gaMes" aria-label="Garantías aprobadas por mes"></canvas></div></div>
-      <div class="pn-an-grid ga-listas">
-        ${lista('g-ref', 'fa-barcode', 'Referencias', g.referencias, (x, plano) => (plano ? x.referencia : `${puntos(x.color)}${esc(x.referencia)}`), x => `data-ref="${esc(x.referencia)}" title="Filtrar por ${esc(x.referencia)}"`)}
-        ${lista('g-pro', 'fa-triangle-exclamation', 'Problemas', g.problemas, (x, plano) => (plano ? x.problema : esc(x.problema)), null)}
-        ${lista('g-col', 'fa-palette', 'Colores', g.colores, (x, plano) => (plano ? x.color : `${puntos(x.color)}${esc(x.color)}`), x => `data-color="${esc(x.color)}" title="Filtrar por ${esc(x.color)}"`)}
-      </div>`;
-    if (typeof Chart !== 'undefined') {
-      graficas.push(new Chart($('gaMes'), {
-        type: 'bar',
-        data: { labels: g.serie.map(x => nombreMes(x.mes, x.parcial) + ' ' + x.mes.slice(2, 4)), datasets: [
-          { label: 'Solicitudes', data: g.serie.map(x => x.solicitudes), backgroundColor: g.serie.map(x => (x.parcial ? '#1A286488' : '#1A2864')), borderRadius: 3, yAxisID: 'y' },
-          { label: 'Unidades', data: g.serie.map(x => x.unidades), type: 'line', borderColor: '#DF0000', backgroundColor: '#DF0000', pointRadius: 3, tension: 0.25, yAxisID: 'y2' },
-        ] },
-        options: { maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
-          plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
-          scales: { y: { beginAtZero: true, position: 'left', title: { display: true, text: 'Solicitudes', font: { size: 11 } }, grid: { color: '#EEF0F4' } },
-            y2: { beginAtZero: true, position: 'right', title: { display: true, text: 'Unidades', font: { size: 11 } }, grid: { display: false } },
-            x: { grid: { display: false }, ticks: { font: { size: 10 } } } } },
-      }));
-    }
-    const p = $('tcPanel');
-    p.querySelectorAll('[data-mas]').forEach(b => b.addEventListener('click', () => { verMasRanking[b.dataset.mas] = !verMasRanking[b.dataset.mas]; pintarGarantias(); }));
-    p.querySelectorAll('[data-ref]').forEach(b => b.addEventListener('click', () => { F.q = b.dataset.ref; cambio(); }));
-    p.querySelectorAll('[data-color]').forEach(b => b.addEventListener('click', () => { F.color = b.dataset.color; cambio(); }));
   }
 
   // ------------------------------------------------------------ metas

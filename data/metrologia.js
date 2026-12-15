@@ -547,6 +547,25 @@ function listarMedidasDeInspeccion(inspId) {
   `, [inspId]);
 }
 
+// 10/12/2026 (pedido por Julio, historial de la pantalla de Metrología):
+// todas las medidas de las inspecciones de una referencia, con los límites
+// con que se inspeccionó cada una (insp_*; si no, los de la cota). Sirve para
+// el resultado y las cotas fuera de cada inspección y para la tendencia de
+// la cota que más falla. Solo lectura.
+function listarMedidasDeReferencia(refId) {
+  return getDb().all(`
+    SELECT m.inspeccion_id, m.cota_id, m.medida_real, m.estado,
+           COALESCE(m.insp_cota, c.cota) AS cota,
+           COALESCE(m.insp_tolerancia_minima, c.tolerancia_minima) AS tolerancia_minima,
+           COALESCE(m.insp_tolerancia_maxima, c.tolerancia_maxima) AS tolerancia_maxima
+    FROM moldes_medidas_detalle m
+    JOIN moldes_inspecciones i ON i.id = m.inspeccion_id
+    LEFT JOIN moldes_cotas c ON m.cota_id = c.id
+    WHERE i.referencia_id = ?
+    ORDER BY m.inspeccion_id ASC, m.id ASC
+  `, [refId]);
+}
+
 // 07/12/2026 (pedido por Julio): seguimiento por persona del tablero de
 // máquinas. Inspecciones entre dos fechas (fecha de la inspección, con o
 // sin máquina); con "responsable" solo las de esa persona. Solo lectura.
@@ -602,4 +621,5 @@ module.exports = {
   contarMedidasDeCota,
   buscarInspeccionConCreador,
   listarMedidasDeInspeccion,
+  listarMedidasDeReferencia,
 };

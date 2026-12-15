@@ -209,6 +209,15 @@ async function migrarContrasenasAntiguas() {
 //        mostrándolas aparte en el frontend, ya que no había datos reales
 //        que le preocuparan. Recalcula el estado de cada caso afectado.
 //        Solo puede borrar algo la primera vez que corre.
+//   #97 - valores_muestreo_lotes: tabla nueva con los datos del lote de
+//        Superficie/manual para el muestreo hecho desde Valores y Cableado.
+//   #98 - iso_muestreos: agrega duracion_segundos (tiempo real que tomó el
+//        muestreo desde que se abrió el panel hasta que se registró; queda
+//        vacío en los muestreos anteriores).
+//   #99 - elec_config_cableado: agrega foto_organizacion (nombre del archivo
+//        de la foto de "organización del circuito en la canasta" que se ve
+//        en la ficha de Valores y Cableado) y permiso nuevo
+//        'valores_cableado.foto_organizacion_canastas' para verla.
 //
 // Si en el futuro se necesita otro cambio de esquema, seguir el mismo
 // patrón: agregar un nuevo bloque "MIGRACIÓN #20" (y sumarlo a esta lista)
@@ -230,8 +239,9 @@ const ROLES_POR_DEFECTO = [
   // acceso maestro a los demás módulos de calidad (metrologia.gestion),
   // y el muestreo ISO 2859 es justamente una función de inspección de
   // calidad, así que sigue la misma lógica.
-  { nombre: 'inspector', permisos: ['referencias.ver','referencias.editar','referencias.eliminar','versiones.crear','recomendaciones.ver','recomendaciones.crear','recomendaciones.eliminar','observaciones.ver','observaciones.editar','garantias.ver','garantias.crear','garantias.editar','garantias.eliminar','garantias.dashboard','portal.volver','whatsapp.bot.ver','whatsapp.bot.gestionar','metrologia.ver','metrologia.inspeccionar','metrologia.versiones','metrologia.historial','metrologia.auditoria','metrologia.crear_referencia','metrologia.editar_cotas','metrologia.gestion','iso2859.ver','iso2859.crear_lote','iso2859.muestrear','iso2859.cambiar_plan','iso2859.reportes','iso2859.gestion','valores_cableado.ver','valores_cableado.gestion'] },
-  { nombre: 'operario',  permisos: ['referencias.ver','recomendaciones.crear','observaciones.ver'] },
+  // 11/12/2026 (pedido por Julio, MIGRACIÓN #94): los roles de sistema
+  // 'inspector' y 'operario' se borraron y ya no se crean ni se les
+  // devuelven permisos al arrancar. Solo 'admin' sigue siendo de sistema.
 ];
 
 // ======================== ARRANQUE CON SQL SERVER (M00) ========================
@@ -587,6 +597,258 @@ async function repartirPermisoVerObservacion89(db, esSqlite) {
   }
 }
 
+// MIGRACIÓN #92 (09/12/2026, pedido por Julio): una sola tabla de
+// referencias. Ver la explicación en inicializarBaseDatos.
+function claveReferencia92(texto) {
+  return String(texto == null ? '' : texto).trim().replace(/\s+/g, ' ').toUpperCase();
+}
+async function unirReferenciasIso92(db) {
+  const res = { pasadas: 0, creadas: [], repetidas: 0, lotesSinReferencia: 0 };
+  const fkAntes = (await db.all('PRAGMA foreign_key_check')).length;
+  await db.exec('PRAGMA foreign_keys = OFF');
+  await db.exec('BEGIN');
+  try {
+    // 1. Columnas nuevas en la tabla única (las filas que ya existen quedan
+    //    con el plan 'General', Normal y Activo; abajo se ajustan).
+    const cols = (await db.all('PRAGMA table_info(maestro_items)')).map(c => c.name);
+    if (!cols.includes('plan_muestreo')) await db.exec("ALTER TABLE maestro_items ADD COLUMN plan_muestreo TEXT DEFAULT 'General'");
+    if (!cols.includes('tipo_inspeccion')) await db.exec("ALTER TABLE maestro_items ADD COLUMN tipo_inspeccion TEXT DEFAULT 'Normal'");
+    if (!cols.includes('muestreo_estado')) await db.exec("ALTER TABLE maestro_items ADD COLUMN muestreo_estado TEXT DEFAULT 'Activo'");
+
+    // 2. Cada referencia ISO a su fila de la tabla única.
+    const colsIso = (await db.all('PRAGMA table_info(iso_referencias)')).map(c => c.name);
+    const filasIso = await db.all(`SELECT nombre, tipo_producto, estado, ${colsIso.includes('tipo_inspeccion') ? 'tipo_inspeccion' : "'Normal' AS tipo_inspeccion"}, ${colsIso.includes('maestro_id') ? 'maestro_id' : 'NULL AS maestro_id'} FROM iso_referencias`);
+    const maestro = await db.all('SELECT id, clave FROM maestro_items');
+    const porId = new Map(maestro.map(m => [Number(m.id), m]));
+    const porClave = new Map(maestro.map(m => [m.clave, m]));
+    const asignadas = new Map();
+    const ahora = new Date().toISOString();
+    for (const r of filasIso) {
+      const k = claveReferencia92(r.nombre);
+      if (!k) continue;
+      let m = (r.maestro_id != null && porId.get(Number(r.maestro_id))) || porClave.get(k);
+      if (!m) {
+        const ins = await db.run(
+          "INSERT INTO maestro_items (referencia, clave, origen, activa, modulos, creado_en, actualizado_en) VALUES (?, ?, 'PENDIENTE_ERP', 0, 'Muestreo', ?, ?)",
+          [k, k, ahora, ahora]);
+        m = { id: ins.lastID, clave: k };
+        porId.set(Number(m.id), m); porClave.set(k, m);
+        res.creadas.push(k);
+      }
+      const previa = asignadas.get(Number(m.id));
+      if (previa) {
+        res.repetidas++;
+        if (claveReferencia92(previa.nombre) === m.clave) continue;
+      }
+      asignadas.set(Number(m.id), r);
+    }
+    for (const [id, r] of asignadas) {
+      await db.run('UPDATE maestro_items SET plan_muestreo = ?, tipo_inspeccion = ?, muestreo_estado = ? WHERE id = ?',
+        [r.tipo_producto || 'General', r.tipo_inspeccion || 'Normal', r.estado === 'Inactivo' ? 'Inactivo' : 'Activo', id]);
+    }
+    res.pasadas = asignadas.size;
+    // Las que no estaban en Muestreo y no se ofrecían (bases e inactivas)
+    // quedan sin participar, como antes.
+    const ids = [...asignadas.keys()];
+    await db.exec('CREATE TEMP TABLE IF NOT EXISTS t92_ids (id INTEGER PRIMARY KEY)');
+    await db.exec('DELETE FROM t92_ids');
+    for (let i = 0; i < ids.length; i += 500) {
+      const parte = ids.slice(i, i + 500);
+      await db.run(`INSERT INTO t92_ids (id) VALUES ${parte.map(() => '(?)').join(',')}`, parte);
+    }
+    await db.run("UPDATE maestro_items SET muestreo_estado = NULL WHERE id NOT IN (SELECT id FROM t92_ids) AND (origen = 'BASE' OR activa = 0)");
+    await db.exec('DROP TABLE t92_ids');
+
+    // 3. iso_lotes sin la llave hacia iso_referencias (misma tabla, mismos datos).
+    const lotes = await db.get("SELECT sql FROM sqlite_master WHERE type='table' AND name='iso_lotes'");
+    if (lotes && /REFERENCES\s+"?iso_referencias"?/i.test(lotes.sql)) {
+      const indices = await db.all("SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name='iso_lotes' AND sql IS NOT NULL");
+      const sqlNuevo = lotes.sql
+        .replace(/^CREATE TABLE\s+"?iso_lotes"?/i, 'CREATE TABLE iso_lotes_new')
+        .replace(/\s+REFERENCES\s+"?iso_referencias"?\s*\(\s*"?nombre"?\s*\)/ig, '');
+      await db.exec(sqlNuevo);
+      await db.exec('INSERT INTO iso_lotes_new SELECT * FROM iso_lotes');
+      const n1 = await db.get('SELECT COUNT(*) AS n FROM iso_lotes');
+      const n2 = await db.get('SELECT COUNT(*) AS n FROM iso_lotes_new');
+      if (Number(n1.n) !== Number(n2.n)) throw new Error('la copia de los lotes no quedó completa');
+      await db.exec('DROP TABLE iso_lotes');
+      await db.exec('ALTER TABLE iso_lotes_new RENAME TO iso_lotes');
+      for (const ix of indices) await db.exec(ix.sql);
+    }
+    const sinRef = await db.get('SELECT COUNT(*) AS n FROM iso_lotes l WHERE NOT EXISTS (SELECT 1 FROM maestro_items m WHERE m.clave = UPPER(TRIM(l.referencia)))');
+    res.lotesSinReferencia = Number(sinRef.n) || 0;
+
+    // 4. La tabla vieja queda como respaldo y la marca evita que se vuelva a crear.
+    await db.exec('ALTER TABLE iso_referencias RENAME TO iso_referencias_antes_92');
+    await db.run("INSERT OR IGNORE INTO modulos_eliminados (nombre) VALUES ('iso_referencias')");
+    await db.run('INSERT INTO registro_cambios (modulo, entidad, entidad_id, accion, detalle, hecho_por, hecho_por_nombre, fecha) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      ['Referencias', 'maestro_items', null, 'Edición', `Una sola tabla de referencias (MIGRACIÓN #92): el plan de muestreo y el tipo de inspección de ${res.pasadas} referencia(s) pasaron a la tabla única${res.creadas.length ? `; ${res.creadas.length} creada(s) como pendiente inactiva` : ''}. La tabla iso_referencias quedó como iso_referencias_antes_92.`, null, 'Sistema (MIGRACIÓN #92)', ahora]);
+
+    const fkDespues = (await db.all('PRAGMA foreign_key_check')).length;
+    if (fkDespues > fkAntes) throw new Error(`quedarían ${fkDespues - fkAntes} registro(s) huérfano(s); no se aplicó nada`);
+    await db.exec('COMMIT');
+  } catch (e) {
+    await db.exec('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    await db.exec('PRAGMA foreign_keys = ON');
+  }
+  return res;
+}
+
+// MIGRACIÓN #93 (10/12/2026, pedido por Julio): Novedades de planta —
+// permiso nuevo 'novedades.ver_todas'. Sin él, quien solo tiene
+// 'novedades.reportar' ve únicamente las novedades que reportó. Para que
+// nadie pierda lo que veía, la primera vez (cuando el permiso todavía no
+// existe) se asigna a cada rol que ya tenía 'novedades.reportar'. Después
+// Julio lo quita en Gestión a quien solo deba ver lo suyo; como el permiso
+// ya existe, no se repite. En SQLite se hace antes una copia de la base.
+async function permisoVerTodasNovedades93EsNuevo(db) {
+  return !(await db.get("SELECT id FROM permisos WHERE codigo = 'novedades.ver_todas'"));
+}
+async function repartirPermisoVerTodasNovedades93(db, esSqlite) {
+  try {
+    const reportar = await db.get("SELECT id FROM permisos WHERE codigo = 'novedades.reportar'");
+    const nuevo = await db.get("SELECT id FROM permisos WHERE codigo = 'novedades.ver_todas'");
+    if (!reportar || !nuevo) return;
+    // Solo roles que existen (puede haber filas sueltas de roles borrados).
+    const roles = await db.all('SELECT DISTINCT rp.rol_id FROM rol_permisos rp JOIN roles r ON r.id = rp.rol_id WHERE rp.permiso_id = ?', [reportar.id]);
+    if (!roles.length) return;
+    if (esSqlite) {
+      const carpetaRespaldos = path.join(__dirname, 'respaldos');
+      if (!fs.existsSync(carpetaRespaldos)) fs.mkdirSync(carpetaRespaldos);
+      const destino = path.join(carpetaRespaldos, `antes_migracion93_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.db`);
+      await db.run('VACUUM INTO ?', [destino]);
+      console.log('💾 Respaldo antes de la MIGRACIÓN #93: ' + destino);
+    }
+    for (const { rol_id: rolId } of roles) {
+      await db.run('INSERT OR IGNORE INTO rol_permisos (rol_id, permiso_id) VALUES (?, ?)', [rolId, nuevo.id]);
+    }
+    console.log(`➕ Novedades: 'Ver todas las novedades' asignado a ${roles.length} rol(es) que ya reportaban (MIGRACIÓN #93).`);
+  } catch (e) {
+    console.error("⚠️ Error asignando 'novedades.ver_todas' (MIGRACIÓN #93):", e.message);
+  }
+}
+
+// MIGRACIÓN #97 (14/12/2026, pedido por Julio): Valores y Cableado — permiso
+// nuevo 'valores_cableado.muestrear' para hacer el muestreo ISO desde la
+// ficha. La primera vez (cuando el permiso todavía no existe) se asigna a
+// cada rol que ya veía el módulo ('valores_cableado.ver'), para que nadie
+// pierda la función que ya podía hacer desde Muestreos ISO. Después Julio lo
+// quita en Gestión a quien solo deba revisar valores. En SQLite se hace antes
+// una copia de la base.
+async function permisoMuestrearValores97EsNuevo(db) {
+  return !(await db.get("SELECT id FROM permisos WHERE codigo = 'valores_cableado.muestrear'"));
+}
+async function repartirPermisoMuestrearValores97(db, esSqlite) {
+  try {
+    const ver = await db.get("SELECT id FROM permisos WHERE codigo = 'valores_cableado.ver'");
+    const nuevo = await db.get("SELECT id FROM permisos WHERE codigo = 'valores_cableado.muestrear'");
+    if (!ver || !nuevo) return;
+    // Solo roles que existen (puede haber filas sueltas de roles borrados).
+    const roles = await db.all('SELECT DISTINCT rp.rol_id FROM rol_permisos rp JOIN roles r ON r.id = rp.rol_id WHERE rp.permiso_id = ?', [ver.id]);
+    if (!roles.length) return;
+    if (esSqlite) {
+      const carpetaRespaldos = path.join(__dirname, 'respaldos');
+      if (!fs.existsSync(carpetaRespaldos)) fs.mkdirSync(carpetaRespaldos);
+      const destino = path.join(carpetaRespaldos, `antes_migracion97_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.db`);
+      await db.run('VACUUM INTO ?', [destino]);
+      console.log('💾 Respaldo antes de la MIGRACIÓN #97: ' + destino);
+    }
+    for (const { rol_id: rolId } of roles) {
+      await db.run('INSERT OR IGNORE INTO rol_permisos (rol_id, permiso_id) VALUES (?, ?)', [rolId, nuevo.id]);
+    }
+    console.log(`➕ Valores y Cableado: 'Hacer muestreo' asignado a ${roles.length} rol(es) que ya veían el módulo (MIGRACIÓN #97).`);
+  } catch (e) {
+    console.error("⚠️ Error asignando 'valores_cableado.muestrear' (MIGRACIÓN #97):", e.message);
+  }
+}
+
+// MIGRACIÓN #99 (15/12/2026, pedido por Julio): Valores y Cableado — permiso
+// nuevo 'valores_cableado.foto_organizacion_canastas' para ver la tercera
+// foto de la ficha (organización del circuito en la canasta). Igual que en
+// la #97, la primera vez (cuando el permiso todavía no existe) se asigna a
+// cada rol que ya veía el módulo ('valores_cableado.ver'); después Julio lo
+// quita en Gestión a quien no deba verla. En SQLite se hace antes una copia
+// de la base.
+async function permisoFotoOrganizacion99EsNuevo(db) {
+  return !(await db.get("SELECT id FROM permisos WHERE codigo = 'valores_cableado.foto_organizacion_canastas'"));
+}
+async function repartirPermisoFotoOrganizacion99(db, esSqlite) {
+  try {
+    const ver = await db.get("SELECT id FROM permisos WHERE codigo = 'valores_cableado.ver'");
+    const nuevo = await db.get("SELECT id FROM permisos WHERE codigo = 'valores_cableado.foto_organizacion_canastas'");
+    if (!ver || !nuevo) return;
+    const roles = await db.all('SELECT DISTINCT rp.rol_id FROM rol_permisos rp JOIN roles r ON r.id = rp.rol_id WHERE rp.permiso_id = ?', [ver.id]);
+    if (!roles.length) return;
+    if (esSqlite) {
+      const carpetaRespaldos = path.join(__dirname, 'respaldos');
+      if (!fs.existsSync(carpetaRespaldos)) fs.mkdirSync(carpetaRespaldos);
+      const destino = path.join(carpetaRespaldos, `antes_migracion99_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.db`);
+      await db.run('VACUUM INTO ?', [destino]);
+      console.log('Respaldo antes de la MIGRACION #99: ' + destino);
+    }
+    for (const { rol_id: rolId } of roles) {
+      await db.run('INSERT OR IGNORE INTO rol_permisos (rol_id, permiso_id) VALUES (?, ?)', [rolId, nuevo.id]);
+    }
+    console.log(`Valores y Cableado: permiso para ver la foto de organizacion en canasta asignado a ${roles.length} rol(es) que ya veian el modulo (MIGRACION #99).`);
+  } catch (e) {
+    console.error("Error asignando 'valores_cableado.foto_organizacion_canastas' (MIGRACION #99):", e.message);
+  }
+}
+
+// MIGRACIÓN #94 (11/12/2026, pedido por Julio): borrar definitivamente los
+// roles de sistema 'inspector' y 'operario'. Antes la app los volvía a crear
+// y a darles permisos en cada arranque (eso ya se quitó). Corre mientras
+// existan: el usuario 'encargado' (único con 'operario') pasa al rol
+// 'Encargado Superficie'; se borran los permisos de los dos roles y los
+// roles. Si otro usuario tuviera uno de esos roles, no se borra nada y se
+// avisa. En SQLite se hace antes una copia de la base. Queda en la auditoría.
+async function eliminarRolesInspectorOperario94(db, esSqlite) {
+  try {
+    const roles = await db.all("SELECT id, nombre FROM roles WHERE nombre IN ('inspector', 'operario')");
+    if (!roles.length) return;
+    const ids = roles.map(r => Number(r.id));
+    const marcas = ids.map(() => '?').join(',');
+    const operario = roles.find(r => r.nombre === 'operario');
+    const encargado = await db.get("SELECT id, rol_id FROM usuarios WHERE usuario = 'encargado'");
+    const moverEncargado = !!(encargado && operario && Number(encargado.rol_id) === Number(operario.id));
+    const destino = await db.get("SELECT id FROM roles WHERE nombre = 'Encargado Superficie'");
+    if (moverEncargado && !destino) {
+      console.error("⚠️ MIGRACIÓN #94 en espera: no existe el rol 'Encargado Superficie' para pasar al usuario 'encargado'. No se borró ningún rol.");
+      return;
+    }
+    const otros = await db.all(`SELECT usuario FROM usuarios WHERE rol_id IN (${marcas})${moverEncargado ? ' AND id <> ?' : ''}`,
+      moverEncargado ? [...ids, encargado.id] : ids);
+    if (otros.length) {
+      console.error(`⚠️ MIGRACIÓN #94 en espera: estos usuarios todavía tienen el rol inspector u operario: ${otros.map(u => u.usuario).join(', ')}. Cámbiales el rol en Gestión y reinicia. No se borró ningún rol.`);
+      return;
+    }
+    if (esSqlite) {
+      const carpetaRespaldos = path.join(__dirname, 'respaldos');
+      if (!fs.existsSync(carpetaRespaldos)) fs.mkdirSync(carpetaRespaldos);
+      const copia = path.join(carpetaRespaldos, `antes_migracion94_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.db`);
+      await db.run('VACUUM INTO ?', [copia]);
+      console.log('💾 Respaldo antes de la MIGRACIÓN #94: ' + copia);
+    }
+    await db.exec('BEGIN');
+    try {
+      if (moverEncargado) await db.run('UPDATE usuarios SET rol_id = ? WHERE id = ?', [destino.id, encargado.id]);
+      const permisos = await db.run(`DELETE FROM rol_permisos WHERE rol_id IN (${marcas})`, ids);
+      await db.run(`DELETE FROM roles WHERE id IN (${marcas})`, ids);
+      await db.run('INSERT INTO registro_cambios (modulo, entidad, entidad_id, accion, detalle, hecho_por, hecho_por_nombre, fecha) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        ['Gestión', 'roles', null, 'Eliminación', `Roles de sistema ${roles.map(r => r.nombre).join(' y ')} borrados definitivamente (MIGRACIÓN #94), con ${(permisos && permisos.changes) || 0} permiso(s) asignados.${moverEncargado ? " El usuario 'encargado' pasó al rol Encargado Superficie." : ''}`, null, 'Sistema (MIGRACIÓN #94)', ahoraISO()]);
+      await db.exec('COMMIT');
+    } catch (e) {
+      await db.exec('ROLLBACK').catch(() => {});
+      throw e;
+    }
+    console.log(`🗑️ Roles ${roles.map(r => r.nombre).join(' y ')} borrados definitivamente (MIGRACIÓN #94)${moverEncargado ? "; el usuario 'encargado' quedó con el rol Encargado Superficie" : ''}.`);
+  } catch (e) {
+    console.error('⚠️ Error borrando los roles inspector y operario (MIGRACIÓN #94). No se cambió nada:', e.message);
+  }
+}
+
 // MIGRACIÓN #81 (05/12/2026, pedido por Julio): la fecha programada de la
 // verificación de eficacia ahora se pone desde que la SNC tiene acciones
 // (fecha de compromiso más lejana + 30 días). Al crear la columna
@@ -787,19 +1049,29 @@ async function inicializarSqlServer() {
   // MIGRACIÓN #58 en SQL Server: mismas columnas y datos que la versión
   // SQLite (ver inicializarBaseDatos).
   try {
-    await db.exec(`
-      IF COL_LENGTH('calidad.iso_referencias', 'tipo_inspeccion') IS NULL ALTER TABLE calidad.iso_referencias ADD tipo_inspeccion NVARCHAR(20) NULL;
-      IF COL_LENGTH('calidad.iso_referencias', 'en_maestro') IS NULL ALTER TABLE calidad.iso_referencias ADD en_maestro INT NULL;
-      IF COL_LENGTH('calidad.iso_referencias', 'descripcion') IS NULL ALTER TABLE calidad.iso_referencias ADD descripcion NVARCHAR(300) NULL;
-    `);
+    // MIGRACIÓN #92: si iso_referencias ya se unió a la tabla única (quedó
+    // como iso_referencias_antes_92), lo de esa tabla se salta.
+    const isoRef58 = await db.get("SELECT OBJECT_ID('calidad.iso_referencias', 'U') AS id");
+    const hayIsoRef58 = !!(isoRef58 && isoRef58.id != null);
+    if (hayIsoRef58) {
+      await db.exec(`
+        IF COL_LENGTH('calidad.iso_referencias', 'tipo_inspeccion') IS NULL ALTER TABLE calidad.iso_referencias ADD tipo_inspeccion NVARCHAR(20) NULL;
+        IF COL_LENGTH('calidad.iso_referencias', 'en_maestro') IS NULL ALTER TABLE calidad.iso_referencias ADD en_maestro INT NULL;
+        IF COL_LENGTH('calidad.iso_referencias', 'descripcion') IS NULL ALTER TABLE calidad.iso_referencias ADD descripcion NVARCHAR(300) NULL;
+      `);
+    }
     await db.exec(`
       IF NOT EXISTS (SELECT 1 FROM calidad.iso_planes_muestreo WHERE producto = N'General')
         INSERT INTO calidad.iso_planes_muestreo (producto, nivel_inspeccion, nca_mayores, nca_menores, nca_criticos) VALUES (N'General', N'II', 1.0, 2.5, 0);
       UPDATE calidad.iso_planes_muestreo SET nivel_inspeccion = N'II', nca_criticos = 0, nca_mayores = 1.0, nca_menores = 2.5
         WHERE nca_criticos = 0.5 AND nca_mayores = 2 AND nca_menores = 5;
-      UPDATE calidad.iso_referencias SET tipo_inspeccion = N'Normal' WHERE tipo_inspeccion IS NULL;
-      UPDATE calidad.iso_referencias SET en_maestro = 0 WHERE en_maestro IS NULL;
     `);
+    if (hayIsoRef58) {
+      await db.exec(`
+        UPDATE calidad.iso_referencias SET tipo_inspeccion = N'Normal' WHERE tipo_inspeccion IS NULL;
+        UPDATE calidad.iso_referencias SET en_maestro = 0 WHERE en_maestro IS NULL;
+      `);
+    }
     const nuevas = [
       ['plan_muestreo', 'NVARCHAR(20)'], ['tipo_inspeccion', 'NVARCHAR(20)'], ['nivel_inspeccion', 'NVARCHAR(10)'], ['letra', 'NVARCHAR(2)'],
       ['muestra_tabla', 'INT'], ['nca_criticos', 'FLOAT'], ['nca_mayores', 'FLOAT'], ['nca_menores', 'FLOAT'],
@@ -1514,14 +1786,184 @@ async function inicializarSqlServer() {
     console.error('⚠️ Error en la MIGRACIÓN #90 del Tablero de calidad en SQL Server:', e.message);
   }
 
+  // MIGRACIÓN #91 en SQL Server (ver la versión SQLite): reclamo a proveedor en SNC.
+  try {
+    for (const [col, tipo] of [
+      ['origen', 'NVARCHAR(20)'], ['proveedor', 'NVARCHAR(200)'], ['oc_factura', 'NVARCHAR(100)'],
+      ['lote_proveedor', 'NVARCHAR(100)'], ['fecha_recibo', 'NVARCHAR(10)'], ['iso_lote_id', 'NVARCHAR(100)'],
+      ['reclamo_enviado', 'NVARCHAR(10)'], ['reclamo_limite', 'NVARCHAR(10)'], ['reclamo_enviado_por', 'NVARCHAR(200)'],
+    ]) {
+      const existe = await db.get(`SELECT COL_LENGTH('calidad.snc', '${col}') AS largo`);
+      if (!existe || existe.largo == null) await db.exec(`ALTER TABLE calidad.snc ADD ${col} ${tipo} NULL;`);
+    }
+    await db.exec(`
+      IF OBJECT_ID('calidad.snc_reclamo_respuestas', 'U') IS NULL
+      BEGIN
+        CREATE TABLE calidad.snc_reclamo_respuestas (
+          id INT IDENTITY(1,1) PRIMARY KEY,
+          snc_id INT NOT NULL REFERENCES calidad.snc(id),
+          fecha_respuesta NVARCHAR(10) NULL,
+          causa NVARCHAR(MAX) NULL,
+          accion NVARCHAR(MAX) NULL,
+          fecha_accion NVARCHAR(10) NULL,
+          archivo NVARCHAR(300) NULL,
+          nombre_original NVARCHAR(300) NULL,
+          registrado_por_id INT NULL,
+          registrado_por_nombre NVARCHAR(200) NULL,
+          creado_en NVARCHAR(30) NULL,
+          verif_fecha NVARCHAR(10) NULL,
+          verif_resultado NVARCHAR(MAX) NULL,
+          verif_eficaz NVARCHAR(2) NULL,
+          verif_usuario_nombre NVARCHAR(200) NULL,
+          verif_en NVARCHAR(30) NULL
+        );
+        CREATE INDEX idx_snc_reclamo_resp_snc ON calidad.snc_reclamo_respuestas(snc_id);
+      END
+    `);
+  } catch (e) {
+    console.error('⚠️ Error en la MIGRACIÓN #91 de Salidas no conformes en SQL Server:', e.message);
+  }
+
+  // MIGRACIÓN #92 en SQL Server (ver la versión SQLite): una sola tabla de
+  // referencias. Pasa el plan de muestreo, el tipo de inspección y el estado
+  // en Muestreo a maestro_items y renombra iso_referencias a
+  // iso_referencias_antes_92. En SQL Server iso_lotes no tiene llave hacia
+  // iso_referencias.
+  try {
+    const iso92 = await db.get("SELECT OBJECT_ID('calidad.iso_referencias', 'U') AS id");
+    const respaldo92 = await db.get("SELECT OBJECT_ID('calidad.iso_referencias_antes_92', 'U') AS id");
+    const maestro92 = await db.get("SELECT OBJECT_ID('calidad.maestro_items', 'U') AS id");
+    if (iso92 && iso92.id != null && (!respaldo92 || respaldo92.id == null) && maestro92 && maestro92.id != null) {
+      for (const [col, def] of [['plan_muestreo', "NVARCHAR(100) NULL DEFAULT N'General' WITH VALUES"], ['tipo_inspeccion', "NVARCHAR(20) NULL DEFAULT N'Normal' WITH VALUES"], ['muestreo_estado', "NVARCHAR(20) NULL DEFAULT N'Activo' WITH VALUES"]]) {
+        const existe = await db.get(`SELECT COL_LENGTH('calidad.maestro_items', '${col}') AS largo`);
+        if (!existe || existe.largo == null) await db.exec(`ALTER TABLE calidad.maestro_items ADD ${col} ${def};`);
+      }
+      await db.exec(`
+        BEGIN TRANSACTION;
+        UPDATE m SET m.plan_muestreo = ISNULL(r.tipo_producto, N'General'), m.tipo_inspeccion = ISNULL(r.tipo_inspeccion, N'Normal'),
+               m.muestreo_estado = CASE WHEN r.estado = N'Inactivo' THEN N'Inactivo' ELSE N'Activo' END
+          FROM calidad.maestro_items m JOIN calidad.iso_referencias r ON r.maestro_id = m.id;
+        UPDATE calidad.maestro_items SET muestreo_estado = NULL
+          WHERE (origen = N'BASE' OR activa = 0) AND id NOT IN (SELECT maestro_id FROM calidad.iso_referencias WHERE maestro_id IS NOT NULL);
+        EXEC sp_rename 'calidad.iso_referencias', 'iso_referencias_antes_92';
+        COMMIT TRANSACTION;
+      `);
+      console.log('🔗 Referencias de Muestreo unidas a la tabla única en SQL Server (MIGRACIÓN #92).');
+    }
+  } catch (e) {
+    console.error('⚠️ Error uniendo las referencias de Muestreo en SQL Server (MIGRACIÓN #92):', e.message);
+  }
+
+  // MIGRACIÓN #95 en SQL Server (11/12/2026, pedido por Julio): Novedades de
+  // planta — la descripción y "Qué se hizo de inmediato" pasan de 300 a 1.000
+  // caracteres (en SQLite son TEXT y no tienen límite). Solo agranda las
+  // columnas: no cambia datos.
+  try {
+    const tNov = await db.get("SELECT OBJECT_ID('calidad.novedades', 'U') AS id");
+    if (tNov && tNov.id != null) {
+      for (const [col, nulo] of [['descripcion', 'NOT NULL'], ['accion_inmediata', 'NULL']]) {
+        const largo = await db.get(`SELECT COL_LENGTH('calidad.novedades', '${col}') AS largo`);
+        // COL_LENGTH devuelve bytes (2 por carácter en NVARCHAR); -1 = MAX.
+        if (largo && largo.largo != null && largo.largo !== -1 && largo.largo < 2000) {
+          await db.exec(`ALTER TABLE calidad.novedades ALTER COLUMN ${col} NVARCHAR(1000) ${nulo};`);
+        }
+      }
+    }
+  } catch (e) {
+    console.error('⚠️ Error en la MIGRACIÓN #95 de Novedades en SQL Server:', e.message);
+  }
+
+  // MIGRACIÓN #96 en SQL Server (ver la versión SQLite): prefijos del flujo de rechazos.
+  try {
+    await db.exec(`
+      IF OBJECT_ID('calidad.tablero_calidad_prefijos', 'U') IS NULL
+      BEGIN
+        CREATE TABLE calidad.tablero_calidad_prefijos (
+          prefijo NVARCHAR(10) NOT NULL PRIMARY KEY,
+          area NVARCHAR(60) NOT NULL,
+          color NVARCHAR(10) NOT NULL,
+          actualizado_en NVARCHAR(30) NULL,
+          actualizado_por NVARCHAR(200) NULL
+        );
+      END
+      IF OBJECT_ID('calidad.tablero_calidad_ajustes', 'U') IS NULL
+      BEGIN
+        CREATE TABLE calidad.tablero_calidad_ajustes (
+          clave NVARCHAR(60) NOT NULL PRIMARY KEY,
+          valor NVARCHAR(400) NULL,
+          actualizado_en NVARCHAR(30) NULL,
+          actualizado_por NVARCHAR(200) NULL
+        );
+      END
+    `);
+    const n96 = await db.get('SELECT COUNT(*) AS n FROM tablero_calidad_prefijos');
+    if (!n96 || !Number(n96.n)) {
+      const { PREFIJOS_POR_DEFECTO } = require('../utils/flujoRechazos');
+      for (const p of PREFIJOS_POR_DEFECTO) {
+        await db.run('INSERT INTO tablero_calidad_prefijos (prefijo, area, color, actualizado_en, actualizado_por) VALUES (?, ?, ?, ?, ?)', [p.prefijo, p.area, p.color, ahoraISO(), 'Sistema (MIGRACIÓN #96)']);
+      }
+    }
+  } catch (e) {
+    console.error('⚠️ Error en la MIGRACIÓN #96 del Tablero de calidad en SQL Server:', e.message);
+  }
+
+  // MIGRACIÓN #97 en SQL Server (ver la versión SQLite): datos del lote de
+  // Superficie/manual para el muestreo hecho desde Valores y Cableado.
+  try {
+    await db.exec(`
+      IF OBJECT_ID('calidad.valores_muestreo_lotes', 'U') IS NULL
+      BEGIN
+        CREATE TABLE calidad.valores_muestreo_lotes (
+          id_lote NVARCHAR(100) NOT NULL PRIMARY KEY,
+          referencia NVARCHAR(200) NOT NULL,
+          referencia_superficie NVARCHAR(200) NULL,
+          cantidad_lote INT NULL,
+          fecha_entrega NVARCHAR(30) NULL,
+          maquina NVARCHAR(100) NULL,
+          op NVARCHAR(100) NULL,
+          operario NVARCHAR(200) NULL,
+          origen NVARCHAR(20) NOT NULL DEFAULT N'Manual',
+          creado_por NVARCHAR(200) NULL,
+          creado_en NVARCHAR(30) NULL,
+          actualizado_por NVARCHAR(200) NULL,
+          actualizado_en NVARCHAR(30) NULL
+        );
+      END
+      IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'idx_valores_muestreo_lotes_ref' AND object_id = OBJECT_ID('calidad.valores_muestreo_lotes'))
+      BEGIN
+        CREATE INDEX idx_valores_muestreo_lotes_ref ON calidad.valores_muestreo_lotes(referencia);
+      END
+    `);
+  } catch (e) {
+    console.error('⚠️ Error en la MIGRACIÓN #97 de muestreo de Valores y Cableado en SQL Server:', e.message);
+  }
+
+  // MIGRACIÓN #98 en SQL Server (ver la versión SQLite): duración real del
+  // muestreo hecho desde Valores y Cableado.
+  try {
+    await db.exec(`IF COL_LENGTH('calidad.iso_muestreos', 'duracion_segundos') IS NULL ALTER TABLE calidad.iso_muestreos ADD duracion_segundos INT NULL;`);
+  } catch (e) {
+    console.error('⚠️ Error en la MIGRACIÓN #98 de duración de muestreos en SQL Server:', e.message);
+  }
+
+  // MIGRACIÓN #99 en SQL Server (ver la versión SQLite): foto de organización
+  // del circuito en la canasta en elec_config_cableado.
+  try {
+    await db.exec(`IF OBJECT_ID('calidad.elec_config_cableado', 'U') IS NOT NULL AND COL_LENGTH('calidad.elec_config_cableado', 'foto_organizacion') IS NULL ALTER TABLE calidad.elec_config_cableado ADD foto_organizacion NVARCHAR(260) NULL;`);
+  } catch (e) {
+    console.error('Error en la MIGRACION #99 de foto de organizacion en SQL Server:', e.message);
+  }
+
   const nuevos78 = await permisosValores78SonNuevos(db);
   const nuevo89 = await permisoVerObservacion89EsNuevo(db);
+  const nuevo93 = await permisoVerTodasNovedades93EsNuevo(db);
+  const nuevo97 = await permisoMuestrearValores97EsNuevo(db);
+  const nuevo99 = await permisoFotoOrganizacion99EsNuevo(db);
   for (const p of PERMISOS_DISPONIBLES) {
     await db.run('INSERT OR IGNORE INTO permisos (codigo, descripcion) VALUES (?, ?)', [p.codigo, p.descripcion]);
   }
   await db.run("INSERT OR IGNORE INTO roles (nombre, descripcion, es_sistema) VALUES ('admin', 'Administrador total', 1)");
-  await db.run("INSERT OR IGNORE INTO roles (nombre, descripcion, es_sistema) VALUES ('inspector', 'Inspector de calidad', 1)");
-  await db.run("INSERT OR IGNORE INTO roles (nombre, descripcion, es_sistema) VALUES ('operario', 'Operario de planta', 1)");
+  // MIGRACIÓN #94: 'inspector' y 'operario' ya no se crean.
   for (const r of ROLES_POR_DEFECTO) {
     const rolRow = await db.get('SELECT id FROM roles WHERE nombre = ?', [r.nombre]);
     if (!rolRow) continue;
@@ -1535,19 +1977,22 @@ async function inicializarSqlServer() {
   if (nuevos78) await repartirPermisosValores78(db);
   // MIGRACIÓN #89: ver repartirPermisoVerObservacion89() más arriba.
   if (nuevo89) await repartirPermisoVerObservacion89(db, false);
+  // MIGRACIÓN #93: ver repartirPermisoVerTodasNovedades93() más arriba.
+  if (nuevo93) await repartirPermisoVerTodasNovedades93(db, false);
+  // MIGRACIÓN #97: ver repartirPermisoMuestrearValores97() más arriba.
+  if (nuevo97) await repartirPermisoMuestrearValores97(db, false);
+  // MIGRACIÓN #99: ver repartirPermisoFotoOrganizacion99() más arriba.
+  if (nuevo99) await repartirPermisoFotoOrganizacion99(db, false);
+  // MIGRACIÓN #94: ver eliminarRolesInspectorOperario94() más arriba.
+  await eliminarRolesInspectorOperario94(db, false);
 
   const count = await db.get('SELECT COUNT(*) as total FROM usuarios');
   if (count.total === 0) {
     const adminRol = await db.get("SELECT id FROM roles WHERE nombre = 'admin'");
-    const inspRol = await db.get("SELECT id FROM roles WHERE nombre = 'inspector'");
-    const opRol = await db.get("SELECT id FROM roles WHERE nombre = 'operario'");
     await db.run('INSERT INTO usuarios (nombre, usuario, contrasena, rol_id, created_at, debe_cambiar_contrasena) VALUES (?, ?, ?, ?, ?, 1)',
       ['Administrador', 'admin', await bcrypt.hash('admin123', SALT_ROUNDS), adminRol.id, ahoraISO()]);
-    await db.run('INSERT INTO usuarios (nombre, usuario, contrasena, rol_id, created_at, debe_cambiar_contrasena) VALUES (?, ?, ?, ?, ?, 1)',
-      ['Inspector Calidad', 'inspector', await bcrypt.hash('inspector123', SALT_ROUNDS), inspRol.id, ahoraISO()]);
-    await db.run('INSERT INTO usuarios (nombre, usuario, contrasena, rol_id, created_at, debe_cambiar_contrasena) VALUES (?, ?, ?, ?, ?, 1)',
-      ['Operario Planta', 'operario', await bcrypt.hash('operario123', SALT_ROUNDS), opRol.id, ahoraISO()]);
-    console.log('👤 Usuarios iniciales creados (deben cambiar la contraseña al primer ingreso).');
+    // MIGRACIÓN #94: solo el administrador (ya no hay roles inspector/operario).
+    console.log('👤 Usuario inicial admin creado (debe cambiar la contraseña al primer ingreso).');
   }
 
   await migrarContrasenasAntiguas();
@@ -1571,8 +2016,17 @@ async function inicializarBaseDatos() {
   });
   db.configure('busyTimeout', 5000);
   await db.run('PRAGMA journal_mode = WAL;');
+  // Rendimiento (Fase 1, auditoría 10/12/2026): la base vive en la unidad de
+  // red (P:), donde cada fsync es caro. Con WAL, synchronous=NORMAL sigue
+  // protegiendo la base de corrupción ante un cierre de la app; solo podría
+  // perderse la última transacción si se corta la energía del equipo en ese
+  // instante (antes, con FULL, se esperaba el disco en cada guardado).
+  // cache_size negativo = KB de memoria: 32 MB en vez de los 2 MB por
+  // defecto, para no releer por red las mismas páginas.
+  await db.run('PRAGMA synchronous = NORMAL;');
+  await db.run('PRAGMA cache_size = -32768;');
   await db.run('PRAGMA foreign_keys = ON;');
-  console.log('📦 Conexión a SQLite establecida (WAL mode, busyTimeout=5000ms, FK=ON).');
+  console.log('📦 Conexión a SQLite establecida (WAL mode, synchronous=NORMAL, cache=32MB, busyTimeout=5000ms, FK=ON).');
   setDb(db);
 
   // MIGRACIÓN #63 (24/11/2026): el módulo Reportes (Comunicados, Problemas y
@@ -1585,6 +2039,20 @@ async function inicializarBaseDatos() {
   // 'produccion'): las migraciones viejas de sus tablas (#20, #21, #22, #44
   // y #44b) se saltan para no volver a crearlas.
   const produccionEliminado = !!(await db.get("SELECT 1 AS si FROM modulos_eliminados WHERE nombre = 'produccion'"));
+  // MIGRACIÓN #92 (09/12/2026): marca 'iso_referencias' = las referencias de
+  // Muestreo ya viven en la tabla única (maestro_items) y iso_referencias
+  // quedó como iso_referencias_antes_92. Con la marca, lo que creaba o
+  // cambiaba iso_referencias (tabla base, #41 y #58) se salta.
+  const isoReferenciasUnidas = !!(await db.get("SELECT 1 AS si FROM modulos_eliminados WHERE nombre = 'iso_referencias'"));
+  if (!isoReferenciasUnidas) {
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS iso_referencias (
+        nombre TEXT PRIMARY KEY,
+        tipo_producto TEXT NOT NULL,
+        estado TEXT DEFAULT 'Activo'
+      );
+    `);
+  }
 
   await db.exec(`
     CREATE TABLE IF NOT EXISTS roles (
@@ -1786,11 +2254,8 @@ async function inicializarBaseDatos() {
      -- copian aparte con scripts/migrar_iso2859.js (no aquí), porque ese es
      -- un paso de una sola vez con su propio archivo fuente, no algo que
      -- deba correr en cada arranque del servidor.
-     CREATE TABLE IF NOT EXISTS iso_referencias (
-       nombre TEXT PRIMARY KEY,
-       tipo_producto TEXT NOT NULL,
-       estado TEXT DEFAULT 'Activo'
-     );
+     -- iso_referencias: desde la MIGRACIÓN #92 se crea más arriba solo si
+     -- todavía no se unió a la tabla única (ver isoReferenciasUnidas).
      CREATE TABLE IF NOT EXISTS iso_planes_muestreo (
        producto TEXT PRIMARY KEY,
        nivel_inspeccion TEXT NOT NULL,
@@ -1975,14 +2440,16 @@ async function inicializarBaseDatos() {
   // Insertar catálogo de permisos (antes se mira si los de la MIGRACIÓN #78 son nuevos)
   const nuevos78 = await permisosValores78SonNuevos(db);
   const nuevo89 = await permisoVerObservacion89EsNuevo(db);
+  const nuevo93 = await permisoVerTodasNovedades93EsNuevo(db);
+  const nuevo97 = await permisoMuestrearValores97EsNuevo(db);
+  const nuevo99 = await permisoFotoOrganizacion99EsNuevo(db);
   for (const p of PERMISOS_DISPONIBLES) {
     await db.run('INSERT OR IGNORE INTO permisos (codigo, descripcion) VALUES (?, ?)', [p.codigo, p.descripcion]);
   }
 
   // Crear roles por defecto si no existen
   await db.run("INSERT OR IGNORE INTO roles (nombre, descripcion, es_sistema) VALUES ('admin', 'Administrador total', 1)");
-  await db.run("INSERT OR IGNORE INTO roles (nombre, descripcion, es_sistema) VALUES ('inspector', 'Inspector de calidad', 1)");
-  await db.run("INSERT OR IGNORE INTO roles (nombre, descripcion, es_sistema) VALUES ('operario', 'Operario de planta', 1)");
+  // MIGRACIÓN #94: 'inspector' y 'operario' ya no se crean.
 
   // Asignar permisos a roles por defecto
   const rolesDefault = ROLES_POR_DEFECTO;
@@ -2002,6 +2469,14 @@ async function inicializarBaseDatos() {
   if (nuevos78) await repartirPermisosValores78(db);
   // MIGRACIÓN #89: ver repartirPermisoVerObservacion89() más arriba.
   if (nuevo89) await repartirPermisoVerObservacion89(db, true);
+  // MIGRACIÓN #93: ver repartirPermisoVerTodasNovedades93() más arriba.
+  if (nuevo93) await repartirPermisoVerTodasNovedades93(db, true);
+  // MIGRACIÓN #97: ver repartirPermisoMuestrearValores97() más arriba.
+  if (nuevo97) await repartirPermisoMuestrearValores97(db, true);
+  // MIGRACIÓN #99: ver repartirPermisoFotoOrganizacion99() más arriba.
+  if (nuevo99) await repartirPermisoFotoOrganizacion99(db, true);
+  // MIGRACIÓN #94: ver eliminarRolesInspectorOperario94() más arriba.
+  await eliminarRolesInspectorOperario94(db, true);
 
   // MIGRACIÓN #5: limpiar códigos de permiso obsoletos ('metrologia.crear',
   // 'metrologia.editar', 'metrologia.medir'). Eran de una versión anterior
@@ -3528,7 +4003,8 @@ async function inicializarBaseDatos() {
   // referencias tienen su tipo_producto cubierto por un plan de muestreo
   // -- cero huérfanas. Mismo motivo y mismo método que la MIGRACIÓN #40
   // (rebuild completo, SQLite no soporta agregar FK con ALTER TABLE).
-  try {
+  // (MIGRACIÓN #92: se salta cuando iso_referencias ya se unió a la tabla única.)
+  if (!isoReferenciasUnidas) try {
     const fksIsoReferencias = await db.all('PRAGMA foreign_key_list(iso_referencias)');
     const yaConectada = fksIsoReferencias.some(fk => fk.table === 'iso_planes_muestreo');
     if (!yaConectada) {
@@ -3983,21 +4459,26 @@ async function inicializarBaseDatos() {
   //     columnas del formato de Julio), para que el historial no cambie si
   //     después se cambia el plan.
   try {
+    // MIGRACIÓN #92: lo de iso_referencias se salta si ya se unió a la tabla única.
+    if (!isoReferenciasUnidas) {
     const colsRef = (await db.all('PRAGMA table_info(iso_referencias)')).map(c => c.name);
     if (!colsRef.includes('tipo_inspeccion')) await db.exec("ALTER TABLE iso_referencias ADD COLUMN tipo_inspeccion TEXT DEFAULT 'Normal'");
     if (!colsRef.includes('en_maestro')) await db.exec('ALTER TABLE iso_referencias ADD COLUMN en_maestro INTEGER DEFAULT 0');
     if (!colsRef.includes('descripcion')) await db.exec('ALTER TABLE iso_referencias ADD COLUMN descripcion TEXT');
+    }
     await db.run("INSERT OR IGNORE INTO iso_planes_muestreo (producto, nivel_inspeccion, nca_mayores, nca_menores, nca_criticos) VALUES ('General', 'II', 1.0, 2.5, 0)");
     await db.run(`UPDATE iso_planes_muestreo SET nivel_inspeccion = 'II', nca_criticos = 0, nca_mayores = 1.0, nca_menores = 2.5
                   WHERE nca_criticos = 0.5 AND nca_mayores = 2 AND nca_menores = 5`);
     // Tipo de inspección actual de cada referencia: el del lote más reciente
     // (antes vivía solo en los lotes).
+    if (!isoReferenciasUnidas) {
     await db.run(`UPDATE iso_referencias SET tipo_inspeccion = (
         SELECT l.plan_actual FROM iso_lotes l WHERE l.referencia = iso_referencias.nombre ORDER BY l.fecha_creacion DESC LIMIT 1)
       WHERE (tipo_inspeccion IS NULL OR tipo_inspeccion = 'Normal')
         AND EXISTS (SELECT 1 FROM iso_lotes l WHERE l.referencia = iso_referencias.nombre AND l.plan_actual IN ('Reforzada', 'Reducida'))`);
     await db.run("UPDATE iso_referencias SET tipo_inspeccion = 'Normal' WHERE tipo_inspeccion IS NULL");
     await db.exec('CREATE INDEX IF NOT EXISTS idx_iso_referencias_maestro ON iso_referencias(en_maestro)');
+    }
 
     const colsMue = (await db.all('PRAGMA table_info(iso_muestreos)')).map(c => c.name);
     const nuevas = [
@@ -4992,20 +5473,195 @@ async function inicializarBaseDatos() {
     console.error('⚠️ Error en la MIGRACIÓN #90 del Tablero de calidad:', e.message);
   }
 
+  // MIGRACIÓN #91 (09/12/2026, pedido por Julio): Salidas no conformes —
+  // reclamo a proveedor. Una SNC puede ser de origen Interno (como siempre)
+  // o Proveedor; para Proveedor el análisis y la acción los hace el
+  // proveedor, y Calidad registra su respuesta y verifica si fue eficaz.
+  //   - snc.origen ('Interno' / 'Proveedor'; vacío = Interno), proveedor,
+  //     oc_factura, lote_proveedor, fecha_recibo, iso_lote_id (lote de
+  //     Muestreos ISO 2859-1 desde el que se creó), reclamo_enviado (fecha
+  //     en que se envió), reclamo_limite (fecha límite de respuesta; por
+  //     defecto 15 días) y reclamo_enviado_por.
+  //   - snc_reclamo_respuestas: cada respuesta del proveedor (causa, acción,
+  //     fecha de la acción, documento adjunto) con su verificación de
+  //     eficacia. Si una sale "No eficaz", el proveedor debe responder otra vez.
+  // Solo agrega columnas y una tabla: no cambia ni borra datos (las SNC que
+  // ya existen quedan como Interno).
+  try {
+    const colsSnc = (await db.all('PRAGMA table_info(snc)')).map(c => c.name);
+    if (colsSnc.length) {
+      for (const col of ['origen', 'proveedor', 'oc_factura', 'lote_proveedor', 'fecha_recibo', 'iso_lote_id', 'reclamo_enviado', 'reclamo_limite', 'reclamo_enviado_por']) {
+        if (!colsSnc.includes(col)) {
+          await db.exec(`ALTER TABLE snc ADD COLUMN ${col} TEXT;`);
+          console.log(`➕ Columna ${col} agregada a snc (MIGRACIÓN #91)`);
+        }
+      }
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS snc_reclamo_respuestas (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          snc_id INTEGER NOT NULL REFERENCES snc(id),
+          fecha_respuesta TEXT,
+          causa TEXT,
+          accion TEXT,
+          fecha_accion TEXT,
+          archivo TEXT,
+          nombre_original TEXT,
+          registrado_por_id INTEGER,
+          registrado_por_nombre TEXT,
+          creado_en TEXT,
+          verif_fecha TEXT,
+          verif_resultado TEXT,
+          verif_eficaz TEXT,
+          verif_usuario_nombre TEXT,
+          verif_en TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_snc_reclamo_resp_snc ON snc_reclamo_respuestas(snc_id);
+        CREATE INDEX IF NOT EXISTS idx_snc_iso_lote ON snc(iso_lote_id);
+      `);
+    }
+  } catch (e) {
+    console.error('⚠️ Error en la MIGRACIÓN #91 de Salidas no conformes:', e.message);
+  }
+
+  // MIGRACIÓN #92 (09/12/2026, pedido por Julio): una sola tabla de
+  // referencias. Lo que solo vivía en iso_referencias (plan de muestreo =
+  // tipo de producto, tipo de inspección Normal/Reforzada/Reducida y si la
+  // referencia se ofrece en Muestreo) pasa a la tabla única (maestro_items):
+  //   - maestro_items.plan_muestreo (plan de iso_planes_muestreo; 'General'
+  //     por defecto), tipo_inspeccion ('Normal' por defecto) y
+  //     muestreo_estado ('Activo' se ofrece en Muestreo, 'Inactivo' no,
+  //     vacío = no participa: bases e inactivas que nunca estuvieron).
+  //   - Cada referencia ISO se pasa a su fila de la tabla única (por
+  //     maestro_id o, si no lo tiene, por la referencia). Si no existe en la
+  //     tabla única se crea como pendiente inactiva, para no perder su plan.
+  //   - iso_lotes se recrea sin la llave hacia iso_referencias (los lotes y
+  //     su historial no cambian: la referencia sigue escrita en el lote).
+  //   - iso_referencias se renombra a iso_referencias_antes_92 (ninguna
+  //     pantalla la usa; se borra en un paso aparte cuando Julio confirme) y
+  //     queda la marca 'iso_referencias' en modulos_eliminados para que las
+  //     migraciones viejas no la vuelvan a crear.
+  // Antes deja una copia completa de la base en db/respaldos; sin copia no
+  // se cambia nada. Todo va en una transacción: o queda todo o nada.
+  if (!isoReferenciasUnidas) {
+    try {
+      const existeIso92 = await db.get("SELECT name FROM sqlite_master WHERE type='table' AND name='iso_referencias'");
+      if (existeIso92) {
+        const carpetaRespaldos = path.join(__dirname, 'respaldos');
+        if (!fs.existsSync(carpetaRespaldos)) fs.mkdirSync(carpetaRespaldos);
+        const destino = path.join(carpetaRespaldos, `antes_migracion92_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.db`);
+        try {
+          await db.run('VACUUM INTO ?', [destino]);
+          console.log('💾 Respaldo antes de la MIGRACIÓN #92: ' + destino);
+        } catch (e) {
+          throw new Error('No se pudo hacer el respaldo antes de unir las referencias: ' + e.message);
+        }
+        const r = await unirReferenciasIso92(db);
+        console.log(`🔗 Referencias de Muestreo unidas a la tabla única (MIGRACIÓN #92): ${r.pasadas} con su plan${r.creadas.length ? `, ${r.creadas.length} creada(s) como pendiente inactiva (${r.creadas.slice(0, 10).join(', ')}${r.creadas.length > 10 ? '...' : ''})` : ''}${r.repetidas ? `, ${r.repetidas} repetida(s) con la misma referencia (se dejó la de nombre igual)` : ''}${r.lotesSinReferencia ? `, ${r.lotesSinReferencia} lote(s) con una referencia que no está en la tabla única (se conservan)` : ''}. La tabla vieja quedó como iso_referencias_antes_92.`);
+      } else {
+        await db.run("INSERT OR IGNORE INTO modulos_eliminados (nombre) VALUES ('iso_referencias')");
+      }
+    } catch (e) {
+      console.error('⚠️ Error uniendo las referencias de Muestreo a la tabla única (MIGRACIÓN #92). No se cambió nada:', e.message);
+    }
+  }
+
+  // MIGRACIÓN #96 (14/12/2026, pedido por Julio): Tablero de calidad — mapa
+  // de flujo de rechazos. Tabla editable de prefijos del motivo -> área
+  // origen y color (tablero_calidad_prefijos) y ajustes del tablero
+  // (tablero_calidad_ajustes: umbral de "Otros"). Solo crea tablas; la
+  // primera vez se cargan los prefijos que dio Julio (utils/flujoRechazos.js).
+  try {
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS tablero_calidad_prefijos (
+        prefijo TEXT PRIMARY KEY,
+        area TEXT NOT NULL,
+        color TEXT NOT NULL,
+        actualizado_en TEXT,
+        actualizado_por TEXT
+      );
+      CREATE TABLE IF NOT EXISTS tablero_calidad_ajustes (
+        clave TEXT PRIMARY KEY,
+        valor TEXT,
+        actualizado_en TEXT,
+        actualizado_por TEXT
+      );
+    `);
+    const n96 = await db.get('SELECT COUNT(*) AS n FROM tablero_calidad_prefijos');
+    if (!n96 || !Number(n96.n)) {
+      const { PREFIJOS_POR_DEFECTO } = require('../utils/flujoRechazos');
+      for (const p of PREFIJOS_POR_DEFECTO) {
+        await db.run('INSERT OR IGNORE INTO tablero_calidad_prefijos (prefijo, area, color, actualizado_en, actualizado_por) VALUES (?, ?, ?, ?, ?)', [p.prefijo, p.area, p.color, ahoraISO(), 'Sistema (MIGRACIÓN #96)']);
+      }
+      console.log(`➕ Tablero de calidad: ${PREFIJOS_POR_DEFECTO.length} prefijos del flujo de rechazos cargados (MIGRACIÓN #96).`);
+    }
+  } catch (e) {
+    console.error('⚠️ Error en la MIGRACIÓN #96 del Tablero de calidad:', e.message);
+  }
+
+  // MIGRACIÓN #97 (14/12/2026, pedido por Julio): muestreo ISO desde la
+  // ficha de Valores y Cableado. Guarda los datos del lote que vienen del
+  // archivo de Superficie (fecha, línea/máquina, OP, operario) o del
+  // registro manual, porque iso_lotes solo tiene referencia, cantidad y
+  // máquina. La fila del muestreo en sí vive en iso_muestreos (mismas tablas
+  // del módulo ISO), así el registro se ve también desde Muestreos ISO.
+  try {
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS valores_muestreo_lotes (
+        id_lote TEXT PRIMARY KEY,
+        referencia TEXT NOT NULL,
+        referencia_superficie TEXT,
+        cantidad_lote INTEGER,
+        fecha_entrega TEXT,
+        maquina TEXT,
+        op TEXT,
+        operario TEXT,
+        origen TEXT NOT NULL DEFAULT 'Manual',
+        creado_por TEXT,
+        creado_en TEXT,
+        actualizado_por TEXT,
+        actualizado_en TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_valores_muestreo_lotes_ref ON valores_muestreo_lotes(referencia);
+    `);
+  } catch (e) {
+    console.error('⚠️ Error en la MIGRACIÓN #97 de muestreo de Valores y Cableado:', e.message);
+  }
+
+  // MIGRACIÓN #98 (15/12/2026, pedido por Julio): duración real del muestreo
+  // desde Valores y Cableado. Se guarda en iso_muestreos (columna nullable,
+  // los muestreos viejos y los de otros módulos quedan en NULL).
+  try {
+    const colsM98 = await db.all('PRAGMA table_info(iso_muestreos)');
+    if (!colsM98.map(c => c.name).includes('duracion_segundos')) {
+      await db.run('ALTER TABLE iso_muestreos ADD COLUMN duracion_segundos INTEGER');
+      console.log('➕ Columna duracion_segundos agregada a iso_muestreos (MIGRACIÓN #98)');
+    }
+  } catch (e) {
+    console.error('⚠️ Error en la MIGRACIÓN #98 de duración de muestreos:', e.message);
+  }
+
+  // MIGRACIÓN #99 (15/12/2026, pedido por Julio): nombre del archivo de la
+  // foto de "organización del circuito en la canasta" por versión. Nullable:
+  // las versiones que no tengan foto quedan en NULL.
+  try {
+    const colsM99 = await db.all('PRAGMA table_info(elec_config_cableado)');
+    if (!colsM99.map(c => c.name).includes('foto_organizacion')) {
+      await db.run('ALTER TABLE elec_config_cableado ADD COLUMN foto_organizacion TEXT');
+      console.log('Columna foto_organizacion agregada a elec_config_cableado (MIGRACION #99)');
+    }
+  } catch (e) {
+    console.error('Error en la MIGRACION #99 de foto de organizacion en canasta:', e.message);
+  }
+
   // Usuarios por defecto si está vacío
   const count = await db.get('SELECT COUNT(*) as total FROM usuarios');
   if (count.total === 0) {
     const adminRol = await db.get("SELECT id FROM roles WHERE nombre = 'admin'");
-    const inspRol = await db.get("SELECT id FROM roles WHERE nombre = 'inspector'");
-    const opRol = await db.get("SELECT id FROM roles WHERE nombre = 'operario'");
 
     await db.run('INSERT INTO usuarios (nombre, usuario, contrasena, rol_id, created_at, debe_cambiar_contrasena) VALUES (?, ?, ?, ?, ?, 1)',
       ['Administrador', 'admin', await bcrypt.hash('admin123', SALT_ROUNDS), adminRol.id, ahoraISO()]);
-    await db.run('INSERT INTO usuarios (nombre, usuario, contrasena, rol_id, created_at, debe_cambiar_contrasena) VALUES (?, ?, ?, ?, ?, 1)',
-      ['Inspector Calidad', 'inspector', await bcrypt.hash('inspector123', SALT_ROUNDS), inspRol.id, ahoraISO()]);
-    await db.run('INSERT INTO usuarios (nombre, usuario, contrasena, rol_id, created_at, debe_cambiar_contrasena) VALUES (?, ?, ?, ?, ?, 1)',
-      ['Operario Planta', 'operario', await bcrypt.hash('operario123', SALT_ROUNDS), opRol.id, ahoraISO()]);
-    console.log('👤 Usuarios iniciales creados (deben cambiar la contraseña al primer ingreso).');
+    // MIGRACIÓN #94: solo el administrador (ya no hay roles inspector/operario).
+    console.log('👤 Usuario inicial admin creado (debe cambiar la contraseña al primer ingreso).');
   }
 
   await migrarContrasenasAntiguas();

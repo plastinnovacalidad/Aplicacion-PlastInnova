@@ -24,6 +24,10 @@ const router = express.Router();
 //                         reportó él mismo mientras sigan abiertas.
 //   novedades.gestion  -> además verificar (cerrar), reabrir, editar
 //                         cualquiera y eliminar.
+//   novedades.ver_todas -> (10/12/2026, MIGRACIÓN #93) ver las novedades de
+//                         todos. Sin él (y sin gestion), la lista, el Análisis
+//                         y el detalle muestran solo las que la persona
+//                         reportó; una ajena responde "no encontrada".
 // El seguimiento es solo en la app: WhatsApp solo se usa para compartir el
 // mensaje desde el celular de quien reporta (no por el bot).
 const PERMISOS_MODULO = ['novedades.reportar', 'novedades.gestion'];
@@ -31,7 +35,9 @@ const puedeEntrar = requerirPermisoAlternativo(PERMISOS_MODULO);
 const CARPETA_FOTOS = path.join(EVIDENCIAS_DIR, 'novedades');
 const MIMES_FOTO = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp'];
 const MAX_FOTOS_POR_MOMENTO = 4;
-const MAX_DESCRIPCION = 300;
+// 11/12/2026 (pedido por Julio): 1.000 caracteres (antes 300) para la
+// descripción y para "Qué se hizo de inmediato".
+const MAX_DESCRIPCION = 1000;
 
 // Imagen de cada novedad (MIGRACIÓN #75, 02/12/2026, pedido por Julio): el
 // celular arma una imagen "solo texto" (la misma que se comparte por
@@ -94,6 +100,9 @@ async function imagenAEliminados(nombre) {
 
 const esGestion = (u) => tienePermiso(u.rol_id, 'novedades.gestion');
 const esQuienReporto = (n, u) => Number(n.reportado_por) === Number(u.id);
+// MIGRACIÓN #93: quién ve todas; los demás, solo las que reportaron.
+const veTodas = (u) => esGestion(u) || tienePermiso(u.rol_id, 'novedades.ver_todas');
+const soloDe = (u) => (veTodas(u) ? null : Number(u.id));
 // 01/12/2026 (pedido por Julio): Novedades queda como REGISTRO. Se quitaron
 // corregir / verificar / reabrir; quien la reportó puede editarla siempre y
 // Gestión edita cualquiera y elimina. El seguimiento va por "Pasar a SNC".
@@ -110,7 +119,8 @@ async function cargar(req, res) {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id)) { res.status(400).json({ error: 'Id inválido' }); return null; }
   const n = await nov.buscarNovedad(id);
-  if (!n) { res.status(404).json({ error: 'Novedad no encontrada' }); return null; }
+  // MIGRACIÓN #93: una novedad ajena, sin 'Ver todas', es como si no existiera.
+  if (!n || (!veTodas(req.usuario) && !esQuienReporto(n, req.usuario))) { res.status(404).json({ error: 'Novedad no encontrada' }); return null; }
   return n;
 }
 
@@ -184,6 +194,7 @@ router.get('/novedades/catalogos', validarToken, puedeEntrar, asyncHandler(async
     usuario: { id: req.usuario.id, nombre: req.usuario.nombre },
     diasRepeticion: nov.DIAS_REPETICION,
     puedePasarSnc: tienePermiso(req.usuario.rol_id, 'snc.registrar'),
+    soloLasSuyas: !veTodas(req.usuario),
   });
 }));
 
@@ -204,6 +215,7 @@ router.get('/novedades', validarToken, puedeEntrar, asyncHandler(async (req, res
     referencia: String(req.query.referencia || '').trim().slice(0, 100) || null,
     defectoCodigo: String(req.query.defecto_codigo || '').trim().slice(0, 60) || null,
     defectoTexto: String(req.query.defecto_texto || '').trim().slice(0, 300) || null,
+    reportadoPor: soloDe(req.usuario),
   });
   res.json({ novedades: lista });
 }));
@@ -218,6 +230,7 @@ router.get('/novedades/estadisticas', validarToken, puedeEntrar, asyncHandler(as
     hasta: fv(req.query.hasta),
     tipo: nov.TIPOS.includes(req.query.tipo) ? req.query.tipo : null,
     areaId: Number.isInteger(areaId) ? areaId : null,
+    reportadoPor: soloDe(req.usuario),
   }));
 }));
 
@@ -370,7 +383,9 @@ router.post('/novedades/:id/imagen', validarToken, puedeEntrar, upload.single('i
     // guardó (02/12/2026). El botón "Enviar a mi WhatsApp" sube sin enviar.
     let whatsapp = null;
     if (req.query.enviar === '1') {
-      whatsapp = await whatsappUsuario.enviarEnSegundoPlano(req.usuario, { ruta: path.join(dir, nombre) }, pieDeNovedad(n), `Novedad #${n.id}`);
+      // Primero la imagen del reporte (con el pie) y luego las fotos adjuntas.
+      const archivos = [{ ruta: path.join(dir, nombre) }, ...(await imagenesAdjuntas(n.id))];
+      whatsapp = await whatsappUsuario.enviarEnSegundoPlano(req.usuario, archivos, pieDeNovedad(n), `Novedad #${n.id}`);
     }
     res.json({ nombre, whatsapp });
   } catch (e) {
@@ -388,6 +403,19 @@ router.post('/novedades/:id/imagen', validarToken, puedeEntrar, upload.single('i
 // "REFERENCIA - PROBLEMA" al teléfono del usuario (Gestión -> Usuarios):
 // solo al guardar (ver /imagen?enviar=1) y con "Enviar a mi WhatsApp". Llega
 // sin abrir WhatsApp en la tablet, aunque la app esté en http://.
+// 11/12/2026 (pedido por Julio): además de la imagen del texto, se mandan las
+// fotos que se adjuntaron a la novedad.
+async function imagenesAdjuntas(novedadId) {
+  try {
+    const fotos = await nov.fotosDeNovedad(novedadId, 'antes');
+    return fotos
+      .map(f => ({ ruta: path.join(CARPETA_FOTOS, f.archivo) }))
+      .filter(a => fs.existsSync(a.ruta));
+  } catch (e) {
+    console.error('⚠️ No se pudieron leer las fotos de la novedad', novedadId, e.message);
+    return [];
+  }
+}
 function pieDeNovedad(n) {
   const quien = String(n.referencia || '').trim() || `Novedad #${n.id}`;
   let problema = '';
@@ -408,7 +436,9 @@ router.post('/novedades/:id/whatsapp', validarToken, puedeEntrar, asyncHandler(a
   if (!n.img_nombre) return res.status(409).json({ error: 'La novedad todavía no tiene imagen', sinImagen: true });
   const ruta = path.join(CARPETA_IMAGENES, path.basename(n.img_nombre));
   if (!fs.existsSync(ruta)) return res.status(409).json({ error: 'No se encontró la imagen en la carpeta 8.No conformidades', sinImagen: true });
-  const r = await whatsappUsuario.enviarAhora(req.usuario, { ruta }, pieDeNovedad(n));
+  // Primero la imagen del reporte (con el pie) y luego las fotos adjuntas.
+  const archivos = [{ ruta }, ...(await imagenesAdjuntas(n.id))];
+  const r = await whatsappUsuario.enviarAhora(req.usuario, archivos, pieDeNovedad(n));
   if (!r.enviado) return res.status(r.sinTelefono ? 400 : 503).json({ error: r.motivo || 'No se pudo enviar por WhatsApp' });
   console.log(`📲 Novedad #${n.id} enviada por WhatsApp a ${req.usuario.nombre}.`);
   res.json({ success: true });

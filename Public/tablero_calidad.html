@@ -18,9 +18,8 @@
   <!-- Tablero de calidad (09/12/2026, pedido por Julio): cruce de Productos
        no conformes con Producción. Pestañas: Resumen (inicio estilo Power BI,
        09/12/2026), Por área y línea, Por color,
-       Motivos y tendencia, Ranking (09/12/2026), Garantías (09/12/2026,
-       garantías aprobadas) y Lotes (F1, F2, F3,
-       Inyección y Cableado). Solo lectura, salvo las metas de % no conforme
+       Motivos y tendencia, Ranking (09/12/2026) y Lotes (F1, F2, F3,
+       Inyección y Cableado) y Flujo de rechazos (14/12/2026, js/tablero_calidad/flujo.js). Las garantías aprobadas solo van en un cuadro del Resumen (pestaña quitada el 14/12/2026). Solo lectura, salvo las metas de % no conforme
        (botón "Metas", permiso tablero_calidad.metas, MIGRACIÓN #90). Lógica en js/tablero_calidad/app.js; backend en
        routes/tableroCalidad.js y utils/tableroCalidad.js. -->
 
@@ -93,7 +92,7 @@
           <button type="button" role="tab" class="pn-tab" data-tab="color"><i class="fa-solid fa-palette"></i> Por color</button>
           <button type="button" role="tab" class="pn-tab" data-tab="motivos"><i class="fa-solid fa-chart-line"></i> Motivos y tendencia</button>
           <button type="button" role="tab" class="pn-tab" data-tab="ranking"><i class="fa-solid fa-ranking-star"></i> Ranking</button>
-          <button type="button" role="tab" class="pn-tab" data-tab="garantias"><i class="fa-solid fa-shield-halved"></i> Garantías</button>
+          <button type="button" role="tab" class="pn-tab" data-tab="flujo"><i class="fa-solid fa-diagram-project"></i> Flujo de rechazos</button>
           <button type="button" role="tab" class="pn-tab" data-tab="lotes"><i class="fa-solid fa-boxes-stacked"></i> Lotes</button>
         </div>
       </div>
@@ -134,6 +133,8 @@
   <div class="lt-toast" id="tcToast" role="status" aria-live="polite"></div>
 
   <script src="js/comun.js"></script>
+  <script src="js/tablero_calidad/flujo.js"></script>
   <script src="js/tablero_calidad/app.js"></script>
+<script src="js/salidaSegura.js"></script>
 </body>
 </html>

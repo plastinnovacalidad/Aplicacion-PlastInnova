@@ -122,16 +122,20 @@
       id: 'nov', area: 'planta', nombre: 'Novedades de planta', icono: 'fa-solid fa-binoculars',
       perms: [
         { codigo: 'novedades.reportar', titulo: 'Reportar novedades', para: 'quien hace la ronda en planta.',
-          vera: ['Novedades en su inicio', 'Todas las novedades y la pestaña Análisis'], hace: ['Reportar hallazgos con foto', 'Editar las que él reportó', 'Compartir por WhatsApp'],
+          vera: ['Novedades en su inicio', 'Las novedades que él reportó y su Análisis (todas, si además tiene "Ver todas")'], hace: ['Reportar hallazgos con foto', 'Editar las que él reportó', 'Compartir por WhatsApp'],
           nopuede: ['editar las de otros', 'eliminar'] },
+        // 10/12/2026 (MIGRACIÓN #93): ver las de todos.
+        { codigo: 'novedades.ver_todas', titulo: 'Ver todas las novedades', para: 'supervisores y Calidad, que siguen lo que reportan todos.',
+          vera: ['Las novedades de todas las personas', 'El Análisis con todas las novedades'], hace: ['Consultar las novedades de otros'], nopuede: ['editar ni eliminar las de otros (eso es "Editar y eliminar cualquiera")'],
+          nota: 'Sin este permiso, quien reporta ve solo lo que él reportó.' },
         { codigo: 'novedades.gestion', titulo: 'Editar y eliminar cualquiera', para: 'solo quien administra el módulo.',
           vera: ['Todo el módulo'], hace: ['Reportar', 'Editar cualquier novedad', 'Eliminar novedades'], aviso: 'Puede cambiar y borrar novedades de otras personas.' }
       ],
-      presets: [['Ronda de planta', ['novedades.reportar']], ['Administrador', ['novedades.reportar', 'novedades.gestion']]],
+      presets: [['Ronda de planta', ['novedades.reportar']], ['Supervisor', ['novedades.reportar', 'novedades.ver_todas']], ['Administrador', ['novedades.reportar', 'novedades.ver_todas', 'novedades.gestion']]],
       acceso: o => t(o, 'novedades.reportar', 'novedades.gestion'),
       notaAcceso: 'El botón «Pasar a SNC» aparece solo si además tiene «Registrar salidas no conformes».',
       bloques: [
-        { n: 'Lista de novedades', ic: 'fa-list', col: 'span 3', h: 80, ve: o => t(o, 'novedades.reportar', 'novedades.gestion'), por: ['novedades.reportar', 'novedades.gestion'] },
+        { n: o => t(o, 'novedades.ver_todas', 'novedades.gestion') ? 'Lista de novedades (todas)' : 'Lista de novedades (solo las suyas)', ic: 'fa-list', col: 'span 3', h: 80, ve: o => t(o, 'novedades.reportar', 'novedades.gestion'), por: ['novedades.reportar', 'novedades.ver_todas', 'novedades.gestion'] },
         { n: 'Análisis', ic: 'fa-chart-column', col: 'span 3', h: 80, ve: o => t(o, 'novedades.reportar', 'novedades.gestion'), por: ['novedades.reportar', 'novedades.gestion'] },
         { n: 'Reportar con foto', ic: 'fa-camera', col: 'span 3', h: 72, ve: o => t(o, 'novedades.reportar', 'novedades.gestion'), por: ['novedades.reportar', 'novedades.gestion'] },
         { n: 'Pasar a SNC', ic: 'fa-arrow-right', col: 'span 3', h: 72, ve: o => t(o, 'snc.registrar') && t(o, 'novedades.reportar', 'novedades.gestion'), por: ['snc.registrar'] },
@@ -247,13 +251,18 @@
       id: 'tcal', area: 'graficas', nombre: 'Tablero de calidad', icono: 'fa-solid fa-chart-pie',
       perms: [
         { codigo: 'tablero_calidad.ver', titulo: 'Ver el Tablero de calidad', para: 'jefes y supervisores que siguen el % no conforme.',
-          vera: ['Tablero de calidad en su inicio', 'El % no conforme por área y línea, por color, por motivo y por semana o mes', 'La tabla de lotes con lo producido y lo no conforme de cada lote', 'Las garantías aprobadas (totales, referencias y problemas; sin datos del cliente)'],
+          vera: ['Tablero de calidad en su inicio', 'El % no conforme por área y línea, por color, por motivo y por semana o mes', 'La tabla de lotes con lo producido y lo no conforme de cada lote', 'Un cuadro en el Resumen con las garantías aprobadas y sus problemas más frecuentes (sin datos del cliente)'],
           hace: ['Filtrar por periodo, área, color, referencia o lote', 'Volver a leer los archivos (Actualizar datos)'], nopuede: ['cambiar datos: todo es de consulta'],
           nota: 'Muestra datos de Producción y de Productos no conformes aunque no tenga permiso de esos módulos.' },
         // 09/12/2026 (MIGRACIÓN #90): metas fijas de % no conforme.
         { codigo: 'tablero_calidad.metas', titulo: 'Definir las metas', para: 'el jefe de calidad.',
           vera: ['El botón Metas en el Tablero de calidad'],
           hace: ['Fijar la meta de % no conforme general y la de cada área', 'Dejar un área sin meta (el tablero usa el promedio de 12 meses)'], nopuede: ['cambiar datos de producción ni de no conformes'],
+          nota: 'Necesita también "Ver el Tablero de calidad". Cada cambio queda en la auditoría.' },
+        // 14/12/2026 (MIGRACIÓN #96): flujo de rechazos.
+        { codigo: 'tablero_calidad.prefijos', titulo: 'Editar los prefijos del flujo de rechazos', para: 'el jefe de calidad.',
+          vera: ['El botón Prefijos en la pestaña Flujo de rechazos'],
+          hace: ['Decidir a qué área origen va cada prefijo del motivo (S, I, PT...)', 'Cambiar los colores y el umbral de "Otros"'], nopuede: ['cambiar los rechazos ni la producción'],
           nota: 'Necesita también "Ver el Tablero de calidad". Cada cambio queda en la auditoría.' }
       ],
       presets: [['Consulta', ['tablero_calidad.ver']], ['Jefe de calidad', ['tablero_calidad.ver', 'tablero_calidad.metas']]],
@@ -264,7 +273,8 @@
         { n: 'Por color', ic: 'fa-palette', col: 'span 2', h: 64, ve: o => t(o, 'tablero_calidad.ver'), por: ['tablero_calidad.ver'] },
         { n: 'Motivos y tendencia', ic: 'fa-chart-line', col: 'span 2', h: 64, ve: o => t(o, 'tablero_calidad.ver'), por: ['tablero_calidad.ver'] },
         { n: 'Ranking', ic: 'fa-ranking-star', col: 'span 2', h: 64, ve: o => t(o, 'tablero_calidad.ver'), por: ['tablero_calidad.ver'] },
-        { n: 'Garantías', ic: 'fa-shield-halved', col: 'span 2', h: 56, ve: o => t(o, 'tablero_calidad.ver'), por: ['tablero_calidad.ver'] },
+        { n: 'Flujo de rechazos', ic: 'fa-diagram-project', col: 'span 2', h: 56, ve: o => t(o, 'tablero_calidad.ver'), por: ['tablero_calidad.ver'] },
+        { n: 'Botón Prefijos', ic: 'fa-sliders', col: 'span 2', h: 56, ve: o => t(o, 'tablero_calidad.prefijos'), por: ['tablero_calidad.prefijos'] },
         { n: 'Botón Metas', ic: 'fa-bullseye', col: 'span 2', h: 56, ve: o => t(o, 'tablero_calidad.metas'), por: ['tablero_calidad.metas'] },
         { n: 'Lotes', ic: 'fa-boxes-stacked', col: '1 / -1', h: 56, ve: o => t(o, 'tablero_calidad.ver'), por: ['tablero_calidad.ver'] }
       ]
@@ -353,26 +363,34 @@
         { codigo: 'valores_cableado.especificaciones', grupo: 'Paso 2 · Qué partes de la ficha ve', titulo: 'Especificaciones de cableado', para: 'quien arma el cableado.', vera: ['Cortar puntas, referencia del cable, posición del punto y empujar cables'], hace: ['Solo consultar'], dep: 'valores_cableado.ver' },
         { codigo: 'valores_cableado.foto_circuito', titulo: 'Foto del circuito', para: 'quien compara la tarjeta con la foto.', vera: ['La foto de la tarjeta'], hace: ['Ampliar la foto'], dep: 'valores_cableado.ver' },
         { codigo: 'valores_cableado.foto_cableado', titulo: 'Foto de la forma de cableado', para: 'quien arma el cableado.', vera: ['Cómo deben quedar los cables'], hace: ['Ampliar la foto'], dep: 'valores_cableado.ver' },
+        { codigo: 'valores_cableado.foto_organizacion_canastas', titulo: 'Foto de organización en la canasta', para: 'quien organiza el circuito dentro de la canasta.', vera: ['La foto de cómo va organizado el circuito en la canasta'], hace: ['Ampliar la foto'], dep: 'valores_cableado.ver' },
         { codigo: 'valores_cableado.revision', titulo: 'Valores de revisión (14 V)', para: 'quien prueba la pieza.', vera: ['Los valores para revisar a 14 V'], hace: ['Solo consultar'], dep: 'valores_cableado.ver' },
         { codigo: 'valores_cableado.prueba_minimo', titulo: 'Prueba mínimo', para: 'quien prueba la pieza.', vera: ['Los valores con voltaje mínimo'], hace: ['Solo consultar'], dep: 'valores_cableado.ver' },
         { codigo: 'valores_cableado.prueba_maximo', titulo: 'Prueba máximo', para: 'quien prueba la pieza.', vera: ['Los valores con voltaje máximo'], hace: ['Solo consultar'], dep: 'valores_cableado.ver' },
         { codigo: 'valores_cableado.observaciones', titulo: 'Observaciones y recomendaciones', para: 'quien necesita las notas del equipo.', vera: ['El panel de observaciones y recomendaciones'], hace: ['Leerlas'], dep: 'valores_cableado.ver',
           nota: 'Necesita también «Ver observaciones» o los de recomendaciones (en Circuitos SMD).' },
-        { codigo: 'valores_cableado.gestion', grupo: 'Paso 3 · Si también va a editar', titulo: 'Crear y editar valores, cableado y fotos', para: 'solo quien mantiene los valores.',
+        { codigo: 'valores_cableado.muestrear', grupo: 'Paso 3 · Muestreo ISO 2859 (opcional)', titulo: 'Hacer muestreo', para: 'quien audita lotes de producción desde la ficha, sin entrar a Muestreo.',
+          vera: ['El botón flotante «Hacer muestreo» en la ficha', 'El panel para escribir el lote, la cantidad y los defectos'],
+          hace: ['Buscar el lote en el libro de Superficie y traer sus datos', 'Calcular el plan ISO 2859-1 (letra, n, Ac/Re)', 'Registrar los hallazgos y la decisión del lote', 'Ver el historial de muestreos de esa referencia'],
+          dep: 'valores_cableado.ver',
+          nota: 'El muestreo queda también en Muestreo (Auditoría Final). Se puede quitar por rol cuando ya no deba muestrear desde aquí.' },
+        { codigo: 'valores_cableado.gestion', grupo: 'Paso 4 · Si también va a editar', titulo: 'Crear y editar valores, cableado y fotos', para: 'solo quien mantiene los valores.',
           vera: ['Toda la ficha', 'El botón Editar'], hace: ['Cambiar valores eléctricos, cableado y fotos'], dep: 'valores_cableado.ver', aviso: 'Lo que cambie lo ven todos los demás.' }
       ],
-      presets: [['Operario de cableado', ['valores_cableado.ver', 'valores_cableado.especificaciones', 'valores_cableado.foto_circuito', 'valores_cableado.foto_cableado']], ['Probador', ['valores_cableado.ver', 'valores_cableado.foto_circuito', 'valores_cableado.revision', 'valores_cableado.prueba_minimo', 'valores_cableado.prueba_maximo']], ['Consulta todo', ['valores_cableado.ver', 'valores_cableado.especificaciones', 'valores_cableado.foto_circuito', 'valores_cableado.foto_cableado', 'valores_cableado.revision', 'valores_cableado.prueba_minimo', 'valores_cableado.prueba_maximo', 'valores_cableado.observaciones']]],
+      presets: [['Operario de cableado', ['valores_cableado.ver', 'valores_cableado.especificaciones', 'valores_cableado.foto_circuito', 'valores_cableado.foto_cableado', 'valores_cableado.foto_organizacion_canastas']], ['Probador', ['valores_cableado.ver', 'valores_cableado.foto_circuito', 'valores_cableado.revision', 'valores_cableado.prueba_minimo', 'valores_cableado.prueba_maximo']], ['Inspector de muestreo', ['valores_cableado.ver', 'valores_cableado.muestrear']], ['Consulta todo', ['valores_cableado.ver', 'valores_cableado.especificaciones', 'valores_cableado.foto_circuito', 'valores_cableado.foto_cableado', 'valores_cableado.foto_organizacion_canastas', 'valores_cableado.revision', 'valores_cableado.prueba_minimo', 'valores_cableado.prueba_maximo', 'valores_cableado.observaciones']]],
       acceso: o => t(o, 'valores_cableado.ver'),
       bloques: (function () {
         const parte = (c) => (o) => t(o, 'valores_cableado.ver') && t(o, c, 'valores_cableado.gestion');
         return [
           { n: 'Especificaciones de cableado', ic: 'fa-clipboard-list', col: '1 / -1', h: 64, ve: parte('valores_cableado.especificaciones'), por: ['valores_cableado.especificaciones', 'valores_cableado.gestion', 'valores_cableado.ver'] },
-          { n: 'Foto del circuito', ic: 'fa-microchip', col: 'span 3', h: 96, ve: parte('valores_cableado.foto_circuito'), por: ['valores_cableado.foto_circuito', 'valores_cableado.gestion', 'valores_cableado.ver'] },
-          { n: 'Forma de cableado', ic: 'fa-plug', col: 'span 3', h: 96, ve: parte('valores_cableado.foto_cableado'), por: ['valores_cableado.foto_cableado', 'valores_cableado.gestion', 'valores_cableado.ver'] },
+          { n: 'Foto del circuito', ic: 'fa-microchip', col: 'span 2', h: 96, ve: parte('valores_cableado.foto_circuito'), por: ['valores_cableado.foto_circuito', 'valores_cableado.gestion', 'valores_cableado.ver'] },
+          { n: 'Forma de cableado', ic: 'fa-plug', col: 'span 2', h: 96, ve: parte('valores_cableado.foto_cableado'), por: ['valores_cableado.foto_cableado', 'valores_cableado.gestion', 'valores_cableado.ver'] },
+          { n: 'Organización en canasta', ic: 'fa-box-open', col: 'span 2', h: 96, ve: parte('valores_cableado.foto_organizacion_canastas'), por: ['valores_cableado.foto_organizacion_canastas', 'valores_cableado.gestion', 'valores_cableado.ver'] },
           { n: 'Revisión 14 V', ic: 'fa-bolt', col: 'span 2', h: 80, ve: parte('valores_cableado.revision'), por: ['valores_cableado.revision', 'valores_cableado.gestion', 'valores_cableado.ver'] },
           { n: 'Prueba mínimo', ic: 'fa-bolt', col: 'span 2', h: 80, ve: parte('valores_cableado.prueba_minimo'), por: ['valores_cableado.prueba_minimo', 'valores_cableado.gestion', 'valores_cableado.ver'] },
           { n: 'Prueba máximo', ic: 'fa-bolt', col: 'span 2', h: 80, ve: parte('valores_cableado.prueba_maximo'), por: ['valores_cableado.prueba_maximo', 'valores_cableado.gestion', 'valores_cableado.ver'] },
           { n: 'Observaciones', ic: 'fa-comment-dots', col: '1 / -1', h: 56, ve: parte('valores_cableado.observaciones'), por: ['valores_cableado.observaciones', 'valores_cableado.gestion', 'valores_cableado.ver'] },
+          { n: 'Botón «Hacer muestreo»', ic: 'fa-vial', col: '1 / -1', h: 56, ve: o => t(o, 'valores_cableado.ver') && t(o, 'valores_cableado.muestrear'), por: ['valores_cableado.muestrear', 'valores_cableado.ver'] },
           { n: 'Botón Editar valores', ic: 'fa-pen', col: '1 / -1', h: 48, ve: o => t(o, 'valores_cableado.ver') && t(o, 'valores_cableado.gestion'), por: ['valores_cableado.gestion', 'valores_cableado.ver'] }
         ];
       })()

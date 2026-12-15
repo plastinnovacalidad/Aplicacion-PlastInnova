@@ -10,8 +10,8 @@
 //
 // WhatsApp (02/12/2026, pedido por Julio): sin botones de compartir. Al
 // guardar, el bot de la app manda la imagen de la novedad (con el pie
-// "REFERENCIA - PROBLEMA") al WhatsApp de quien guardó; "Enviar a mi
-// WhatsApp" la reenvía cuando se quiera.
+// "REFERENCIA - PROBLEMA") y las fotos adjuntas al WhatsApp de quien guardó;
+// "Enviar a mi WhatsApp" las reenvía cuando se quiera.
 // Backend: routes/novedades.js.
 // ========================================================================
 
@@ -237,6 +237,8 @@ let usuarioActual = null;
       const data = await api('/api/novedades?' + p.toString());
       lista = data.novedades || [];
       $('nvTotal').textContent = lista.length === 1 ? '1 novedad' : `${lista.length >= 500 ? 'Últimas 500' : lista.length} novedades`;
+      // 10/12/2026 (MIGRACIÓN #93): sin 'Ver todas', el servidor solo manda las que reportó.
+      if (cat && cat.soloLasSuyas) $('nvTotal').textContent += ' reportadas por ti';
       pintarLista();
     } catch (e) {
       $('nvLista').innerHTML = `<div class="nv-vacio"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(e.message)}</div>`;
@@ -318,7 +320,7 @@ let usuarioActual = null;
     const rs = d.resumen;
     const tarjeta = (icono, valor, texto) => `<div class="nv-card nv-an-dato"><i class="fa-solid ${icono}"></i><b>${valor}</b><span>${texto}</span></div>`;
     $('anResumen').innerHTML =
-      tarjeta('fa-clipboard-list', numeroCo(rs.total), rs.total === 1 ? 'novedad' : 'novedades')
+      tarjeta('fa-clipboard-list', numeroCo(rs.total), (rs.total === 1 ? 'novedad' : 'novedades') + (cat && cat.soloLasSuyas ? ' reportadas por ti' : ''))
       + tarjeta('fa-cubes', numeroCo(rs.piezas), 'piezas no conformes')
       + tarjeta('fa-circle-exclamation', numeroCo(rs.Abierta), rs.Abierta === 1 ? 'abierta' : 'abiertas')
       + tarjeta('fa-circle-check', numeroCo(rs.Verificada), rs.Verificada === 1 ? 'verificada' : 'verificadas');
@@ -465,7 +467,7 @@ let usuarioActual = null;
     });
   }
   function contarCaracteres() {
-    const max = cat ? cat.maxDescripcion : 300;
+    const max = cat ? cat.maxDescripcion : 1000;
     $('nvContador').textContent = `${$('nvDescripcion').value.length}/${max}`;
   }
 
@@ -902,9 +904,9 @@ let usuarioActual = null;
     return api(`/api/novedades/${n.id}/imagen${enviar ? '?enviar=1' : ''}`, { method: 'POST', body: fd });
   }
 
-  // El bot de la app manda la imagen (con el pie "REFERENCIA - PROBLEMA") al
-  // teléfono del usuario. Si la novedad aún no tiene imagen en la carpeta,
-  // primero se arma y se sube.
+  // El bot de la app manda la imagen del texto (con el pie "REFERENCIA -
+  // PROBLEMA") y las fotos adjuntas al teléfono del usuario. Si la novedad
+  // aún no tiene imagen en la carpeta, primero se arma y se sube.
   async function enviarPorBot(n) {
     const b = document.querySelector('[data-accion="bot"]');
     const html = b ? b.innerHTML : '';

@@ -182,6 +182,8 @@ function fotosDeNovedad(id, momento) {
 async function listarNovedades(f = {}) {
   const cond = ['n.eliminado = 0'];
   const p = [];
+  // MIGRACIÓN #93: sin 'Ver todas', solo las que reportó la persona.
+  if (f.reportadoPor) { cond.push('n.reportado_por = ?'); p.push(f.reportadoPor); }
   if (f.estado) { cond.push('n.estado = ?'); p.push(f.estado); }
   if (f.areaId) { cond.push('n.area_id = ?'); p.push(f.areaId); }
   if (f.tipo) { cond.push('n.tipo = ?'); p.push(f.tipo); }
@@ -235,6 +237,8 @@ function claveTexto(t) {
 async function estadisticas(f = {}) {
   const cond = ['eliminado = 0'];
   const p = [];
+  // MIGRACIÓN #93: sin 'Ver todas', solo las que reportó la persona.
+  if (f.reportadoPor) { cond.push('reportado_por = ?'); p.push(f.reportadoPor); }
   if (f.desde) { cond.push('fecha >= ?'); p.push(f.desde); }
   if (f.hasta) { cond.push('fecha <= ?'); p.push(f.hasta); }
   if (f.tipo) { cond.push('tipo = ?'); p.push(f.tipo); }

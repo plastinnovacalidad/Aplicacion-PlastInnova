@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Muestreos de cableado - Calidad & Circuitos SMD</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="css/comun.css">
+  <!-- Misma base visual que Productos no conformes / Tablero de calidad
+       (lotes_directo.css + pnc.css); valores_cableado_muestreos.css agrega
+       lo propio del módulo. -->
+  <link rel="stylesheet" href="css/lotes_directo.css">
+  <link rel="stylesheet" href="css/pnc.css">
+  <link rel="stylesheet" href="css/valores_cableado_muestreos.css">
+</head>
+<body>
+
+  <!-- Muestreos de Valores y Cableado (15/12/2026, pedido por Julio):
+       listado y estadísticas SOLO de los muestreos registrados desde el
+       módulo de Valores y Cableado (lotes con fila en valores_muestreo_lotes).
+       Pestañas: Listado y Estadísticas. Backend en
+       routes/valoresCableado.js y data/valoresCableadoMuestreos.js;
+       lógica de pantalla en js/valores_cableado_muestreos/app.js. -->
+
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <img src="/marca/logo-vertical.png" alt="Plast Innova" class="login-logo">
+      <h2><i class="fa-solid fa-clipboard-check"></i> Muestreos de cableado</h2>
+      <input type="text" id="loginUser" placeholder="Usuario" autocomplete="username">
+      <input type="password" id="loginPass" placeholder="Contraseña" autocomplete="current-password">
+      <button onclick="doLogin()">Iniciar Sesión</button>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
+
+  <div class="header" id="appHeader" style="display:none;">
+    <div class="header-brand">
+      <img src="/marca/logo-horizontal-ng.png" alt="Plast Innova" class="header-logo">
+      <div>
+        <h1><i class="fa-solid fa-clipboard-check"></i> Muestreos de cableado</h1>
+        <p>Listado y eficiencia de los muestreos hechos en Valores y Cableado</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span id="userNameDisplay">Usuario</span>
+      <a href="index.html" class="btn-header" id="btnVolverPortal"><i class="fa-solid fa-arrow-left"></i> Volver al Portal</a>
+      <button class="btn-logout" onclick="doLogout()">Cerrar Sesión</button>
+    </div>
+  </div>
+
+  <div id="appMain" style="display:none;">
+    <div class="lt-app vm-app">
+      <div class="pn-barra-tabs">
+        <div class="pn-tabs" role="tablist" aria-label="Vistas de muestreos de cableado">
+          <button type="button" class="pn-tab activa" data-vista="listado" role="tab" aria-selected="true">
+            <i class="fa-solid fa-list"></i> Listado
+          </button>
+          <button type="button" class="pn-tab" data-vista="estadisticas" role="tab" aria-selected="false">
+            <i class="fa-solid fa-chart-column"></i> Estadísticas
+          </button>
+        </div>
+        <button type="button" class="lt-btn lt-btn-sec vm-actualizar" id="vmActualizar">
+          <i class="fa-solid fa-rotate"></i> Actualizar
+        </button>
+      </div>
+
+      <div class="lt-card pn-filtros vm-filtros">
+        <div class="pn-fila">
+          <label class="pn-f vm-f-ref">
+            <span>Referencia</span>
+            <select id="vmRef"><option value="">Todas las referencias</option></select>
+          </label>
+          <label class="pn-f vm-f-per">
+            <span>Persona</span>
+            <select id="vmPersona"><option value="">Todas las personas</option></select>
+          </label>
+          <label class="pn-f vm-f-fecha">
+            <span>Desde</span>
+            <input type="date" id="vmDesde">
+          </label>
+          <label class="pn-f vm-f-fecha">
+            <span>Hasta</span>
+            <input type="date" id="vmHasta">
+          </label>
+          <button type="button" class="lt-btn lt-btn-sec vm-limpiar" id="vmLimpiar">
+            <i class="fa-solid fa-filter-circle-xmark"></i> Limpiar
+          </button>
+        </div>
+      </div>
+
+      <p class="lt-aviso vm-aviso" id="vmAviso" hidden></p>
+
+      <!-- ===================== LISTADO ===================== -->
+      <section id="vmVistaListado" aria-label="Listado de muestreos">
+        <p class="pn-tabla-res" id="vmResumenLista">Cargando muestreos…</p>
+        <div class="pn-tabla-caja vm-tabla-caja">
+          <table class="pn-tabla vm-tabla">
+            <thead>
+              <tr>
+                <th>Fecha y hora</th>
+                <th>Referencia</th>
+                <th>Lote</th>
+                <th>Persona</th>
+                <th class="num">Cantidad</th>
+                <th>Resultado</th>
+                <th class="num" title="Diferencia con el muestreo anterior de la misma persona">Entre muestreos</th>
+                <th class="num" title="Tiempo medido desde que se abrió el panel hasta que se registró">Duración real</th>
+                <th class="num" title="Tiempo del muestreo dividido entre los circuitos revisados">Tiempo por circuito</th>
+                <th>Origen</th>
+              </tr>
+            </thead>
+            <tbody id="vmTablaCuerpo">
+              <tr><td colspan="10" class="vm-vacio">Cargando muestreos…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="vm-paginacion" id="vmPaginacion" hidden>
+          <button type="button" class="lt-btn lt-btn-sec" id="vmCargarMas">
+            <i class="fa-solid fa-chevron-down"></i> Cargar más
+          </button>
+        </div>
+      </section>
+
+      <!-- ===================== ESTADÍSTICAS ===================== -->
+      <section id="vmVistaEstadisticas" hidden aria-label="Estadísticas de muestreos">
+        <div class="pn-kpis vm-kpis" id="vmKpis"></div>
+        <div class="vm-grid-2">
+          <div class="lt-card vm-card">
+            <header class="vm-card-head">
+              <h3><i class="fa-solid fa-user-check"></i> Por persona</h3>
+              <p>Cuántos muestreos hace cada persona, su eficiencia y qué tan rápido muestrea.</p>
+            </header>
+            <div class="pn-tabla-caja vm-tabla-mini-caja">
+              <table class="pn-tabla vm-tabla-mini">
+                <thead>
+                  <tr>
+                    <th>Persona</th>
+                    <th class="num">Muestreos</th>
+                    <th class="num">Eficiencia</th>
+                    <th class="num">Circuitos</th>
+                    <th class="num">Tiempo promedio</th>
+                    <th class="num">Tiempo por circuito</th>
+                  </tr>
+                </thead>
+                <tbody id="vmTablaPersonas">
+                  <tr><td colspan="6" class="vm-vacio">Sin datos.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="lt-card vm-card">
+            <header class="vm-card-head">
+              <h3><i class="fa-solid fa-barcode"></i> Por referencia</h3>
+              <p>Volumen de muestreos, aceptación y tiempo por circuito de cada referencia.</p>
+            </header>
+            <div class="pn-tabla-caja vm-tabla-mini-caja">
+              <table class="pn-tabla vm-tabla-mini">
+                <thead>
+                  <tr>
+                    <th>Referencia</th>
+                    <th class="num">Muestreos</th>
+                    <th class="num">Eficiencia</th>
+                    <th class="num">Rechazados</th>
+                    <th class="num">Circuitos</th>
+                    <th class="num">Tiempo por circuito</th>
+                  </tr>
+                </thead>
+                <tbody id="vmTablaReferencias">
+                  <tr><td colspan="6" class="vm-vacio">Sin datos.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="lt-card vm-card vm-ayuda-card">
+          <header class="vm-card-head">
+            <h3><i class="fa-solid fa-circle-info"></i> Cómo se calculan los tiempos y la eficiencia</h3>
+          </header>
+          <ul class="vm-notas">
+            <li><b>Entre muestreos:</b> diferencia de tiempo entre un muestreo y el anterior hecho por la misma persona.</li>
+            <li><b>Duración real:</b> tiempo medido desde que se abre el panel de muestreo en Valores y Cableado hasta que se registra. Solo aplica a los muestreos nuevos; en los anteriores aparece vacío.</li>
+            <li><b>Tiempo por circuito:</b> tiempo del muestreo (la duración real si existe; si no, el tiempo entre muestreos) dividido entre la cantidad de circuitos revisados (tamaño de la muestra).</li>
+            <li><b>Eficiencia:</b> porcentaje de muestreos con resultado <b>Aceptado</b> sobre el total de muestreos del filtro.</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="js/comun.js"></script>
+  <script src="js/valores_cableado_muestreos/app.js"></script>
+  <script>
+    let token = localStorage.getItem('token');
+    let permisosUsuario = [];
+    let usuarioActual = null;
+
+    async function cargarMisPermisos() {
+      return await cargarPermisosDelUsuario();
+    }
+
+    async function doLogout() {
+      if (token) {
+        try {
+          await fetch('/api/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token } });
+        } catch (e) { /* sin conexión: igual se cierra la sesión local */ }
+      }
+      localStorage.removeItem('token');
+      token = null;
+      location.reload();
+    }
+
+    async function checkAuth() {
+      try {
+        const res = await fetch('/api/me', { headers: { 'Authorization': 'Bearer ' + token } });
+        const data = await res.json();
+        if (!(res.ok && data)) {
+          localStorage.removeItem('token');
+          token = null;
+          document.getElementById('loginOverlay').style.display = 'flex';
+          return false;
+        }
+        usuarioActual = { nombre: data.nombre || data.usuario, rol: data.rol };
+        document.getElementById('userNameDisplay').textContent = `${usuarioActual.nombre} (${usuarioActual.rol || 'Usuario'})`;
+
+        await cargarMisPermisos();
+
+        if (!tienePermiso('valores_cableado.ver')) {
+          alert('No tienes permiso para ver los muestreos de Valores y Cableado.');
+          location.href = 'index.html';
+          return false;
+        }
+
+        const btnVolver = document.getElementById('btnVolverPortal');
+        if (btnVolver) btnVolver.style.display = tienePermiso('portal.volver') ? 'inline-flex' : 'none';
+
+        return true;
+      } catch (e) {
+        document.getElementById('loginOverlay').style.display = 'flex';
+        return false;
+      }
+    }
+
+    async function init() {
+      token = localStorage.getItem('token');
+      if (!token) { document.getElementById('loginOverlay').style.display = 'flex'; return; }
+      const ok = await checkAuth();
+      if (!ok) return;
+      document.getElementById('loginOverlay').style.display = 'none';
+      document.getElementById('appHeader').style.display = 'flex';
+      document.getElementById('appMain').style.display = 'block';
+      MuestreosCableadoApp.iniciar();
+    }
+
+    async function doLogin() {
+      const u = document.getElementById('loginUser').value.trim();
+      const p = document.getElementById('loginPass').value.trim();
+      const err = document.getElementById('loginError');
+      err.style.display = 'none';
+      if (!u || !p) { err.textContent = 'Ingrese usuario y contraseña'; err.style.display = 'block'; return; }
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ usuario: u, contrasena: p })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          token = data.token;
+          localStorage.setItem('token', token);
+          // Al iniciar sesión siempre se llega al panel central.
+          location.href = 'index.html';
+        } else {
+          err.textContent = data.error || 'Credenciales inválidas';
+          err.style.display = 'block';
+        }
+      } catch (e) {
+        err.textContent = 'Error de conexión';
+        err.style.display = 'block';
+      }
+    }
+
+    document.getElementById('loginPass').addEventListener('keypress', (e) => { if (e.key === 'Enter') doLogin(); });
+    document.getElementById('loginUser').addEventListener('keypress', (e) => { if (e.key === 'Enter') doLogin(); });
+    init();
+  </script>
+<script src="js/salidaSegura.js"></script>
+</body>
+</html>

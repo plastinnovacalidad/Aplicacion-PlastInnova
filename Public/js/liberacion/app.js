@@ -1029,6 +1029,7 @@ let usuarioActual = null;
       else if ($('lbDetalle').style.display !== 'none') cerrarDetalle();
     });
     window.addEventListener('beforeunload', (e) => {
+      if (window.SalidaSegura && window.SalidaSegura.omitirAvisoNavegador()) return;
       if (!sucio && !guardando) return;
       e.preventDefault();
       e.returnValue = '';

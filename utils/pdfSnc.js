@@ -98,13 +98,16 @@ async function imagenSegura(ruta) {
   if (!ruta || !fs.existsSync(ruta)) return null;
   const ext = path.extname(ruta).toLowerCase();
   if (ext === '.jpg' || ext === '.jpeg' || ext === '.png') return ruta;
-  try { return await sharp(ruta).rotate().png().toBuffer(); } catch (e) { return null; }
+  // Rendimiento (Fase 1): al convertir formatos raros (TIFF, BMP, HEIC...) no
+  // se usa el tamaño original de la foto; 1400 px es de sobra para el PDF y
+  // evita buffers de decenas de MB.
+  try { return await sharp(ruta).rotate().resize(1400, 1400, { fit: 'inside', withoutEnlargement: true }).png().toBuffer(); } catch (e) { return null; }
 }
 
 async function dibujarImagen(doc, fuente, x, y, w, h) {
   if (!fuente) return false;
   try { doc.image(fuente, x, y, { fit: [w, h], align: 'center', valign: 'center' }); return true; } catch (e) {
-    try { const alt = await sharp(fuente).rotate().png().toBuffer(); doc.image(alt, x, y, { fit: [w, h], align: 'center', valign: 'center' }); return true; } catch (e2) { return false; }
+    try { const alt = await sharp(fuente).rotate().resize(1400, 1400, { fit: 'inside', withoutEnlargement: true }).png().toBuffer(); doc.image(alt, x, y, { fit: [w, h], align: 'center', valign: 'center' }); return true; } catch (e2) { return false; }
   }
 }
 
@@ -116,6 +119,12 @@ async function generarPdfSnc(s, { carpetaFotos, carpetaFirmas, ramas }, salida) 
   const lineaFormato = [codigoFormato && `Código: ${codigoFormato}`, versionFormato && `Versión: ${versionFormato}`].filter(Boolean).join(' | ');
   const nombreRama = (c) => (ramas.find(r => r.codigo === c) || {}).nombre || c;
   const raiz = s.ideas.find(i => i.estado === 'Raiz');
+  // 09/12/2026 (MIGRACIÓN #91): reclamo a proveedor. El análisis y la acción
+  // son del proveedor: en vez de la espina y el plan de acción, va el
+  // reclamo (envío, respuestas y su verificación).
+  const esProv = s.origen === 'Proveedor';
+  const respuestas = [...(s.respuestas || [])].sort((a, b) => Number(a.id) - Number(b.id));
+  const ultimaResp = respuestas[respuestas.length - 1] || null;
   const colorSnc = NOMBRE_SEV[s.severidad] || s.severidad || '';
   const [fondoSev, fuerteSev] = COLOR_SEV[colorSnc] || ['#EEF1FA', AZUL];
   let pagina = 0;
@@ -229,7 +238,16 @@ async function generarPdfSnc(s, { carpetaFotos, carpetaFirmas, ramas }, salida) 
     const nNoEfic = s.acciones.filter(a => a.verif_resultado === 'No').length;
     const nPorVerif = s.acciones.filter(a => a.por_verificar).length;
     const verif = nEfic ? [plural(nEfic, 'acción eficaz', 'acciones eficaces'), VERDE] : nNoEfic && !nPorVerif ? ['Ninguna eficaz', ROJO] : ['Pendiente', MUTED];
-    const celdas = [
+    const rec = s.reclamo || {};
+    const colorRec = { 'Por enviar': MUTED, 'Esperando respuesta': rec.vencido ? ROJO : NARANJA, 'Por verificar': AZUL, Eficaz: VERDE }[rec.estado] || MUTED;
+    const celdas = esProv ? [
+      ['No conformidad', textoDefecto(s) || '-', TITULO, `${numero(s.cantidad_no_conforme)} de ${numero(s.cantidad_producida)} recibidas (${pctTxt} %) | Criticidad ${NIVEL_SEV[colorSnc] || '-'}`],
+      ['Proveedor', s.proveedor || '-', TITULO, [s.oc_factura && `OC/factura ${s.oc_factura}`, s.lote_proveedor && `Lote ${s.lote_proveedor}`].filter(Boolean).join(' | ')],
+      ['Tratamiento', s.tratamiento || 'Sin tratamiento', colorT, `Para las ${numero(s.cantidad_no_conforme)} piezas no conformes`],
+      ['Reclamo', rec.estado || '-', colorRec, s.reclamo_enviado ? `Enviado ${fechaCorta(s.reclamo_enviado)} | Límite ${fechaCorta(rec.limite || s.reclamo_limite)}${rec.vencido ? ' (vencido)' : ''}` : 'Sin enviar'],
+      ['Causa (proveedor)', ultimaResp ? ultimaResp.causa : 'Sin respuesta', ultimaResp ? NARANJA : MUTED, ultimaResp ? `Respuesta del ${fechaCorta(ultimaResp.fecha_respuesta)}` : ''],
+      ['Estado', s.cerrado ? 'Cerrada' : s.estado, (COLOR_ESTADO[s.estado] || COLOR_ESTADO.Abierta)[1], s.cerrado ? `${fechaHora(s.cerrado_en)} por ${s.cerrado_por_nombre || '-'}` : `Reportada el ${fechaCorta(s.fecha)} ${s.hora || ''}`],
+    ] : [
       ['No conformidad', textoDefecto(s) || '-', TITULO, `${numero(s.cantidad_no_conforme)} de ${numero(s.cantidad_producida)} piezas (${pctTxt} %) | Criticidad ${NIVEL_SEV[colorSnc] || '-'}`],
       ['Causa raíz', raiz ? raiz.texto : 'Sin causa raíz marcada', raiz ? NARANJA : MUTED, raiz ? `Rama: ${nombreRama(raiz.rama)}` : ''],
       ['Tratamiento', s.tratamiento || 'Sin tratamiento', colorT, `Para las ${numero(s.cantidad_no_conforme)} piezas no conformes`],
@@ -264,6 +282,11 @@ async function generarPdfSnc(s, { carpetaFotos, carpetaFirmas, ramas }, salida) 
   seccion('1. Registro de la salida no conforme');
   fila([['Reporta', s.reporta_nombre, 1.5], ['Fecha y hora', `${fechaCorta(s.fecha)} ${s.hora || ''}`], ['Área', s.area_nombre, 1.2], ['Lote', s.lote, 0.9]]);
   fila([['Defecto', textoDefecto(s)]]);
+  if (String(s.descripcion || '').trim()) parrafo('Descripción del problema', String(s.descripcion).trim());
+  if (esProv) {
+    subtitulo('Proveedor');
+    fila([['Proveedor', s.proveedor, 2], ['OC o factura', s.oc_factura], ['Lote del proveedor', s.lote_proveedor], ['Fecha de recibo', fechaCorta(s.fecha_recibo)]]);
+  }
 
   subtitulo('Producto');
   fila([['Referencia', s.referencia, 1], ['Descripción de la referencia', s.descripcion_referencia, 3]]);
@@ -271,7 +294,7 @@ async function generarPdfSnc(s, { carpetaFotos, carpetaFirmas, ramas }, salida) 
   subtitulo('Cantidades');
   {
     const pct = s.cantidad_producida ? (s.cantidad_no_conforme * 100 / s.cantidad_producida) : 0;
-    fila([['Cantidad producida', numero(s.cantidad_producida)], ['Cantidad no conforme', numero(s.cantidad_no_conforme)],
+    fila([[esProv ? 'Cantidad recibida' : 'Cantidad producida', numero(s.cantidad_producida)], ['Cantidad no conforme', numero(s.cantidad_no_conforme)],
       ['% no conforme', pct.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' %', 1, pct >= 5 ? ROJO : TITULO]]);
   }
 
@@ -309,6 +332,32 @@ async function generarPdfSnc(s, { carpetaFotos, carpetaFirmas, ramas }, salida) 
     texto(doc, siNo(v), x + 6, y + 14, { fuente: 'Helvetica-Bold', tam: 9, color: v === 'Si' ? ROJO : TITULO });
   });
   y += 32;
+
+  if (esProv) {
+    // ======================= HOJA 2 (vertical): reclamo al proveedor y firmas
+    nuevaPagina('portrait');
+    seccion('3. Reclamo al proveedor');
+    const rec = s.reclamo || {};
+    fila([['Enviado', s.reclamo_enviado ? `${fechaCorta(s.reclamo_enviado)}${s.reclamo_enviado_por ? ' - ' + s.reclamo_enviado_por : ''}` : 'Sin enviar', 1.4],
+      ['Fecha límite de respuesta', fechaCorta(rec.limite || s.reclamo_limite), 1, rec.vencido ? ROJO : TITULO],
+      ['Estado del reclamo', rec.estado || '-', 1, rec.estado === 'Eficaz' ? VERDE : rec.vencido ? ROJO : TITULO],
+      ['Lote de Muestreos', s.iso_lote_id || '-']]);
+    if (!respuestas.length) { texto(doc, 'Sin respuestas del proveedor todavía.', M, y, { tam: 9, color: MUTED }); y += 18; }
+    respuestas.forEach((r, n) => {
+      subtitulo(`Respuesta ${n + 1} - ${fechaCorta(r.fecha_respuesta)}${r.registrado_por_nombre ? ' (registró ' + r.registrado_por_nombre + ')' : ''}`, 60);
+      parrafo('Causa encontrada por el proveedor', r.causa);
+      parrafo('Acción del proveedor', r.accion + (r.fecha_accion ? `\nFecha de implementación: ${fechaCorta(r.fecha_accion)}` : '') + (r.tiene_archivo ? `\nDocumento adjunto: ${r.nombre_original || 'sí'}` : ''));
+      if (r.verif_eficaz) parrafo(`Verificación de eficacia (${fechaCorta(r.verif_fecha)} - ${r.verif_usuario_nombre || '-'})`, `${r.verif_eficaz === 'Si' ? 'EFICAZ' : 'NO EFICAZ'}: ${r.verif_resultado || ''}`);
+      else parrafo('Verificación de eficacia', 'Pendiente');
+    });
+    y += 4;
+    seccion('4. Firmas', s.firmas.length ? 94 : 16);
+    await dibujarFirmas();
+    const terminadoP = new Promise((ok, mal) => { salida.on('finish', ok); doc.on('error', mal); });
+    doc.end();
+    await terminadoP;
+    return;
+  }
 
   // ======================= HOJA 2 (horizontal): análisis de causa
   nuevaPagina('landscape');
@@ -396,6 +445,13 @@ async function generarPdfSnc(s, { carpetaFotos, carpetaFirmas, ramas }, salida) 
   }
 
   seccion('6. Firmas', s.firmas.length ? 94 : 16);
+  await dibujarFirmas();
+
+  const terminado = new Promise((ok, mal) => { salida.on('finish', ok); doc.on('error', mal); });
+  doc.end();
+  await terminado;
+
+  async function dibujarFirmas() {
   if (s.firmas.length) {
     const porFila = 3;
     const wF = (P.ancho - 16 * (porFila - 1)) / porFila;
@@ -414,10 +470,7 @@ async function generarPdfSnc(s, { carpetaFotos, carpetaFirmas, ramas }, salida) 
       y += 94;
     }
   } else { texto(doc, 'Sin firmas.', M, y, { tam: 9, color: MUTED }); y += 16; }
-
-  const terminado = new Promise((ok, mal) => { salida.on('finish', ok); doc.on('error', mal); });
-  doc.end();
-  await terminado;
+  }
 }
 
 // Espina de pescado: 3 ramas arriba y 3 abajo, cabeza con el problema. En

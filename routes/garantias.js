@@ -115,6 +115,12 @@ router.delete('/garantias/problemas/:id', validarToken, requerirPermiso('catalog
 // 04/12/2026: también con editar o eliminar (para corregir o borrar una
 // garantía hay que poder verla en la lista de Cargar garantías).
 router.get('/garantias', validarToken, requerirPermisoAlternativo(['garantias.ver', 'garantias.dashboard', 'garantias.editar', 'garantias.eliminar']), asyncHandler(async (req, res) => {
+  // Rendimiento (Fase 1, auditoría 10/12/2026): el Tablero pide esta lista
+  // completa cada 60 s (hoy ~2,4 MB). Con "no-cache" el navegador la guarda
+  // y revalida con el ETag que agrega Express: si nada cambió responde 304
+  // y no se vuelven a bajar los 2,4 MB. La respuesta es privada (lleva
+  // token), por eso no se permite que la guarde un caché compartido.
+  res.set('Cache-Control', 'private, no-cache');
   const garantias = await garData.listarGarantias();
   res.json(garantias);
 }));

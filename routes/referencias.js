@@ -20,8 +20,62 @@ const { asyncHandler, responderError } = require('../middleware/errores');
 const { enTransaccion, getDb } = require('../db/connection');
 const refData = require('../data/referencias');
 const valoresData = require('../data/valoresCableado');
+const indiceFotos = require('../utils/indiceFotos');
 
 const router = express.Router();
+
+// 14/12/2026: buscador de fotos en las carpetas (ver routes/fotosDisco.js).
+router.use(require('./fotosDisco'));
+
+// ======================== FOTOS: "SEÑALAR" EN VEZ DE SUBIR ========================
+// 14/12/2026 (pedido por Julio): las fotos del circuito se ponen A MANO en
+// su carpeta y desde la app solo se señala cuál usar. Por eso, en Crear,
+// Nueva versión y Modificación de versión:
+//  - La foto señalada (body.foto_id, del buscador) se usa donde está: la
+//    app no la copia, no la renombra y no la mueve.
+//  - La foto anterior NUNCA se mueve ni se borra de su carpeta: solo se
+//    guarda una copia en uploads/obsoletas para el historial.
+//  - Solo si la foto no está en la carpeta se puede subir (opción de
+//    respaldo): se guarda en la carpeta de circuitos con un nombre libre,
+//    sin pisar ningún archivo que ya exista.
+
+// Nombre que no exista en la carpeta: "1028_V2.jpg", si ya existe
+// "1028_V2 (2).jpg", etc.
+function rutaLibre(carpeta, base, ext) {
+  let ruta = path.join(carpeta, base + ext);
+  for (let n = 2; fs.existsSync(ruta); n++) ruta = path.join(carpeta, `${base} (${n})${ext}`);
+  return ruta;
+}
+
+// Copia la foto a uploads/obsoletas (la original se queda donde está).
+// Devuelve la ruta de la copia, o null si la foto no existe en disco.
+function copiarAObsoletas(ruta, sufijo = '') {
+  if (!ruta || !fs.existsSync(ruta)) return null;
+  if (!fs.existsSync(OBSOLETAS_DIR)) fs.mkdirSync(OBSOLETAS_DIR, { recursive: true });
+  const fechaSufijo = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const ext = path.extname(ruta);
+  const destino = rutaLibre(OBSOLETAS_DIR, path.basename(ruta, ext) + '_' + fechaSufijo + sufijo, ext);
+  fs.copyFileSync(ruta, destino);
+  return destino;
+}
+
+// La foto señalada en el buscador (body.foto_id). null si no se señaló.
+async function fotoSenalada(req) {
+  const id = String((req.body && req.body.foto_id) || '').trim();
+  if (!id) return null;
+  const f = await indiceFotos.porId('circuito', id);
+  if (!f) {
+    const error = new Error('No se encontró la foto señalada en la carpeta (¿la movieron o le cambiaron el nombre?). Toca "Actualizar lista" y vuelve a escogerla.');
+    error.status = 404;
+    error.publico = true;
+    throw error;
+  }
+  return f.ruta;
+}
+
+function borrarTemporal(req) {
+  if (req.file && fs.existsSync(req.file.path)) { try { fs.unlinkSync(req.file.path); } catch (e) { /* se limpia solo */ } }
+}
 
 // Reemplaza a refData.retirarOtrasVersionesActivas() en los dos lugares que
 // la usaban como "red de seguridad" (crear nueva versión / modificar
@@ -41,44 +95,17 @@ async function retirarOtrasVersionesActivasConArchivos(referenciaId, idQueQuedaA
   }
 }
 
-// Manda la foto que deja de usarse a uploads/obsoletas (03/11/2026, pedido
-// por Julio: al cambiar la foto, ya sea modificando la versión o con una
-// versión nueva, la anterior va a obsoletas). Cuidados:
-//  - Si otra versión ACTIVA usa la misma foto (ej. las fotos "Todos" que
-//    comparten varios colores), no se mueve: se le quitaría la foto a esa
-//    otra versión.
-//  - Si la foto está en una carpeta donde la app no puede borrar (E:\ da
-//    "EPERM"), se deja una copia en obsoletas y la original se queda donde
-//    está, en vez de fallar todo el cambio.
-// Devuelve { destino, movida, motivo }: destino = ruta en obsoletas (o null
-// si no se mandó nada), movida = si la original se quitó de su carpeta.
-async function enviarFotoAObsoletas(ruta, sufijo, idVersion, rutaNueva = null) {
+// Foto que deja de usarse: desde el 14/12/2026 solo se COPIA a
+// uploads/obsoletas (antes se movía). Las fotos se ponen a mano en su
+// carpeta, así que la app no las saca de ahí; además, borrar una foto de P:
+// que alguien tiene abierta fallaba con "EBUSY".
+// Devuelve { destino, movida: false, motivo } como antes.
+async function enviarFotoAObsoletas(ruta, sufijo) {
   if (!ruta || !fs.existsSync(ruta)) return { destino: null, movida: false, motivo: 'no existe en disco' };
-  if (rutaNueva && path.resolve(ruta).toLowerCase() === path.resolve(rutaNueva).toLowerCase()) {
-    return { destino: null, movida: false, motivo: 'es la misma foto nueva' };
-  }
-  const { n } = await getDb().get(
-    "SELECT COUNT(*) AS n FROM versiones WHERE estado = 'activa' AND id <> ? AND LOWER(imagen_ruta) = LOWER(?)",
-    [idVersion, ruta]
-  );
-  if (n > 0) return { destino: null, movida: false, motivo: `la usan otras ${n} versión(es) activa(s)` };
-
-  const fechaSufijo = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const ext = path.extname(ruta);
-  const destino = path.join(OBSOLETAS_DIR, path.basename(ruta, ext) + '_' + fechaSufijo + sufijo + ext);
   try {
-    moverArchivo(ruta, destino);
-    return { destino, movida: true, motivo: null };
+    return { destino: copiarAObsoletas(ruta, sufijo), movida: false, motivo: null };
   } catch (e) {
-    // moverArchivo copia y luego borra: si la copia quedó y lo que falló fue
-    // borrar la original (sin permiso), se acepta la copia.
-    if (fs.existsSync(destino)) return { destino, movida: false, motivo: `no se pudo quitar de su carpeta (${e.code || e.message}); quedó una copia en obsoletas` };
-    try {
-      fs.copyFileSync(ruta, destino);
-      return { destino, movida: false, motivo: `no se pudo quitar de su carpeta (${e.code || e.message}); quedó una copia en obsoletas` };
-    } catch (e2) {
-      throw new Error(`No se pudo mandar la foto anterior a obsoletas: ${e2.message}`);
-    }
+    return { destino: null, movida: false, motivo: `no se pudo copiar a obsoletas (${e.code || e.message})` };
   }
 }
 
@@ -88,13 +115,23 @@ router.post('/referencias', validarToken, requerirPermiso('referencias.crear'), 
   const { codigo_base, motivo } = req.body;
   const usuarioId = req.usuario.id;
 
-  if (!codigo_base) { if (req.file) fs.unlinkSync(req.file.path); return res.status(400).json({ error: 'codigo_base requerido' }); }
-  if (!req.file) return res.status(400).json({ error: 'Debe subir una imagen' });
-  if (!(await validarOBorrar(req, res, req.file.path))) return;
+  if (!codigo_base) { borrarTemporal(req); return res.status(400).json({ error: 'codigo_base requerido' }); }
+  // 14/12/2026: la foto se señala en la carpeta (foto_id); subirla queda
+  // como respaldo (req.file).
+  let rutaSenalada = null;
+  try { rutaSenalada = await fotoSenalada(req); }
+  catch (e) { borrarTemporal(req); return responderError(req, res, e); }
+  if (rutaSenalada) borrarTemporal(req);
+  else {
+    if (!req.file) return res.status(400).json({ error: 'Señala la foto del circuito en la carpeta (o súbela si no está)' });
+    if (!(await validarOBorrar(req, res, req.file.path))) return;
+  }
 
-  let carpetaDestino;
-  try { carpetaDestino = obtenerCarpetaDestino(req); }
-  catch (e) { if (req.file) fs.unlinkSync(req.file.path); return responderError(req, res, e); }
+  let carpetaDestino = null;
+  if (!rutaSenalada) {
+    try { carpetaDestino = obtenerCarpetaDestino(req); }
+    catch (e) { borrarTemporal(req); return responderError(req, res, e); }
+  }
 
   try {
     const { refId, destinoFinal, versionId } = await enTransaccion(async () => {
@@ -113,22 +150,25 @@ router.post('/referencias', validarToken, requerirPermiso('referencias.crear'), 
       const resultRef = await refData.crearReferencia(codigo_base, usuarioId);
       const refId = resultRef.lastID;
 
-      const ext = path.extname(req.file.originalname);
-      const nombreArchivo = sanitizeFilename(nombreBaseParaArchivo(codigo_base)) + '_V1' + ext;
-      const destinoFinal = path.join(carpetaDestino, nombreArchivo);
-      moverArchivo(req.file.path, destinoFinal);
+      let destinoFinal = rutaSenalada;
+      if (!destinoFinal) {
+        const ext = path.extname(req.file.originalname);
+        destinoFinal = rutaLibre(carpetaDestino, sanitizeFilename(nombreBaseParaArchivo(codigo_base)) + '_V1', ext);
+        moverArchivo(req.file.path, destinoFinal);
+      }
 
       const resultVersion = await refData.crearVersion(refId, 'V1', destinoFinal, 'activa', usuarioId, 1);
       const versionId = resultVersion.lastID;
 
       await refData.insertarSeguimientoCambios(
         refId, 'creacion',
-        { accion: 'Referencia creada', codigo_base, version: 'V1', imagen_ruta: destinoFinal },
+        { accion: rutaSenalada ? 'Referencia creada (foto señalada en la carpeta)' : 'Referencia creada', codigo_base, version: 'V1', imagen_ruta: destinoFinal },
         usuarioId, motivo || null
       );
 
       return { refId, destinoFinal, versionId };
     });
+    if (!rutaSenalada) indiceFotos.agregar('circuito', destinoFinal);
 
     // version_id se incluye para que la pantalla de Crear Referencia pueda,
     // en el mismo flujo, guardar de una vez los valores eléctricos y la
@@ -155,14 +195,23 @@ router.post('/referencias-codigo/:codigo_base/versiones', validarToken, requerir
   const { motivo, version: versionManual } = req.body;
   const usuarioId = req.usuario.id;
 
-  if (!codigoBase) { if (req.file) fs.unlinkSync(req.file.path); return res.status(400).json({ error: 'codigo_base requerido' }); }
-  if (!req.file) return res.status(400).json({ error: 'Debe subir una imagen' });
-  if (!motivo || !motivo.trim()) { if (req.file) fs.unlinkSync(req.file.path); return res.status(400).json({ error: 'El motivo del cambio es obligatorio' }); }
-  if (!(await validarOBorrar(req, res, req.file.path))) return;
+  if (!codigoBase) { borrarTemporal(req); return res.status(400).json({ error: 'codigo_base requerido' }); }
+  if (!motivo || !motivo.trim()) { borrarTemporal(req); return res.status(400).json({ error: 'El motivo del cambio es obligatorio' }); }
+  // 14/12/2026: foto señalada en la carpeta (foto_id) o, de respaldo, subida.
+  let rutaSenalada = null;
+  try { rutaSenalada = await fotoSenalada(req); }
+  catch (e) { borrarTemporal(req); return responderError(req, res, e); }
+  if (rutaSenalada) borrarTemporal(req);
+  else {
+    if (!req.file) return res.status(400).json({ error: 'Señala la foto de la nueva versión en la carpeta (o súbela si no está)' });
+    if (!(await validarOBorrar(req, res, req.file.path))) return;
+  }
 
-  let carpetaDestino;
-  try { carpetaDestino = obtenerCarpetaDestino(req); }
-  catch (e) { if (req.file) fs.unlinkSync(req.file.path); return responderError(req, res, e); }
+  let carpetaDestino = null;
+  if (!rutaSenalada) {
+    try { carpetaDestino = obtenerCarpetaDestino(req); }
+    catch (e) { borrarTemporal(req); return responderError(req, res, e); }
+  }
 
   try {
     const { resultVer, nuevaVersion, destinoFinal } = await enTransaccion(async () => {
@@ -222,10 +271,12 @@ router.post('/referencias-codigo/:codigo_base/versiones', validarToken, requerir
         if (r.motivo && versionActiva.imagen_ruta) console.log(`📁 Foto anterior de ${codigoBase} (${versionActiva.imagen_ruta}): ${r.motivo}`);
       }
 
-      const ext = path.extname(req.file.originalname);
-      const nombreArchivo = sanitizeFilename(nombreBaseParaArchivo(ref.codigo_base)) + '_' + nuevaVersion + ext;
-      const destinoFinal = path.join(carpetaDestino, nombreArchivo);
-      moverArchivo(req.file.path, destinoFinal);
+      let destinoFinal = rutaSenalada;
+      if (!destinoFinal) {
+        const ext = path.extname(req.file.originalname);
+        destinoFinal = rutaLibre(carpetaDestino, sanitizeFilename(nombreBaseParaArchivo(ref.codigo_base)) + '_' + nuevaVersion, ext);
+        moverArchivo(req.file.path, destinoFinal);
+      }
 
       const resultVer = await refData.crearVersion(referenciaId, nuevaVersion, destinoFinal, 'activa', usuarioId, 1);
       // Red de seguridad: si por algún motivo anterior a esta corrección
@@ -256,7 +307,7 @@ router.post('/referencias-codigo/:codigo_base/versiones', validarToken, requerir
       await refData.insertarSeguimientoCambios(
         referenciaId, 'nueva_version',
         {
-          accion: 'Nueva versión', version: { antes: versionActiva?.version, despues: nuevaVersion },
+          accion: rutaSenalada ? 'Nueva versión (foto señalada en la carpeta)' : 'Nueva versión', version: { antes: versionActiva?.version, despues: nuevaVersion },
           imagen_ruta: { antes: versionActiva?.imagen_ruta, despues: destinoFinal }, ruta_obsoleta: rutaObsoleta
         },
         usuarioId, motivo || null
@@ -264,6 +315,7 @@ router.post('/referencias-codigo/:codigo_base/versiones', validarToken, requerir
 
       return { resultVer, nuevaVersion, destinoFinal };
     });
+    if (!rutaSenalada) indiceFotos.agregar('circuito', destinoFinal);
 
     res.status(201).json({ success: true, version: { id: resultVer.lastID, version: nuevaVersion, imagen_ruta: destinoFinal, estado: 'activa' } });
   } catch (error) {
@@ -276,7 +328,9 @@ router.post('/referencias-codigo/:codigo_base/versiones', validarToken, requerir
 // Enlazar una foto que YA está en el disco (03/11/2026, pedido por Julio).
 // Para versiones que no tienen foto, o cuya foto se cambió directamente en
 // la carpeta (E:\ o la de circuitos): no se sube ni se copia nada a ningún
-// lado. La pantalla manda solo el NOMBRE del archivo que se escogió (y su
+// lado. 14/12/2026: la pantalla manda el id de la foto escogida en el
+// buscador (foto_id, ver utils/indiceFotos.js). Se sigue aceptando la forma
+// vieja: el NOMBRE del archivo que se escogió (y su
 // tamaño, para distinguir si hay dos con el mismo nombre); aquí se busca
 // ese archivo en las carpetas activas y se guarda su ruta en la versión.
 // La foto anterior solo se COPIA a uploads/obsoletas (la original no se
@@ -289,14 +343,16 @@ router.post('/referencias/:codigo_base/enlazar-foto', validarToken, requerirPerm
   const usuarioId = req.usuario.id;
 
   if (!codigoBase) return res.status(400).json({ error: 'codigo_base requerido' });
-  if (!nombre) return res.status(400).json({ error: 'Escoge la foto que ya está en el disco' });
-  if (!/\.(jpg|jpeg|png|gif|bmp|webp|tiff)$/i.test(nombre)) return res.status(400).json({ error: 'El archivo escogido no es una imagen' });
   if (!motivo) return res.status(400).json({ error: 'El motivo del cambio es obligatorio' });
+  let rutaSenalada = null;
+  try { rutaSenalada = await fotoSenalada(req); } catch (e) { return responderError(req, res, e); }
+  if (!rutaSenalada && !nombre) return res.status(400).json({ error: 'Escoge la foto que ya está en el disco' });
+  if (!rutaSenalada && !/\.(jpg|jpeg|png|gif|bmp|webp|tiff)$/i.test(nombre)) return res.status(400).json({ error: 'El archivo escogido no es una imagen' });
 
   // Buscar el archivo por nombre en las carpetas activas (igual que la app
-  // busca una foto que cambió de lugar).
-  let candidatos = [];
-  for (const carpeta of CARPETAS_FOTOS) {
+  // busca una foto que cambió de lugar). Con foto_id ya se sabe cuál es.
+  let candidatos = rutaSenalada ? [rutaSenalada] : [];
+  if (!rutaSenalada) for (const carpeta of CARPETAS_FOTOS) {
     if (fs.existsSync(carpeta)) candidatos.push(...escanearRecursivo(carpeta).filter(r => path.basename(r).toLowerCase() === nombre.toLowerCase()));
   }
   if (candidatos.length > 1 && tamano) {
@@ -325,10 +381,7 @@ router.post('/referencias/:codigo_base/enlazar-foto', validarToken, requerirPerm
   else if (misma) notaAnterior = 'es la misma foto (se cambió directamente en la carpeta)';
   else if (!fs.existsSync(rutaAnterior)) notaAnterior = 'la foto anterior ya no existía en el disco';
   else {
-    const fechaSufijo = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const ext = path.extname(rutaAnterior);
-    copiaObsoleta = path.join(OBSOLETAS_DIR, path.basename(rutaAnterior, ext) + '_' + fechaSufijo + '_mod' + ext);
-    fs.copyFileSync(rutaAnterior, copiaObsoleta);
+    copiaObsoleta = copiarAObsoletas(rutaAnterior, '_mod');
     notaAnterior = 'copia de la anterior en obsoletas';
   }
 
@@ -342,7 +395,7 @@ router.post('/referencias/:codigo_base/enlazar-foto', validarToken, requerirPerm
     await refData.insertarSeguimientoCambios(
       ref.id, 'modificacion',
       {
-        accion: 'Foto enlazada desde el disco (sin subirla)',
+        accion: 'Foto señalada en la carpeta (sin subirla)',
         version: versionActiva.version,
         imagen_ruta: { antes: rutaAnterior, despues: rutaNueva },
         ruta_obsoleta: copiaObsoleta,
@@ -356,17 +409,11 @@ router.post('/referencias/:codigo_base/enlazar-foto', validarToken, requerirPerm
 }));
 
 // Modificación de la versión actual: se sube una foto nueva para la MISMA
-// versión (no se crea V2). Sirve para cambiar la foto o para ponerle foto a
-// una versión que no tiene. 03/11/2026 (pedido por Julio):
-//  - Si la versión ya tiene una foto que existe en disco, la nueva se guarda
-//    en esa misma carpeta (la reemplaza) y la anterior se manda a
-//    uploads/obsoletas (ver enviarFotoAObsoletas).
-//  - Si la versión no tiene foto, o su ruta apunta a un archivo que ya no
-//    existe, la nueva se guarda en la carpeta activa #1 (la misma de "Nueva
-//    versión"). Antes se intentaba guardar en la carpeta de esa ruta vieja
-//    aunque el archivo no existiera, y en E:\ fallaba con "EPERM".
-//  - Si la carpeta de la foto anterior no deja escribir (E:\), la nueva se
-//    guarda en la carpeta activa #1 en vez de fallar.
+// versión (no se crea V2). 14/12/2026: es la opción de RESPALDO de
+// Modificación de versión (la normal es señalar la foto en la carpeta, ver
+// enlazar-foto). La foto subida se guarda en la carpeta de circuitos con un
+// nombre que no exista ("<código>_<versión>.jpg"); la foto anterior no se
+// mueve ni se pisa: solo se copia a obsoletas para el historial.
 router.post('/referencias/:codigo_base/modificar-version', validarToken, requerirPermiso('referencias.editar'), upload.single('imagen'), async (req, res) => {
   // Mismo motivo que en /referencias-codigo/.../versiones más arriba:
   // Express ya decodifica este parámetro, un decode extra acá era
@@ -406,27 +453,13 @@ router.post('/referencias/:codigo_base/modificar-version', validarToken, requeri
 
       const rutaAnterior = versionActiva.imagen_ruta;
       const anteriorExiste = !!(rutaAnterior && fs.existsSync(rutaAnterior));
+      const obsoleta = anteriorExiste
+        ? await enviarFotoAObsoletas(rutaAnterior, '_mod')
+        : { destino: null, movida: false, motivo: 'la versión no tenía foto' };
+
       const extNueva = path.extname(req.file.originalname);
-      const nombreArchivo = sanitizeFilename(nombreBaseParaArchivo(ref.codigo_base)) + '_' + versionActiva.version + extNueva;
-      const carpetaPreferida = anteriorExiste ? path.dirname(rutaAnterior) : carpetaActiva;
-
-      // Si la foto nueva va a quedar con el MISMO nombre que la anterior, la
-      // anterior se manda primero a obsoletas para no pisarla.
-      let obsoleta = { destino: null, movida: false, motivo: anteriorExiste ? null : 'la versión no tenía foto' };
-      const mismaRuta = anteriorExiste &&
-        path.resolve(path.join(carpetaPreferida, nombreArchivo)).toLowerCase() === path.resolve(rutaAnterior).toLowerCase();
-      if (mismaRuta) obsoleta = await enviarFotoAObsoletas(rutaAnterior, '_mod', versionActiva.id);
-
-      let destinoFinal = path.join(carpetaPreferida, nombreArchivo);
-      try {
-        moverArchivo(req.file.path, destinoFinal);
-      } catch (e) {
-        if (!['EPERM', 'EACCES', 'EROFS'].includes(e.code) || path.resolve(carpetaPreferida) === path.resolve(carpetaActiva)) throw e;
-        console.log(`📁 No se pudo guardar en ${carpetaPreferida} (${e.code}); se guarda en la carpeta activa ${carpetaActiva}.`);
-        destinoFinal = path.join(carpetaActiva, nombreArchivo);
-        moverArchivo(req.file.path, destinoFinal);
-      }
-      if (anteriorExiste && !mismaRuta) obsoleta = await enviarFotoAObsoletas(rutaAnterior, '_mod', versionActiva.id, destinoFinal);
+      const destinoFinal = rutaLibre(carpetaActiva, sanitizeFilename(nombreBaseParaArchivo(ref.codigo_base)) + '_' + versionActiva.version, extNueva);
+      moverArchivo(req.file.path, destinoFinal);
 
       await refData.actualizarImagenVersion(destinoFinal, versionActiva.id);
       await refData.marcarNecesitaPrueba(versionActiva.id, 1);
@@ -441,13 +474,14 @@ router.post('/referencias/:codigo_base/modificar-version', validarToken, requeri
           version: versionActiva.version,
           imagen_ruta: { antes: rutaAnterior, despues: destinoFinal },
           ruta_obsoleta: obsoleta.destino,
-          foto_anterior: obsoleta.motivo || (obsoleta.movida ? 'movida a obsoletas' : null),
+          foto_anterior: obsoleta.motivo || (obsoleta.destino ? 'copia de la anterior en obsoletas' : null),
         },
         usuarioId, motivo || null
       );
 
       return { versionActiva, destinoFinal, obsoleta };
     });
+    indiceFotos.agregar('circuito', destinoFinal);
 
     res.json({ success: true, message: `Versión ${versionActiva.version} modificada correctamente`, imagen_ruta: destinoFinal, foto_anterior: obsoleta });
   } catch (error) {

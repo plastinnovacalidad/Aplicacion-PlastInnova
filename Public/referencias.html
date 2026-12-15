@@ -260,6 +260,52 @@
       .ref-edit-layout { grid-template-columns: 1fr; }
     }
 
+
+    /* ===== 14/12/2026 (Julio): señalar la foto en la carpeta ===== */
+    .sf { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+    .sf-prev { width: 150px; height: 110px; border: 1px solid #dfe3ea; border-radius: 10px; background: #fafbfc; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+    .sf-prev img { width: 100%; height: 100%; object-fit: contain; }
+    .sf.sf-chica .sf-prev { width: 110px; height: 82px; }
+    .sf-vacio { font-size: 11px; color: #8a94a6; text-align: center; padding: 6px; line-height: 1.3; }
+    .sf-info { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 4px; }
+    .sf-nombre { font-weight: 700; color: #22272f; font-size: 14px; word-break: break-all; }
+    .sf-detalle { font-size: 12px; color: #6e7787; word-break: break-all; }
+    .sf-estado { font-size: 12px; font-weight: 600; }
+    .sf-estado.cambio { color: #b85c00; }
+    .sf-estado.subir { color: #2b5ea7; }
+    .sf-acciones { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 4px; }
+    .sf-btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; min-height: 40px; background: #f0f3ff; border: 1px solid #cbd5e0; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 600; color: var(--brand-primary); cursor: pointer; }
+    .sf-btn:hover { background: #e0e7ff; }
+    .sf-link { background: none; border: none; padding: 8px 2px; font: inherit; font-size: 12.5px; color: #4e5666; text-decoration: underline; cursor: pointer; }
+    .sf-link.peligro { color: #c53030; }
+    .form-grid .sf, .form-grid .sf * { text-align: left; }
+    .valores-forma-ayuda { color: #6e7787; font-size: 11.5px; line-height: 1.4; }
+    .mf-overlay { position: fixed; inset: 0; background: rgba(17,27,67,0.45); display: none; align-items: center; justify-content: center; z-index: 2000; padding: 16px; }
+    .mf-overlay.abierto { display: flex; }
+    .mf-caja { background: #fff; border-radius: 16px; width: min(980px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 40px rgba(17,27,67,0.25); }
+    .mf-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; border-bottom: 1px solid #e6e9f0; }
+    .mf-cab h3 { margin: 0; font-size: 17px; color: #111b43; }
+    .mf-cerrar { border: none; background: #f0f2f6; width: 40px; height: 40px; border-radius: 50%; font-size: 20px; cursor: pointer; color: #4e5666; flex-shrink: 0; }
+    .mf-barra { display: flex; gap: 10px; padding: 12px 18px 8px; flex-wrap: wrap; }
+    .mf-barra input { flex: 1 1 220px; min-width: 0; padding: 11px 14px; border: 1px solid #cbd5e0; border-radius: 10px; font: inherit; font-size: 15px; outline: none; }
+    .mf-barra input:focus { border-color: var(--brand-primary); box-shadow: 0 0 0 3px rgba(44,67,162,0.12); }
+    .mf-estado { padding: 0 18px 10px; font-size: 12.5px; color: #6e7787; }
+    .mf-grid { padding: 4px 18px 18px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 12px; }
+    .mf-item { border: 1px solid #dfe3ea; border-radius: 12px; background: #fff; padding: 0; cursor: pointer; text-align: left; font: inherit; display: flex; flex-direction: column; overflow: hidden; transition: border-color .15s, box-shadow .15s; }
+    .mf-item:hover, .mf-item:focus-visible { border-color: var(--brand-primary); box-shadow: 0 0 0 3px rgba(44,67,162,0.12); outline: none; }
+    .mf-item .mf-img { height: 130px; background: #f4f6fa; display: flex; align-items: center; justify-content: center; }
+    .mf-item .mf-img img { width: 100%; height: 100%; object-fit: contain; }
+    .mf-item .mf-txt { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 2px; }
+    .mf-item .mf-nom { font-weight: 700; font-size: 13.5px; color: #22272f; word-break: break-all; }
+    .mf-item .mf-car { font-size: 11px; color: #6e7787; word-break: break-all; }
+    .form-msg.warn { background: #fff7e6; color: #7a4b00; border: 1px solid #f6d58f; display: block; }
+    .form-msg ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+    @media (max-width: 600px) {
+      .mf-overlay { padding: 0; }
+      .mf-caja { border-radius: 0; max-height: 100vh; height: 100vh; }
+      .mf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .mf-item .mf-img { height: 110px; }
+    }
   </style>
 </head>
 <body>
@@ -309,13 +355,11 @@
           <div class="form-grid">
             <label>Código base *</label>
             <input type="text" id="crearCodigo" placeholder="Ej: REF-001">
-            <label>Carpeta destino</label>
-            <select id="crearCarpetaIdx">
-              <option value="1">C:\\Users\\produ\\OneDrive\\Escritorio\\27.2 Imagen_Circuito</option>
-              <option value="0">E:\\</option>
-            </select>
-            <label>Imagen *</label>
-            <input type="file" id="crearImagen" accept="image/*" class="file-input">
+            <!-- 14/12/2026 (Julio): la foto se pone a mano en la carpeta y aquí
+                 se señala (antes se subía una copia y había que escoger la
+                 carpeta destino). -->
+            <label>Foto del circuito *</label>
+            <div id="crearFotoSel"></div>
             <label>Motivo / Observación</label>
             <textarea id="crearMotivo" placeholder="¿Por qué se crea esta referencia? (opcional)"></textarea>
           </div>
@@ -433,27 +477,18 @@
               </div>
 
               <div class="ref-edit-right">
+                <!-- 14/12/2026 (Julio): un solo botón "Actualizar referencia"
+                     guarda la foto (si se cambió), los valores y la forma de
+                     cablear. La foto se señala en la carpeta; subirla queda
+                     como respaldo. -->
                 <div class="section-box" style="margin-bottom:0;">
-                  <h4><i class="fa-solid fa-pen-to-square"></i> Modificación de versión actual</h4>
-                  <p class="desc">Sube la foto para la versión actual (no se crea una versión nueva). Si ya tenía foto, la anterior va a obsoletas; si no tenía, se le agrega.</p>
-                  <div class="form-grid">
-                    <label>Nueva imagen *</label>
-                    <input type="file" id="modifImagen" accept="image/*" class="file-input">
-                    <label></label>
-                    <div class="modif-solo-enlazar-box">
-                    <label class="modif-solo-enlazar">
-                      <input type="checkbox" id="modifSoloEnlazar" onchange="onCambioSoloEnlazar()">
-                      <span>La foto ya está en el disco (E:\ o la carpeta de circuitos): <strong>no subirla</strong>, solo enlazarla</span>
-                    </label>
-                    <small class="modif-solo-enlazar-ayuda" id="modifSoloEnlazarAyuda" style="display:none;">Escoge arriba la foto directamente desde su carpeta (por ejemplo E:\1034-1034H). La app no la copia ni la mueve: solo guarda dónde está. De la foto anterior solo se deja una copia en obsoletas.</small>
-                    </div>
-                    <label>Motivo del cambio *</label>
-                    <textarea id="modifMotivo" placeholder="¿Por qué se reemplaza la imagen actual?"></textarea>
+                  <h4><i class="fa-solid fa-camera"></i> Foto del circuito</h4>
+                  <p class="desc">Si no escoges otra, la versión sigue con su foto actual. Para cambiarla, señálala en la carpeta: la app no la copia ni la mueve (de la anterior solo guarda una copia en obsoletas).</p>
+                  <div id="modifFotoSel"></div>
+                  <div class="form-grid" style="margin-top:14px;">
+                    <label>Motivo del cambio de foto</label>
+                    <textarea id="modifMotivo" placeholder="Solo si cambias la foto: ¿por qué se reemplaza?"></textarea>
                   </div>
-                  <div class="form-actions" style="margin-top:15px;">
-                    <button class="btn-primary" id="btnModifVer" onclick="modificarVersionActual()"><i class="fa-solid fa-rotate"></i> Subir foto a la versión actual</button>
-                  </div>
-                  <div class="form-msg" id="modifMsg"></div>
                 </div>
 
                 <!-- Antes esto vivía en su propia pestaña ("⚡ Valores y
@@ -468,11 +503,12 @@
                   <h4><i class="fa-solid fa-bolt"></i> Cotas y especificaciones de cableado</h4>
                   <p class="desc">Se editan sobre la versión actual: <strong id="editValoresVersionLabel">--</strong>.</p>
                   <div class="valores-fieldsets-row" id="editValoresFields"></div>
-                  <div class="form-actions" style="margin-top:15px;">
-                    <button class="btn-primary" id="btnGuardarValores" onclick="guardarValoresEdicion()"><i class="fa-solid fa-floppy-disk"></i> Guardar valores y cableado</button>
-                  </div>
-                  <div class="form-msg" id="editValoresMsg"></div>
                 </div>
+
+                <div class="form-actions" style="margin-top:0;">
+                  <button class="btn-primary" id="btnActualizarRef" onclick="actualizarReferencia()"><i class="fa-solid fa-floppy-disk"></i> Actualizar referencia</button>
+                </div>
+                <div class="form-msg" id="modifMsg"></div>
               </div>
             </div>
           </div>
@@ -482,16 +518,11 @@
               <h4><i class="fa-solid fa-square-plus"></i> Subir nueva versión</h4>
               <p class="desc">Esto generará automáticamente la siguiente versión.</p>
               <div class="form-grid">
-                <label>Carpeta destino</label>
-                <select id="nuevaVerCarpetaIdx">
-                  <option value="1">C:\\Users\\produ\\OneDrive\\Escritorio\\27.2 Imagen_Circuito</option>
-                  <option value="0">E:\\</option>
-                </select>
                 <label>Versión (opcional)</label>
                 <input type="text" id="nuevaVerNumero" placeholder="Ej: V4 (dejar vacío para automático)">
-                <label>Imagen *</label>
-                <input type="file" id="nuevaVerImagen" accept="image/*" class="file-input">
-                <label>Motivo del cambio</label>
+                <label>Foto de la versión *</label>
+                <div id="nuevaFotoSel"></div>
+                <label>Motivo del cambio *</label>
                 <textarea id="nuevaVerMotivo" placeholder="¿Por qué se sube esta nueva versión?"></textarea>
               </div>
             </div>
@@ -618,6 +649,11 @@
         btnVolver.style.display = tienePermiso('portal.volver') ? 'inline-flex' : 'none';
       }
 
+      // 14/12/2026: selectores para señalar la foto del circuito.
+      document.getElementById('crearFotoSel').innerHTML = htmlSelectorFoto('crearFoto', 'circuito');
+      document.getElementById('nuevaFotoSel').innerHTML = htmlSelectorFoto('nuevaFoto', 'circuito');
+      document.getElementById('modifFotoSel').innerHTML = htmlSelectorFoto('modifFoto', 'circuito', { vacio: 'Sigue la foto actual' });
+
       await cargarReferencias();
 
       // Deep-link desde Valores y Cableado (↗ Editar Referencia): si viene
@@ -689,178 +725,337 @@
       return `<label class="valores-field">${label}<input type="text" id="${prefix}_${name}">${ayuda ? `<small>${ayuda}</small>` : ''}</label>`;
     }
 
-    // Desplegable de "forma de cableado" (en vez de texto libre) + miniatura
-    // y botón para subir/cambiar su foto directamente desde acá — antes
-    // solo se podía subir esa foto desde Valores y Cableado, y solo si la
-    // forma ya existía de antes en algún otro producto.
-    // Julio preguntó cómo funciona esto exactamente (con razón — antes no
-    // se explicaba en ningún lado): "forma de cableado" es un NOMBRE
-    // compartido entre varias referencias que usan el mismo tipo de armado
-    // (ej. "1099.jpg"), no una foto por producto. El desplegable elige CUÁL
-    // nombre estás viendo/editando; "Subir / cambiar foto" sube una imagen
-    // para ESE nombre — si ya tenía una foto, la reemplaza (la vieja se
-    // manda a uploads/obsoletas, ver POST /valores-cableado/fotos-cableado
-    // en routes/valoresCableado.js). Para darle nombre a una forma nueva se
-    // elige "+ Nueva forma..." y se escribe el nombre exacto de archivo en
-    // el cuadro de texto que aparece — ese nombre es tanto el identificador
-    // como el nombre real con el que se guarda en el servidor
-    // (CARPETA_FOTOS_CABLEADO). Se agregan estas 2 frases de ayuda (antes
-    // no había ninguna) directamente en la caja para que esto no haya que
-    // explicarlo por fuera de la app.
+    // ========== SEÑALAR LA FOTO EN LA CARPETA (14/12/2026) ==========
+    // Pedido por Julio: las fotos del circuito y de Forma de cablear se ponen
+    // a mano en su carpeta y aquí solo se señala cuál usar, con un buscador
+    // con miniaturas (GET /api/fotos-disco/..., ver utils/indiceFotos.js).
+    // Si la foto no está en la carpeta se puede subir (opción de respaldo).
+    // Escoger NO guarda nada: todo se guarda con el botón de cada pantalla
+    // (Crear referencia, Subir nueva versión, Actualizar referencia).
+    // selFotos[clave] = { tipo, modo, id, nombre, carpeta, file, url, original }
+    //   modo: 'actual' (la que ya tenía), 'disco' (señalada), 'subir',
+    //   'quitar' (solo Forma de cablear) o null (ninguna).
+    const selFotos = {};
+    const miniaturasFotos = new Map(); // "tipo:id" -> objectURL
+    const TITULO_BUSCADOR = { circuito: 'Señalar la foto del circuito', cableado: 'Señalar la foto de Forma de cablear', organizacion: 'Señalar la foto de organización en la canasta' };
+
+    function htmlSelectorFoto(clave, tipo, opciones = {}) {
+      const previa = selFotos[clave];
+      if (previa && previa.url) URL.revokeObjectURL(previa.url);
+      const vacioPorTipo = tipo === 'cableado' ? 'Sin forma de cablear' : (tipo === 'organizacion' ? 'Sin foto de organización' : 'Sin foto señalada');
+      selFotos[clave] = { tipo, modo: null, original: '', vacio: opciones.vacio || vacioPorTipo };
+      return `
+        <div class="sf${opciones.chica ? ' sf-chica' : ''}" id="sf_${clave}">
+          <div class="sf-prev" id="sf_${clave}_prev"><span class="sf-vacio">${selFotos[clave].vacio}</span></div>
+          <div class="sf-info">
+            <div class="sf-nombre" id="sf_${clave}_nombre"></div>
+            <div class="sf-detalle" id="sf_${clave}_detalle"></div>
+            <div class="sf-estado" id="sf_${clave}_estado"></div>
+            <div class="sf-acciones">
+              <button type="button" class="sf-btn" onclick="abrirBuscadorFotos('${clave}')"><i class="fa-solid fa-magnifying-glass"></i> Buscar en la carpeta</button>
+              <button type="button" class="sf-link" onclick="document.getElementById('sf_${clave}_file').click()">La foto no está en la carpeta: subirla</button>
+              <button type="button" class="sf-link" id="sf_${clave}_deshacer" style="display:none;" onclick="deshacerSelectorFoto('${clave}')">Deshacer</button>
+              ${opciones.quitar ? `<button type="button" class="sf-link peligro" id="sf_${clave}_quitar" style="display:none;" onclick="quitarSelectorFoto('${clave}')">Quitar de esta referencia</button>` : ''}
+              <input type="file" accept="image/*" id="sf_${clave}_file" style="display:none;" onchange="onArchivoSelectorFoto('${clave}', event)">
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function pintarSelectorFoto(clave) {
+      const s = selFotos[clave];
+      const prev = document.getElementById(`sf_${clave}_prev`);
+      if (!s || !prev) return;
+      const nom = document.getElementById(`sf_${clave}_nombre`);
+      const det = document.getElementById(`sf_${clave}_detalle`);
+      const est = document.getElementById(`sf_${clave}_estado`);
+      const desh = document.getElementById(`sf_${clave}_deshacer`);
+      const quitar = document.getElementById(`sf_${clave}_quitar`);
+      const vacio = (t) => `<span class="sf-vacio">${escapeHtml(t)}</span>`;
+      nom.textContent = ''; det.textContent = ''; est.textContent = ''; est.className = 'sf-estado';
+      const marca = String(Date.now() + Math.random());
+      prev.dataset.marca = marca;
+      if (s.modo === 'disco') {
+        nom.textContent = s.nombre;
+        det.textContent = s.carpeta || '';
+        prev.innerHTML = vacio('Cargando…');
+        ponerMiniatura(prev, s.tipo, s.id, marca);
+      } else if (s.modo === 'subir') {
+        nom.textContent = s.file.name;
+        det.textContent = 'Se sube a la carpeta al guardar';
+        est.textContent = 'Foto tomada de este equipo';
+        est.classList.add('subir');
+        prev.innerHTML = '';
+        const img = document.createElement('img');
+        img.src = s.url; img.alt = '';
+        prev.appendChild(img);
+      } else if (s.modo === 'actual' && s.original) {
+        nom.textContent = s.original;
+        det.textContent = 'La que tiene ahora';
+        prev.innerHTML = vacio('Cargando…');
+        if (s.tipo === 'cableado') ponerFotoCableadoActual(prev, s.original, marca);
+        else if (s.tipo === 'organizacion') ponerFotoOrganizacionActual(prev, s.original, marca);
+      } else if (s.modo === 'quitar') {
+        prev.innerHTML = vacio(s.vacio);
+        est.textContent = `Se quita "${s.original}" de esta referencia al guardar (la foto sigue en la carpeta para las demás).`;
+        est.classList.add('cambio');
+      } else {
+        prev.innerHTML = vacio(s.vacio);
+      }
+      if ((s.modo === 'disco' || s.modo === 'subir') && s.original) {
+        est.textContent = (est.textContent ? est.textContent + '. ' : '') + `Reemplaza "${s.original}" al guardar.`;
+        est.classList.add('cambio');
+      }
+      const hayCambio = s.modo === 'disco' || s.modo === 'subir' || s.modo === 'quitar';
+      if (desh) desh.style.display = hayCambio ? '' : 'none';
+      if (quitar) quitar.style.display = (s.modo === 'actual' && s.original) ? '' : 'none';
+    }
+
+    function fijarSelectorFotoActual(clave, nombre) {
+      const s = selFotos[clave];
+      if (!s) return;
+      if (s.url) URL.revokeObjectURL(s.url);
+      Object.assign(s, { modo: nombre ? 'actual' : null, original: nombre || '', id: null, nombre: '', carpeta: '', file: null, url: null });
+      pintarSelectorFoto(clave);
+    }
+    function limpiarSelectorFoto(clave) { fijarSelectorFotoActual(clave, ''); }
+    function deshacerSelectorFoto(clave) {
+      const s = selFotos[clave];
+      if (s) fijarSelectorFotoActual(clave, s.original);
+    }
+    function quitarSelectorFoto(clave) {
+      const s = selFotos[clave];
+      if (!s || !s.original) return;
+      const texto = s.tipo === 'organizacion'
+        ? `¿Quitar la foto de organización "${s.original}" de esta versión?\n\nLa foto sigue en la carpeta. Se aplica al guardar.`
+        : `¿Quitar la forma de cablear "${s.original}" de esta referencia?\n\nSolo se quita de ESTA referencia: la foto sigue en la carpeta para las demás que la usan. Se aplica al guardar.`;
+      if (!confirm(texto)) return;
+      s.modo = 'quitar';
+      pintarSelectorFoto(clave);
+    }
+    function hayFotoNueva(clave) {
+      const s = selFotos[clave];
+      return !!s && (s.modo === 'disco' || s.modo === 'subir');
+    }
+
+    function onArchivoSelectorFoto(clave, e) {
+      const file = e.target.files[0];
+      e.target.value = '';
+      const s = selFotos[clave];
+      if (!file || !s) return;
+      if (file.type && !file.type.startsWith('image/')) { alert('El archivo escogido no es una imagen.'); return; }
+      if (s.tipo === 'cableado') {
+        // El nombre del archivo es el nombre de la forma (ej. "1028M.jpg").
+        if (/[\\/]|\.\./.test(file.name)) { alert('Ese nombre de archivo no sirve como forma de cablear.'); return; }
+        const existe = formasCableadoConocidas.some(fm => fm.toLowerCase() === file.name.toLowerCase());
+        if (existe && !confirm(`Ya existe una forma de cablear llamada "${file.name}".\n\nLa foto que subes reemplaza la de TODAS las referencias que usan esa forma (la anterior queda en obsoletas).\n\n¿Continuar?`)) return;
+      }
+      if (s.tipo === 'organizacion' && /[\\/]|\.\./.test(file.name)) {
+        alert('Ese nombre de archivo no sirve para la foto de organización.');
+        return;
+      }
+      if (s.url) URL.revokeObjectURL(s.url);
+      Object.assign(s, { modo: 'subir', file, url: URL.createObjectURL(file), id: null, nombre: '', carpeta: '' });
+      pintarSelectorFoto(clave);
+    }
+
+    // Miniaturas: se piden con el token (máximo 6 a la vez) y se guardan en
+    // memoria mientras la página esté abierta.
+    const colaMiniaturas = [];
+    let miniaturasActivas = 0;
+    function pedirMiniatura(tipo, id) {
+      const k = `${tipo}:${id}`;
+      if (miniaturasFotos.has(k)) return Promise.resolve(miniaturasFotos.get(k));
+      return new Promise((resolve) => { colaMiniaturas.push({ tipo, id, resolve }); atenderMiniaturas(); });
+    }
+    function atenderMiniaturas() {
+      while (miniaturasActivas < 6 && colaMiniaturas.length) {
+        const { tipo, id, resolve } = colaMiniaturas.shift();
+        const k = `${tipo}:${id}`;
+        if (miniaturasFotos.has(k)) { resolve(miniaturasFotos.get(k)); continue; }
+        miniaturasActivas++;
+        fetch(`/api/fotos-disco/miniatura/${tipo}/${id}`, { headers: { 'Authorization': 'Bearer ' + token } })
+          .then(r => (r.ok ? r.blob() : null))
+          .then(b => { const u = b ? URL.createObjectURL(b) : null; if (u) miniaturasFotos.set(k, u); resolve(u); })
+          .catch(() => resolve(null))
+          .finally(() => { miniaturasActivas--; atenderMiniaturas(); });
+      }
+    }
+    async function ponerMiniatura(cont, tipo, id, marca) {
+      const u = await pedirMiniatura(tipo, id);
+      if (!cont.isConnected || (marca && cont.dataset.marca !== marca)) return;
+      cont.innerHTML = u ? '' : '<span class="sf-vacio">Sin vista previa</span>';
+      if (u) { const img = document.createElement('img'); img.src = u; img.alt = ''; cont.appendChild(img); }
+    }
+    async function ponerFotoCableadoActual(cont, forma, marca) {
+      try {
+        const res = await fetch(`/api/valores-cableado/foto-cableado/${encodeURIComponent(forma)}`, { headers: { 'Authorization': 'Bearer ' + token } });
+        const data = await res.json();
+        if (!cont.isConnected || cont.dataset.marca !== marca) return;
+        if (res.ok && data && (data.data || data.url)) {
+          cont.innerHTML = '';
+          const img = document.createElement('img');
+          img.src = data.tipo === 'archivo' ? data.data : data.url;
+          img.alt = '';
+          cont.appendChild(img);
+        } else {
+          cont.innerHTML = '<span class="sf-vacio">No está en la carpeta</span>';
+        }
+      } catch (e) {
+        if (cont.isConnected && cont.dataset.marca === marca) cont.innerHTML = '<span class="sf-vacio">Sin vista previa</span>';
+      }
+    }
+    async function ponerFotoOrganizacionActual(cont, nombre, marca) {
+      try {
+        const res = await fetch(`/api/valores-cableado/foto-organizacion/${encodeURIComponent(nombre)}`, { headers: { 'Authorization': 'Bearer ' + token } });
+        const data = await res.json();
+        if (!cont.isConnected || cont.dataset.marca !== marca) return;
+        if (res.ok && data && (data.data || data.url)) {
+          cont.innerHTML = '';
+          const img = document.createElement('img');
+          img.src = data.tipo === 'archivo' ? data.data : data.url;
+          img.alt = '';
+          cont.appendChild(img);
+        } else {
+          cont.innerHTML = '<span class="sf-vacio">No está en la carpeta</span>';
+        }
+      } catch (e) {
+        if (cont.isConnected && cont.dataset.marca === marca) cont.innerHTML = '<span class="sf-vacio">Sin vista previa</span>';
+      }
+    }
+
+    // ----- Buscador (ventana) -----
+    let claveBuscador = null;
+    let temporizadorBusquedaFotos = null;
+    let secuenciaBusquedaFotos = 0;
+    function sugerenciaBusqueda(clave) {
+      const tipo = selFotos[clave].tipo;
+      if (tipo !== 'circuito' && tipo !== 'organizacion') return '';
+      const codigo = clave === 'crearFoto' || clave.startsWith('crear')
+        ? document.getElementById('crearCodigo').value
+        : ((datosEditando && datosEditando.codigo_base) || '');
+      const m = String(codigo).match(/\d{3,}/);
+      if (!m) return '';
+      return tipo === 'organizacion' ? `${m[0]} Organizacion` : m[0];
+    }
+    function abrirBuscadorFotos(clave) {
+      if (!selFotos[clave]) return;
+      claveBuscador = clave;
+      document.getElementById('mfTitulo').textContent = TITULO_BUSCADOR[selFotos[clave].tipo];
+      const inp = document.getElementById('mfBuscar');
+      inp.value = sugerenciaBusqueda(clave);
+      document.getElementById('mfGrid').innerHTML = '';
+      document.getElementById('modalFotos').classList.add('abierto');
+      buscarFotosAhora(false);
+      setTimeout(() => inp.focus(), 50);
+    }
+    function cerrarBuscadorFotos() {
+      document.getElementById('modalFotos').classList.remove('abierto');
+      claveBuscador = null;
+    }
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && claveBuscador) cerrarBuscadorFotos(); });
+    function programarBusquedaFotos() {
+      clearTimeout(temporizadorBusquedaFotos);
+      temporizadorBusquedaFotos = setTimeout(() => buscarFotosAhora(false), 250);
+    }
+    async function buscarFotosAhora(refrescar) {
+      if (!claveBuscador) return;
+      const tipo = selFotos[claveBuscador].tipo;
+      const sec = ++secuenciaBusquedaFotos;
+      const q = document.getElementById('mfBuscar').value.trim();
+      const estado = document.getElementById('mfEstado');
+      const grid = document.getElementById('mfGrid');
+      estado.textContent = refrescar ? 'Actualizando la lista de fotos de la carpeta… (puede tardar un poco)' : 'Buscando…';
+      try {
+        const res = await fetch(`/api/fotos-disco/buscar?tipo=${tipo}&q=${encodeURIComponent(q)}${refrescar ? '&refrescar=1' : ''}`, { headers: { 'Authorization': 'Bearer ' + token } });
+        const data = await res.json();
+        if (sec !== secuenciaBusquedaFotos) return;
+        if (!res.ok) { estado.textContent = data.error || 'No se pudo buscar.'; grid.innerHTML = ''; return; }
+        const hora = data.actualizado ? new Date(data.actualizado).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }) : '';
+        let texto = data.total === 0
+          ? (q ? `No hay fotos con "${q}" en la carpeta.` : 'No hay fotos en la carpeta.') + ' Si acabas de ponerla, toca "Actualizar lista".'
+          : `${data.total} foto(s)` + (data.total > data.fotos.length ? `; se muestran las ${data.fotos.length} primeras, escribe más del nombre para afinar.` : '.');
+        if (hora) texto += ` Lista de las ${hora}`;
+        estado.textContent = texto;
+        grid.innerHTML = '';
+        data.fotos.forEach(fo => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'mf-item';
+          b.innerHTML = '<div class="mf-img"><span class="sf-vacio">…</span></div><div class="mf-txt"><span class="mf-nom"></span><span class="mf-car"></span></div>';
+          b.querySelector('.mf-nom').textContent = fo.nombre;
+          b.querySelector('.mf-car').textContent = fo.carpeta + (fo.fecha ? ' · ' + new Date(fo.fecha).toLocaleDateString('es-CO') : '');
+          b.addEventListener('click', () => elegirFotoBuscador(fo));
+          grid.appendChild(b);
+          ponerMiniatura(b.querySelector('.mf-img'), tipo, fo.id);
+        });
+      } catch (e) {
+        if (sec === secuenciaBusquedaFotos) estado.textContent = 'Error de conexión al buscar.';
+      }
+    }
+    function elegirFotoBuscador(fo) {
+      const clave = claveBuscador;
+      const s = selFotos[clave];
+      if (!s) return;
+      cerrarBuscadorFotos();
+      // Forma de cablear / organización: si es la misma que ya tenía, no hay cambio.
+      if ((s.tipo === 'cableado' || s.tipo === 'organizacion') && s.original && s.original.toLowerCase() === fo.nombre.toLowerCase()) {
+        fijarSelectorFotoActual(clave, s.original);
+        return;
+      }
+      if (s.url) URL.revokeObjectURL(s.url);
+      Object.assign(s, { modo: 'disco', id: fo.id, nombre: fo.nombre, carpeta: fo.carpeta, file: null, url: null });
+      pintarSelectorFoto(clave);
+    }
+
+    // Forma de cablear: "forma" es el NOMBRE del archivo en la carpeta
+    // "Forma de cablear" (ej. "1099.jpg") y lo comparten todas las
+    // referencias que usan el mismo armado. Desde el 14/12/2026 se señala
+    // con el mismo buscador (antes era un desplegable + subir foto, que se
+    // subía apenas se escogía el archivo).
     function renderFormaCableadoBlock(prefix) {
-      const opciones = formasCableadoConocidas.map(f => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`).join('');
       return `
         <div class="valores-forma-box">
-          <div class="valores-forma-box-header"><i class="fa-solid fa-image"></i> Forma de cableado</div>
+          <div class="valores-forma-box-header"><i class="fa-solid fa-image"></i> Forma de cablear</div>
           <div class="valores-forma-box-body">
-            <label class="valores-field valores-forma-select-field">¿Qué forma es esta?
-              <select id="${prefix}_forma_cableado_select" onchange="onCambioFormaCableado('${prefix}')">
-                <option value="">-- Selecciona --</option>
-                ${opciones}
-                <option value="__nueva__">+ Nueva forma...</option>
-              </select>
-              <small>Este nombre se comparte con todas las referencias que usan el mismo armado de cableado.</small>
-            </label>
-            <label class="valores-field valores-forma-select-field" id="${prefix}_forma_cableado_nueva_wrap" style="display:none;">Nombre del archivo nuevo
-              <input type="text" id="${prefix}_forma_cableado_nueva" placeholder='Ej. "1099.jpg"' oninput="cargarPreviewFotoCableado('${prefix}')">
-              <small>Escribe el nombre exacto (con extensión) — así quedará guardada la foto que subas abajo.</small>
-            </label>
-            <div class="valores-foto-cableado">
-              <div class="valores-foto-preview" id="${prefix}_foto_cableado_preview"><span class="valores-foto-placeholder">Selecciona una forma</span></div>
-              <div class="valores-foto-info">
-                <label class="valores-foto-upload-btn">
-                  <i class="fa-solid fa-file-arrow-up"></i> Subir / cambiar foto
-                  <input type="file" accept="image/*" id="${prefix}_foto_cableado_file" style="display:none;" onchange="onFotoCableadoSeleccionada('${prefix}', event)">
-                </label>
-                <small>Reemplaza la foto guardada para la forma elegida arriba (la foto vieja de esa forma se archiva, no se borra).</small>
-                <button type="button" class="valores-foto-quitar-btn" onclick="quitarFormaCableadoDeReferencia('${prefix}')">
-                  <i class="fa-solid fa-link-slash"></i> Quitar de esta referencia
-                </button>
-                <small>Solo desasigna la forma de ESTA referencia — el nombre y la foto siguen intactos para las demás referencias que los usan.</small>
-              </div>
-            </div>
+            ${htmlSelectorFoto(prefix + '_cab', 'cableado', { chica: true, quitar: true })}
+            <small class="valores-forma-ayuda">La forma es el nombre del archivo en la carpeta "Forma de cablear" y la comparten todas las referencias con el mismo armado. Si cambias la foto directamente en la carpeta (con el mismo nombre), todas la ven de una vez.</small>
           </div>
         </div>
       `;
     }
 
     function obtenerFormaCableadoActual(prefix) {
-      const sel = document.getElementById(`${prefix}_forma_cableado_select`);
-      if (!sel) return '';
-      if (sel.value === '__nueva__') {
-        const txt = document.getElementById(`${prefix}_forma_cableado_nueva`);
-        return txt ? txt.value.trim() : '';
-      }
-      return sel.value;
+      const s = selFotos[prefix + '_cab'];
+      if (!s) return '';
+      if (s.modo === 'disco') return s.nombre;
+      if (s.modo === 'subir') return s.file.name;
+      if (s.modo === 'actual') return s.original;
+      return '';
     }
 
-    function onCambioFormaCableado(prefix) {
-      const sel = document.getElementById(`${prefix}_forma_cableado_select`);
-      const txt = document.getElementById(`${prefix}_forma_cableado_nueva`);
-      const wrap = document.getElementById(`${prefix}_forma_cableado_nueva_wrap`);
-      const esNueva = !!(sel && sel.value === '__nueva__');
-      if (wrap) wrap.style.display = esNueva ? 'flex' : 'none';
-      if (txt && !esNueva) txt.value = '';
-      cargarPreviewFotoCableado(prefix);
+    // Foto de "organización del circuito en la canasta" (MIGRACIÓN #99): cada
+    // versión tiene la suya (no se comparte como la forma de cablear). Se
+    // señala en la carpeta Organizacion canastas o se sube si no está ahí.
+    function renderOrganizacionBlock(prefix) {
+      return `
+        <div class="valores-forma-box">
+          <div class="valores-forma-box-header"><i class="fa-solid fa-box-open"></i> Organización en la canasta</div>
+          <div class="valores-forma-box-body">
+            ${htmlSelectorFoto(prefix + '_org', 'organizacion', { chica: true, quitar: true })}
+            <small class="valores-forma-ayuda">Foto de cómo va organizado el circuito en la canasta, tomada de la carpeta "Organizacion canastas". Cada versión puede tener la suya.</small>
+          </div>
+        </div>
+      `;
     }
 
-    async function cargarPreviewFotoCableado(prefix) {
-      const box = document.getElementById(`${prefix}_foto_cableado_preview`);
-      if (!box) return;
-      const forma = obtenerFormaCableadoActual(prefix);
-      if (!forma) { box.innerHTML = '<span class="valores-foto-placeholder">Selecciona o escribe una forma</span>'; return; }
-      box.innerHTML = '<span class="valores-foto-placeholder">Cargando…</span>';
-      try {
-        const res = await fetch(`/api/valores-cableado/foto-cableado/${encodeURIComponent(forma)}`, { headers: { 'Authorization': 'Bearer ' + token } });
-        const data = await res.json();
-        if (res.ok && data && (data.data || data.url)) {
-          const src = data.tipo === 'archivo' ? data.data : data.url;
-          box.innerHTML = `<img src="${src}" alt="Cableado">`;
-        } else {
-          box.innerHTML = '<span class="valores-foto-placeholder">Sin foto todavía</span>';
-        }
-      } catch (e) {
-        box.innerHTML = '<span class="valores-foto-placeholder">Sin foto todavía</span>';
-      }
-    }
-
-    // Quita la forma de cableado asignada a ESTA referencia/versión, sin
-    // tocar el nombre ni la foto compartida: 'forma_cableado' vive en
-    // elec_config_cableado por version_id (una fila por versión), así que
-    // limpiar esta fila no afecta ninguna otra versión que use el mismo
-    // nombre — Julio lo pidió explícitamente así ("que se quite solamente
-    // de esa referencia pero no del resto si la están usando otras
-    // imágenes"). En "Modificación de versión" (prefix 'editVal', con una
-    // versión ya guardada) esto se guarda de inmediato; en Crear/Nueva
-    // versión (todavía sin guardar nada) alcanza con limpiar la selección
-    // en pantalla, el propio formulario se encarga de guardarlo cuando el
-    // usuario lo envíe.
-    async function quitarFormaCableadoDeReferencia(prefix) {
-      const formaActual = obtenerFormaCableadoActual(prefix);
-      if (!formaActual) { alert('Esta referencia no tiene ninguna forma de cableado asignada.'); return; }
-      if (!confirm(`¿Quitar la forma de cableado "${formaActual}" de esta referencia?\n\nSolo se quita de ESTA referencia — el nombre "${formaActual}" y su foto siguen intactos para las demás referencias que los usan.`)) return;
-
-      const sel = document.getElementById(`${prefix}_forma_cableado_select`);
-      const txt = document.getElementById(`${prefix}_forma_cableado_nueva`);
-      const wrap = document.getElementById(`${prefix}_forma_cableado_nueva_wrap`);
-      if (sel) sel.value = '';
-      if (txt) txt.value = '';
-      if (wrap) wrap.style.display = 'none';
-      await cargarPreviewFotoCableado(prefix);
-
-      if (prefix === 'editVal' && datosEditando && datosEditando.version_id) {
-        const ok = await guardarValoresParaVersion(datosEditando.version_id, 'editVal');
-        const msg = document.getElementById('editValoresMsg');
-        if (msg) {
-          msg.className = ok ? 'form-msg success' : 'form-msg error';
-          msg.style.display = 'block';
-          msg.textContent = ok ? 'Forma de cableado quitada de esta referencia.' : 'No se pudo guardar el cambio — intenta de nuevo desde "Guardar valores y cableado".';
-        }
-      }
-    }
-
-    async function onFotoCableadoSeleccionada(prefix, e) {
-      const file = e.target.files[0];
-      e.target.value = '';
-      if (!file) return;
-      const forma = obtenerFormaCableadoActual(prefix);
-      if (!forma) { alert('Primero selecciona o escribe una forma de cableado'); return; }
-      const fd = new FormData();
-      fd.append('imagen', file);
-      try {
-        const res = await fetch(`/api/valores-cableado/fotos-cableado/${encodeURIComponent(forma)}`, {
-          method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd
-        });
-        const data = await res.json();
-        if (res.ok && data.success) {
-          // Si era una forma nueva que no estaba en la lista, se agrega de
-          // una vez para que quede disponible sin recargar la página.
-          if (!formasCableadoConocidas.includes(forma)) {
-            formasCableadoConocidas.push(forma);
-            formasCableadoConocidas.sort();
-            // Actualizar el array en memoria no le agrega la opción al
-            // <select> que ya está pintado en pantalla — antes esto dejaba
-            // "9999.jpg" fuera del desplegable hasta recargar la página
-            // (aunque la foto sí se hubiera subido bien). Se agrega la
-            // opción nueva al <select> de este mismo campo sin tocar su
-            // selección actual (sigue en "+ Nueva forma..." con el texto
-            // que el usuario ya escribió).
-            const sel = document.getElementById(`${prefix}_forma_cableado_select`);
-            if (sel && !Array.from(sel.options).some(o => o.value === forma)) {
-              const opt = document.createElement('option');
-              opt.value = forma;
-              opt.textContent = forma;
-              const optNueva = sel.querySelector('option[value="__nueva__"]');
-              sel.insertBefore(opt, optNueva);
-            }
-          }
-          await cargarPreviewFotoCableado(prefix);
-        } else {
-          alert(data.error || 'No se pudo subir la foto');
-        }
-      } catch (err) {
-        alert('Error de conexión al subir la foto');
-      }
+    function obtenerOrganizacionActual(prefix) {
+      const s = selFotos[prefix + '_org'];
+      if (!s) return '';
+      if (s.modo === 'disco') return s.nombre;
+      if (s.modo === 'subir') return s.file.name;
+      if (s.modo === 'actual') return s.original;
+      return '';
     }
 
     // Algunas referencias no manejan valores de "Medias (Bajas)" por
@@ -1032,6 +1227,7 @@
             ${CAMPOS_CABLEADO_TEXTO.map(c => campoValorHtml(prefix, c[0], c[1], c[2])).join('')}
           </div>
           ${renderFormaCableadoBlock(prefix)}
+          ${renderOrganizacionBlock(prefix)}
         </fieldset>
       `;
     }
@@ -1049,6 +1245,7 @@
       payload.empujar_cables = ec && ec.checked ? 1 : 0;
       payload.no_aplica_medias = nam && nam.checked ? 1 : 0;
       payload.forma_cableado = obtenerFormaCableadoActual(prefix);
+      payload.foto_organizacion = obtenerOrganizacionActual(prefix);
       // Corriente y potencia de cada prueba. Solo se mandan las variantes
       // del tipo elegido (la principal siempre); las demás se conservan en
       // la base tal como estaban.
@@ -1097,72 +1294,127 @@
       onCambioTipoCircuito(prefix);
       onToggleNoAplicaMedias(prefix);
 
-      // Forma de cableado: si el valor guardado no está en la lista de
-      // formas conocidas (poco común), se agrega como opción para no
-      // perderlo en vez de dejar el desplegable en blanco.
-      const sel = document.getElementById(`${prefix}_forma_cableado_select`);
-      const txt = document.getElementById(`${prefix}_forma_cableado_nueva`);
-      const valorForma = data.forma_cableado || '';
-      if (sel) {
-        const existeEnLista = Array.from(sel.options).some(o => o.value === valorForma);
-        if (valorForma && !existeEnLista) {
-          const opt = document.createElement('option');
-          opt.value = valorForma;
-          opt.textContent = valorForma;
-          sel.insertBefore(opt, sel.querySelector('option[value="__nueva__"]'));
-        }
-        sel.value = valorForma;
-      }
-      const wrap = document.getElementById(`${prefix}_forma_cableado_nueva_wrap`);
-      if (txt) txt.value = '';
-      if (wrap) wrap.style.display = 'none';
-      cargarPreviewFotoCableado(prefix);
+      fijarSelectorFotoActual(prefix + '_cab', data.forma_cableado || '');
+      fijarSelectorFotoActual(prefix + '_org', data.foto_organizacion || '');
     }
 
-    async function guardarValoresParaVersion(versionId, prefix) {
+    // 14/12/2026: guarda la foto de Forma de cablear (si se escogió subirla)
+    // y los valores de la versión. Devuelve { hechos, fallas, sinCambios }.
+    // soloSiCambio: no manda los valores si son iguales a los que se cargaron
+    // (Modificación de versión), para no dejar en la auditoría ediciones sin
+    // cambios.
+    const valoresCargados = {};
+    function recordarValoresCargados(prefix) {
+      valoresCargados[prefix] = JSON.stringify(leerCamposValores(prefix));
+    }
+    async function guardarCableadoYValores(versionId, prefix, soloSiCambio = false) {
+      const hechos = [], fallas = [];
+      const cab = selFotos[prefix + '_cab'];
+      const org = selFotos[prefix + '_org'];
+      const payload = leerCamposValores(prefix);
+      if (cab && cab.modo === 'subir') {
+        const nombre = cab.file.name;
+        try {
+          const fd = new FormData();
+          fd.append('imagen', cab.file);
+          const res = await fetch(`/api/valores-cableado/fotos-cableado/${encodeURIComponent(nombre)}`, {
+            method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.success) {
+            hechos.push(`Foto de Forma de cablear "${nombre}" guardada en la carpeta`);
+            if (!formasCableadoConocidas.includes(nombre)) formasCableadoConocidas.push(nombre);
+            // Ya quedó en la carpeta: si algo de abajo falla y se vuelve a
+            // tocar el botón, no se sube otra vez.
+            fijarSelectorFotoActual(prefix + '_cab', nombre);
+          } else {
+            fallas.push(`Foto de Forma de cablear: ${data.error || 'no se pudo subir'}`);
+            payload.forma_cableado = cab.original || '';
+          }
+        } catch (e) {
+          fallas.push('Foto de Forma de cablear: error de conexión');
+          payload.forma_cableado = cab.original || '';
+        }
+      }
+      if (org && org.modo === 'subir') {
+        const nombre = org.file.name;
+        try {
+          const fd = new FormData();
+          fd.append('imagen', org.file);
+          const res = await fetch(`/api/valores-cableado/fotos-organizacion/${encodeURIComponent(nombre)}`, {
+            method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.success) {
+            hechos.push(`Foto de organización "${nombre}" guardada en la carpeta`);
+            fijarSelectorFotoActual(prefix + '_org', nombre);
+          } else {
+            fallas.push(`Foto de organización: ${data.error || 'no se pudo subir'}`);
+            payload.foto_organizacion = org.original || '';
+          }
+        } catch (e) {
+          fallas.push('Foto de organización: error de conexión');
+          payload.foto_organizacion = org.original || '';
+        }
+      }
+      const cuerpo = JSON.stringify(payload);
+      if (soloSiCambio && valoresCargados[prefix] === cuerpo) return { hechos, fallas, sinCambios: true };
       try {
-        const payload = leerCamposValores(prefix);
         const res = await fetch(`/api/valores-cableado/productos/${versionId}`, {
           method: 'PUT',
           headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          body: cuerpo
         });
-        return res.ok;
-      } catch (e) { return false; }
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          hechos.push('Valores y cableado guardados');
+          // Lo que se acaba de guardar ya es "lo que tiene ahora": así
+          // "Deshacer" no vuelve a la foto anterior después de guardar.
+          if (cab && cab.modo && cab.modo !== 'actual') fijarSelectorFotoActual(prefix + '_cab', payload.forma_cableado || '');
+          if (org && org.modo && org.modo !== 'actual') fijarSelectorFotoActual(prefix + '_org', payload.foto_organizacion || '');
+          valoresCargados[prefix] = cuerpo;
+        } else {
+          fallas.push(`Valores y forma de cablear: ${data.error || 'no se pudieron guardar'}`);
+        }
+      } catch (e) {
+        fallas.push('Valores y forma de cablear: error de conexión');
+      }
+      return { hechos, fallas, sinCambios: false };
+    }
+
+    // Mensaje único al final de cada botón: qué se guardó y qué no.
+    function mostrarResumen(msg, hechos, fallas, nota) {
+      msg.className = 'form-msg ' + (fallas.length ? (hechos.length ? 'warn' : 'error') : 'success');
+      msg.innerHTML = '';
+      const titulo = document.createElement('div');
+      titulo.textContent = fallas.length
+        ? (hechos.length ? 'Se guardó una parte:' : 'No se pudo guardar:')
+        : 'Listo:';
+      msg.appendChild(titulo);
+      const ul = document.createElement('ul');
+      [...hechos.map(t => '✔ ' + t), ...fallas.map(t => '✖ ' + t)].forEach(t => {
+        const li = document.createElement('li');
+        li.textContent = t;
+        ul.appendChild(li);
+      });
+      msg.appendChild(ul);
+      if (nota) {
+        const n = document.createElement('div');
+        n.style.marginTop = '6px';
+        n.textContent = nota;
+        msg.appendChild(n);
+      }
+      msg.style.display = 'block';
     }
 
     async function cargarValoresEdicion(versionId) {
-      if (!versionId) { llenarCamposValores('editVal', {}); return; }
+      if (!versionId) { llenarCamposValores('editVal', {}); recordarValoresCargados('editVal'); return; }
       try {
         const res = await fetch(`/api/valores-cableado/producto/${versionId}`, { headers: { 'Authorization': 'Bearer ' + token } });
         const data = await res.json();
         llenarCamposValores('editVal', (res.ok && data.datos) ? data.datos : {});
       } catch (e) { llenarCamposValores('editVal', {}); }
-    }
-
-    async function guardarValoresEdicion() {
-      if (!datosEditando || !datosEditando.version_id) return;
-      const msg = document.getElementById('editValoresMsg');
-      msg.style.display = 'none';
-      const payload = leerCamposValores('editVal');
-      try {
-        const res = await fetch(`/api/valores-cableado/productos/${datosEditando.version_id}`, {
-          method: 'PUT',
-          headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        if (res.ok) {
-          msg.className = 'form-msg success'; msg.style.display = 'block';
-          msg.textContent = 'Valores y cableado guardados exitosamente.';
-        } else {
-          msg.className = 'form-msg error'; msg.style.display = 'block';
-          msg.textContent = data.error || 'Error al guardar';
-        }
-      } catch (e) {
-        msg.className = 'form-msg error'; msg.style.display = 'block';
-        msg.textContent = 'Error de conexión';
-      }
+      recordarValoresCargados('editVal');
     }
 
     if (token) {
@@ -1212,27 +1464,28 @@
     function limpiarCrear(preservarMsg) {
       document.getElementById('crearCodigo').value = '';
       if (window.limpiarAvisoMaestro) limpiarAvisoMaestro('crearCodigo');
-      document.getElementById('crearImagen').value = '';
+      limpiarSelectorFoto('crearFoto');
       document.getElementById('crearMotivo').value = '';
       if (!preservarMsg) document.getElementById('crearMsg').style.display = 'none';
       if (document.getElementById('crearValoresFields').innerHTML) llenarCamposValores('crearVal', {});
     }
 
+    // 14/12/2026: un solo botón crea la referencia con la foto señalada (o
+    // subida) y guarda de una vez los valores y la forma de cablear.
     async function crearReferencia() {
       const codigo = document.getElementById('crearCodigo').value.trim();
-      const carpetaIdx = document.getElementById('crearCarpetaIdx').value;
-      const fileInput = document.getElementById('crearImagen');
       const motivo = document.getElementById('crearMotivo').value.trim();
       const msg = document.getElementById('crearMsg');
       msg.style.display = 'none';
       if (!codigo) { alert('Ingrese un código base'); return; }
-      if (fileInput.files.length === 0) { alert('Seleccione una imagen'); return; }
+      if (!hayFotoNueva('crearFoto')) { alert('Señala la foto del circuito en la carpeta (o súbela si no está)'); return; }
+      const foto = selFotos.crearFoto;
 
       const fd = new FormData();
       fd.append('codigo_base', codigo);
-      fd.append('carpeta_idx', carpetaIdx);
-      fd.append('imagen', fileInput.files[0]);
       fd.append('motivo', motivo);
+      if (foto.modo === 'disco') fd.append('foto_id', foto.id);
+      else fd.append('imagen', foto.file);
 
       const btn = document.getElementById('btnCrearRef');
       btn.disabled = true; btn.textContent = 'Creando...';
@@ -1240,23 +1493,20 @@
         const res = await fetch('/api/referencias', {
           method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd
         });
-        const data = await res.json();
-        if (res.ok) {
-          msg.className = 'form-msg success'; msg.style.display = 'block';
-          msg.textContent = 'Referencia creada exitosamente.';
-          if (tienePermiso('valores_cableado.gestion') && data.version_id) {
-            const okValores = await guardarValoresParaVersion(data.version_id, 'crearVal');
-            if (!okValores) msg.textContent += ' (No se pudieron guardar las cotas/especificaciones — puedes completarlas luego desde "Editar Referencia".)';
-          }
-          limpiarCrear(true);
-          await cargarReferencias();
-        } else {
-          msg.className = 'form-msg error'; msg.style.display = 'block';
-          msg.textContent = data.error || 'Error al crear';
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { mostrarResumen(msg, [], [data.error || 'Error al crear la referencia']); return; }
+        const hechos = [`Referencia ${codigo} creada (V1) con la foto ${foto.modo === 'disco' ? 'señalada en la carpeta' : 'subida'}`];
+        let fallas = [];
+        if (tienePermiso('valores_cableado.gestion') && data.version_id) {
+          const r = await guardarCableadoYValores(data.version_id, 'crearVal');
+          hechos.push(...r.hechos);
+          fallas = r.fallas;
         }
+        mostrarResumen(msg, hechos, fallas, fallas.length ? 'La referencia ya quedó creada: lo que falló complétalo en Editar Referencia → Modificación de versión.' : '');
+        limpiarCrear(true);
+        await cargarReferencias();
       } catch (e) {
-        msg.className = 'form-msg error'; msg.style.display = 'block';
-        msg.textContent = 'Error de conexión';
+        mostrarResumen(msg, [], ['Error de conexión']);
       } finally {
         btn.disabled = false; btn.textContent = 'Crear referencia';
       }
@@ -1306,12 +1556,12 @@
       const yaHabiaUnaAbierta = document.getElementById('editFormContainer').style.display === 'block';
       // Lo que se haya dejado a medias en otra referencia (archivo escogido,
       // motivo, mensajes) se limpia para no aplicarlo por error a esta.
-      ['modifImagen', 'modifMotivo', 'nuevaVerImagen', 'nuevaVerMotivo', 'nuevaVerNumero'].forEach(id => {
+      ['modifMotivo', 'nuevaVerMotivo', 'nuevaVerNumero'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
-      const chkEnlazar = document.getElementById('modifSoloEnlazar');
-      if (chkEnlazar && chkEnlazar.checked) { chkEnlazar.checked = false; onCambioSoloEnlazar(); }
+      limpiarSelectorFoto('modifFoto');
+      limpiarSelectorFoto('nuevaFoto');
       ['modifMsg', 'nuevaVerMsg'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
       await cargarDatosEdicion(codigoBase, yaHabiaUnaAbierta);
     }
@@ -1396,7 +1646,7 @@
         // versión (409) -- se deshabilitan los botones acá para que se note
         // de una vez en vez de que el usuario llene el formulario y recién
         // ahí se entere.
-        const btnModifVerEl = document.getElementById('btnModifVer');
+        const btnModifVerEl = document.getElementById('btnActualizarRef');
         const btnNuevaVersionEl = document.getElementById('btnNuevaVersion');
         if (btnModifVerEl) btnModifVerEl.disabled = !refActiva;
         if (btnNuevaVersionEl) btnNuevaVersionEl.disabled = !refActiva;
@@ -1415,7 +1665,6 @@
           modifValoresBox.style.display = 'block';
           document.getElementById('editValoresFields').innerHTML = renderCamposValores('editVal');
           document.getElementById('editValoresVersionLabel').textContent = `${datosEditando.codigo_base || codigoBase} — ${datosEditando.version_actual || 'sin versión'}`;
-          document.getElementById('editValoresMsg').style.display = 'none';
           pendientes.push(cargarValoresEdicion(datosEditando.version_id));
         } else {
           modifValoresBox.style.display = 'none';
@@ -1620,141 +1869,152 @@
       } catch (e) { alert('Error de conexión'); }
     }
 
-    function onCambioSoloEnlazar() {
-      const marcado = document.getElementById('modifSoloEnlazar').checked;
-      document.getElementById('modifSoloEnlazarAyuda').style.display = marcado ? 'block' : 'none';
-      document.getElementById('btnModifVer').innerHTML = marcado
-        ? '<i class="fa-solid fa-link"></i> Enlazar foto a la versión actual'
-        : '<i class="fa-solid fa-rotate"></i> Subir foto a la versión actual';
-    }
-
-    // "La foto ya está en el disco": no se sube el archivo. Solo se manda su
-    // nombre y tamaño; el servidor la busca en las carpetas activas y guarda
-    // su ruta (ver POST /referencias/:codigo/enlazar-foto).
-    async function enlazarFotoVersionActual(archivo, motivo, msg) {
-      try {
-        const res = await fetch(`/api/referencias/${encodeURIComponent(datosEditando.codigo_base)}/enlazar-foto`, {
-          method: 'POST',
-          headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nombre_archivo: archivo.name, tamano: archivo.size, motivo })
-        });
-        const data = await res.json();
-        if (res.ok) {
-          msg.className = 'form-msg success'; msg.style.display = 'block';
-          msg.textContent = `Foto enlazada (no se subió ni se movió): ${data.imagen_ruta}.` + (data.foto_anterior ? ` Foto anterior: ${data.foto_anterior}.` : '');
-          document.getElementById('modifImagen').value = '';
-          document.getElementById('modifMotivo').value = '';
-          document.getElementById('modifSoloEnlazar').checked = false;
-          onCambioSoloEnlazar();
-          await cargarDatosEdicion(referenciaEditando, true);
-        } else {
-          msg.className = 'form-msg error'; msg.style.display = 'block';
-          msg.textContent = data.error || 'Error al enlazar la foto';
-        }
-      } catch (e) {
-        msg.className = 'form-msg error'; msg.style.display = 'block';
-        msg.textContent = 'Error de conexión';
-      }
-    }
-
-    async function modificarVersionActual() {
+    // 14/12/2026 (Julio): un solo botón en Modificación de versión. Guarda,
+    // en este orden: la foto del circuito (solo si se escogió otra; pide
+    // motivo), luego la foto de Forma de cablear si se escogió subirla, y
+    // los valores (solo si cambiaron). Si la foto del circuito falla no se
+    // guarda nada más. Al final, un solo mensaje con lo que quedó.
+    async function actualizarReferencia() {
       if (!datosEditando || !datosEditando.codigo_base) return;
-      const fileInput = document.getElementById('modifImagen');
-      const motivo = document.getElementById('modifMotivo').value.trim();
       const msg = document.getElementById('modifMsg');
       msg.style.display = 'none';
-      if (fileInput.files.length === 0) { alert('Seleccione la nueva imagen'); return; }
-      if (!motivo) { alert('Ingrese el motivo del cambio'); return; }
-      if (document.getElementById('modifSoloEnlazar').checked) {
-        await enlazarFotoVersionActual(fileInput.files[0], motivo, msg);
-        return;
-      }
+      const cambiaFoto = hayFotoNueva('modifFoto');
+      const motivo = document.getElementById('modifMotivo').value.trim();
+      if (cambiaFoto && !motivo) { alert('Escribe el motivo del cambio de foto'); return; }
+      const puedeValores = tienePermiso('valores_cableado.gestion') && !!datosEditando.version_id;
 
-      const fd = new FormData();
-      fd.append('imagen', fileInput.files[0]);
-      fd.append('motivo', motivo);
-
+      const btn = document.getElementById('btnActualizarRef');
+      const textoBtn = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Guardando...';
+      const hechos = [], fallas = [];
       try {
-        const res = await fetch(`/api/referencias/${encodeURIComponent(datosEditando.codigo_base)}/modificar-version`, {
-          method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd
-        });
-        const data = await res.json();
-        if (res.ok) {
-          msg.className = 'form-msg success'; msg.style.display = 'block';
-          const fa = data.foto_anterior || {};
-          msg.textContent = 'Foto guardada en la versión actual.' + (
-            fa.movida ? ' La foto anterior se movió a obsoletas.'
-            : fa.destino ? ' Quedó una copia de la foto anterior en obsoletas (no se pudo quitar de su carpeta).'
-            : fa.motivo ? ` (${fa.motivo}).` : '');
-          document.getElementById('modifImagen').value = '';
+        if (cambiaFoto) {
+          const foto = selFotos.modifFoto;
+          let res;
+          if (foto.modo === 'disco') {
+            res = await fetch(`/api/referencias/${encodeURIComponent(datosEditando.codigo_base)}/enlazar-foto`, {
+              method: 'POST',
+              headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ foto_id: foto.id, motivo })
+            });
+          } else {
+            const fd = new FormData();
+            fd.append('imagen', foto.file);
+            fd.append('motivo', motivo);
+            res = await fetch(`/api/referencias/${encodeURIComponent(datosEditando.codigo_base)}/modificar-version`, {
+              method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd
+            });
+          }
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            mostrarResumen(msg, [], [`Foto del circuito: ${data.error || 'no se pudo guardar'}`], 'No se guardó nada más; revisa y vuelve a tocar "Actualizar referencia".');
+            return;
+          }
+          hechos.push(`Foto del circuito ${foto.modo === 'disco' ? 'señalada' : 'subida'} (${foto.modo === 'disco' ? foto.nombre : foto.file.name})`);
+          limpiarSelectorFoto('modifFoto');
           document.getElementById('modifMotivo').value = '';
-          await cargarDatosEdicion(referenciaEditando, true);
-        } else {
-          msg.className = 'form-msg error'; msg.style.display = 'block';
-          msg.textContent = data.error || 'Error al modificar';
+          cargarFotoActualEdicion(datosEditando.version_id, referenciaEditando);
+        }
+        let sinCambiosValores = true;
+        if (puedeValores) {
+          const r = await guardarCableadoYValores(datosEditando.version_id, 'editVal', true);
+          hechos.push(...r.hechos);
+          fallas.push(...r.fallas);
+          sinCambiosValores = r.sinCambios;
+        }
+        if (!hechos.length && !fallas.length && sinCambiosValores) {
+          msg.className = 'form-msg success';
+          msg.textContent = 'No había cambios para guardar.';
+          msg.style.display = 'block';
+          return;
+        }
+        mostrarResumen(msg, hechos, fallas, fallas.length ? 'Lo que falló sigue en pantalla: corrígelo y vuelve a tocar "Actualizar referencia".' : '');
+        if (!fallas.length) cargarAuditoriaRef(datosEditando.codigo_base);
+        if (cambiaFoto) {
+          // Versión, foto actual e indicador de prueba se refrescan sin tocar
+          // lo que haya quedado pendiente en los valores.
+          const r = await fetch(`/api/imagen/${encodeURIComponent(datosEditando.codigo_base)}`, { headers: { 'Authorization': 'Bearer ' + token } });
+          if (r.ok) {
+            const d = await r.json();
+            if (d && d.datos) {
+              datosEditando = d.datos;
+              document.getElementById('selectPrueba').value = (datosEditando.necesita_prueba === 1) ? '1' : '0';
+            }
+          }
         }
       } catch (e) {
-        msg.className = 'form-msg error'; msg.style.display = 'block';
-        msg.textContent = 'Error de conexión';
+        mostrarResumen(msg, hechos, [...fallas, 'Error de conexión']);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = textoBtn;
       }
     }
 
+    // 14/12/2026: Nueva versión con la foto señalada (o subida) y, en el
+    // mismo botón, sus valores y forma de cablear.
     async function subirNuevaVersion() {
       if (!datosEditando || !datosEditando.codigo_base) return;
-      const carpetaIdx = document.getElementById('nuevaVerCarpetaIdx').value;
       const versionNum = document.getElementById('nuevaVerNumero').value.trim();
-      const fileInput = document.getElementById('nuevaVerImagen');
       const motivo = document.getElementById('nuevaVerMotivo').value.trim();
       const msg = document.getElementById('nuevaVerMsg');
       msg.style.display = 'none';
-      if (fileInput.files.length === 0) { alert('Seleccione la imagen para la nueva versión'); return; }
-      // El backend (POST /referencias-codigo/:codigo/versiones) ya exige
-      // el motivo y devuelve 400 si falta — antes "Modificación de versión"
-      // sí lo pedía en pantalla pero "Nueva versión" no, así que acá el
-      // usuario solo se enteraba de que faltaba después de que el servidor
-      // rechazara la petición. Se valida acá también, igual que ya se hace
-      // en modificarVersionActual(), para que el aviso salga de inmediato.
+      if (!hayFotoNueva('nuevaFoto')) { alert('Señala la foto de la nueva versión en la carpeta (o súbela si no está)'); return; }
       if (!motivo) { alert('Ingrese el motivo del cambio'); return; }
+      const foto = selFotos.nuevaFoto;
 
       const fd = new FormData();
-      fd.append('carpeta_idx', carpetaIdx);
       if (versionNum) fd.append('version', versionNum);
-      fd.append('imagen', fileInput.files[0]);
       fd.append('motivo', motivo);
+      if (foto.modo === 'disco') fd.append('foto_id', foto.id);
+      else fd.append('imagen', foto.file);
 
+      const btn = document.getElementById('btnNuevaVersion');
+      const textoBtn = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Guardando...';
       try {
         const res = await fetch(`/api/referencias-codigo/${encodeURIComponent(datosEditando.codigo_base)}/versiones`, {
           method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd
         });
-        const data = await res.json();
-        if (res.ok) {
-          msg.className = 'form-msg success'; msg.style.display = 'block';
-          msg.textContent = 'Nueva versión subida exitosamente.';
-          // Si tiene permiso de Valores y Cableado y llenó (aunque sea
-          // parcialmente) el bloque de cotas/cableado de esta pestaña, se
-          // guarda de una vez contra la versión recién creada — mismo
-          // patrón que ya usa crearReferencia() con 'crearVal'. Si lo dejó
-          // en blanco, esto simplemente no guarda nada (la versión queda
-          // sin ficha todavía, para completarse después).
-          if (tienePermiso('valores_cableado.gestion') && data.version && data.version.id) {
-            const okValores = await guardarValoresParaVersion(data.version.id, 'nuevaVal');
-            if (!okValores) msg.textContent += ' (No se pudieron guardar las cotas/especificaciones — puedes completarlas luego desde "Modificación de versión".)';
-          }
-          document.getElementById('nuevaVerNumero').value = '';
-          document.getElementById('nuevaVerImagen').value = '';
-          document.getElementById('nuevaVerMotivo').value = '';
-          if (document.getElementById('nuevaValoresFields').innerHTML) llenarCamposValores('nuevaVal', {});
-          await cargarDatosEdicion(referenciaEditando, true);
-        } else {
-          msg.className = 'form-msg error'; msg.style.display = 'block';
-          msg.textContent = data.error || 'Error al subir';
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { mostrarResumen(msg, [], [data.error || 'Error al crear la versión']); return; }
+        const hechos = [`Versión ${data.version.version} creada con la foto ${foto.modo === 'disco' ? 'señalada en la carpeta' : 'subida'}`];
+        let fallas = [];
+        if (tienePermiso('valores_cableado.gestion') && data.version && data.version.id) {
+          const r = await guardarCableadoYValores(data.version.id, 'nuevaVal');
+          hechos.push(...r.hechos);
+          fallas = r.fallas;
         }
+        mostrarResumen(msg, hechos, fallas, fallas.length ? 'La versión ya quedó creada: lo que falló complétalo en Modificación de versión.' : '');
+        document.getElementById('nuevaVerNumero').value = '';
+        document.getElementById('nuevaVerMotivo').value = '';
+        limpiarSelectorFoto('nuevaFoto');
+        if (document.getElementById('nuevaValoresFields').innerHTML) llenarCamposValores('nuevaVal', {});
+        await cargarDatosEdicion(referenciaEditando, true);
       } catch (e) {
-        msg.className = 'form-msg error'; msg.style.display = 'block';
-        msg.textContent = 'Error de conexión';
+        mostrarResumen(msg, [], ['Error de conexión']);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = textoBtn;
       }
     }
   </script>
+  <!-- 14/12/2026: buscador para señalar la foto en la carpeta. -->
+  <div class="mf-overlay" id="modalFotos" onclick="if (event.target === this) cerrarBuscadorFotos()">
+    <div class="mf-caja" role="dialog" aria-modal="true" aria-labelledby="mfTitulo">
+      <div class="mf-cab">
+        <h3 id="mfTitulo">Buscar foto en la carpeta</h3>
+        <button type="button" class="mf-cerrar" onclick="cerrarBuscadorFotos()" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="mf-barra">
+        <input type="search" id="mfBuscar" placeholder="Escribe parte del nombre (ej. 1028)" autocomplete="off" oninput="programarBusquedaFotos()">
+        <button type="button" class="sf-btn" onclick="buscarFotosAhora(true)"><i class="fa-solid fa-rotate"></i> Actualizar lista</button>
+      </div>
+      <div class="mf-estado" id="mfEstado"></div>
+      <div class="mf-grid" id="mfGrid"></div>
+    </div>
+  </div>
   <!-- 30/11/2026: sugerencias de la tabla única de referencias en el código base. -->
   <script src="js/sugerencias-maestro.js"></script>
   <script>enlazarSugerenciasMaestro('crearCodigo');</script>
@@ -1778,5 +2038,6 @@
       }
     });
   </script>
+<script src="js/salidaSegura.js"></script>
 </body>
 </html>

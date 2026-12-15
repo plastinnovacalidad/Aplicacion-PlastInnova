@@ -8,7 +8,8 @@ REM
 REM  Que hace:
 REM   1. Cierra la app (la ventana "Plast Innova - App" y su servidor).
 REM   2. Hace la copia de respaldo diaria de la base de datos en
-REM      db\respaldos\diario\ y borra las de mas de 30 dias.
+REM      db\respaldos\diario\ y otra igual en la red (P:), y borra las de
+REM      mas de 30 dias.
 REM      Lo que pase queda anotado en db\respaldos\diario\registro.log
 REM   3. Apaga el computador con 2 minutos de aviso.
 REM      Para cancelar el apagado en esos 2 minutos: abrir cmd y escribir
@@ -18,13 +19,9 @@ title Plast Innova - Apagado
 setlocal EnableExtensions
 
 set "PUERTO=3001"
-set "CARPETA_P=P:\1. Equipo Produccion\15.3 Calidad\Proyectos aplicaciones\Aplicacion Plast Innova"
-
-if exist "%CARPETA_P%\app_circuitos.js" (
-  cd /d "%CARPETA_P%"
-) else (
-  pushd "%~dp0"
-)
+REM 11/12/2026: la app vive en la carpeta donde esta este archivo (disco
+REM del equipo), ya no en P:.
+cd /d "%~dp0"
 echo  Carpeta de la app: %CD%
 
 REM --- 1. Cerrar la app ----------------------------------------------------

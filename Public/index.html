@@ -596,6 +596,13 @@
                 <p class="pc-desc">Valores eléctricos y forma de cableado por referencia</p>
               </span>
             </a>
+            <a href="valores_cableado_muestreos.html" class="portal-card" id="cardValoresCableadoMuestreos" style="display: none;">
+              <span class="pc-ic"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i></span>
+              <span class="pc-textos">
+                <h3 class="pc-nombre">Muestreos de cableado</h3>
+                <p class="pc-desc">Listado, tiempos y eficiencia de los muestreos de Valores y Cableado</p>
+              </span>
+            </a>
             <a href="referencias.html" class="portal-card" id="cardCrearReferencia" style="display: none;">
               <span class="pc-ic"><i class="fa-solid fa-plus" aria-hidden="true"></i></span>
               <span class="pc-textos">
@@ -771,6 +778,13 @@
             cardValoresCableado.style.display = tienePermiso('valores_cableado.ver') ? 'flex' : 'none';
           }
 
+          // Muestreos de cableado (15/12/2026): mismo permiso de ver Valores
+          // y Cableado; el servidor exige ese mismo permiso.
+          const cardValoresCableadoMuestreos = document.getElementById('cardValoresCableadoMuestreos');
+          if (cardValoresCableadoMuestreos) {
+            cardValoresCableadoMuestreos.style.display = tienePermiso('valores_cableado.ver') ? 'flex' : 'none';
+          }
+
           // Mismo permiso que exige garantias.html por su cuenta.
           const cardTableroGarantias = document.getElementById('cardTableroGarantias');
           if (cardTableroGarantias) {
@@ -845,6 +859,7 @@
                   if (sg.verificaciones_vencidas) partes.push(`${sg.verificaciones_vencidas} verificación(es) vencida(s)`);
                   if (sg.verificaciones_proximas) partes.push(`${sg.verificaciones_proximas} por verificar esta semana`);
                   if (sg.acciones_vencidas) partes.push(`${sg.acciones_vencidas} acción(es) vencida(s)`);
+                  if (sg.reclamos_vencidos) partes.push(`${sg.reclamos_vencidos} reclamo(s) a proveedor sin respuesta`);
                   const aviso = document.createElement('span');
                   aviso.className = 'card-aviso';
                   aviso.innerHTML = `<i class="fa-solid fa-bell"></i>${sg.snc}`;
@@ -1276,6 +1291,8 @@
       const items = [];
       if (sg && sg.verificaciones_vencidas) items.push({ n: sg.verificaciones_vencidas, txt: sg.verificaciones_vencidas === 1 ? 'verificación de eficacia vencida' : 'verificaciones de eficacia vencidas', nivel: 'vencido' });
       if (sg && sg.acciones_vencidas) items.push({ n: sg.acciones_vencidas, txt: sg.acciones_vencidas === 1 ? 'acción del plan vencida' : 'acciones del plan vencidas', nivel: 'vencido' });
+      // 09/12/2026 (MIGRACIÓN #91): reclamos a proveedor sin respuesta y vencidos.
+      if (sg && sg.reclamos_vencidos) items.push({ n: sg.reclamos_vencidos, txt: sg.reclamos_vencidos === 1 ? 'reclamo a proveedor sin respuesta (vencido)' : 'reclamos a proveedor sin respuesta (vencidos)', nivel: 'vencido' });
       if (sg && sg.verificaciones_proximas) items.push({ n: sg.verificaciones_proximas, txt: sg.verificaciones_proximas === 1 ? 'verificación por hacer esta semana' : 'verificaciones por hacer esta semana', nivel: 'semana' });
       const total = (sg && sg.snc) || 0;
       const badgeBarra = document.getElementById('biBadgeInicio');

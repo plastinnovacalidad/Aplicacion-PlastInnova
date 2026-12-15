@@ -45,8 +45,14 @@ const ORIGENES = [
     mapa: { fecha: 'Fecha_Entrega', referencia: 'Referencia_Entrega', cantidad: 'Cantidad_Entrega', linea: 'Linea_Entrega' }, final: null, pnc: 'loc' },
   { id: 'int', nombre: 'Internacional', partes: ['24. Alistamiento Internacional', 'AvancePedidos - Rendimiento.xlsx'], tabla: 'Entregas',
     mapa: { fecha: 'LinPed_FechaEntrega', referencia: 'LinPed_CodPT', cantidad: 'LinPed_CantPedido', linea: 'LinPed_LineaEntrega', op: 'LinPed_NumPedido' }, final: null, pnc: 'int' },
-  { id: 'sup', nombre: 'Superficie', partes: ['27. CircuitosSMD', 'Rendimiento Superficie.xlsm'], tabla: 'Entregas',
-    mapa: { ...sin(ENTREGAS, 'buenas', 'operacion'), operario: 'Operario_Entrega' }, final: null, pnc: 'sup', refPnc: true },
+  // 14/12/2026 (Julio): Superficie se lee de "27.3 Orden_Produccion\Estandar_Superficie.xlsm"
+  // (tabla TEntregas), que está más al día que "Rendimiento Superficie.xlsm".
+  // Trae UNA fila por lote con la cantidad del lote (desde enero de 2025), en
+  // vez de una fila por operario. Se cuentan todos los lotes, entregados o
+  // pendientes por entregar.
+  { id: 'sup', nombre: 'Superficie', partes: ['27. CircuitosSMD', '27.3 Orden_Produccion', 'Estandar_Superficie.xlsm'], tabla: 'TEntregas',
+    mapa: { fecha: 'Fecha_Entrega', lote: 'Lote_Entrega', referencia: 'Codigo_Entrega', cantidad: 'Cantidad_Entrega',
+      linea: '# Maquina', op: 'No_OrdenProduccion', operario: 'Responsable_Entrega' }, final: null, pnc: 'sup', refPnc: true },
   { id: 'cab', nombre: 'Cableado', partes: ['29. Cableado', '29.6 Estandar OEE', 'Rendimiento.xlsm'], tabla: 'TEntregas',
     mapa: ENTREGAS, final: ['REVISAR'], pnc: 'cab', refPnc: true },
   { id: 'iny', nombre: 'Inyección', partes: ['30. Inyeccion', '30.5 Inyección', '30.5.10 Estandar OEE', 'Rendimiento.xlsx'], tabla: 'TEntregas',
@@ -87,6 +93,34 @@ function rutaDe(o) {
 function clave(t) {
   return String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .trim().replace(/\s*-\s*/g, ' - ').replace(/\s+/g, ' ').toUpperCase();
+}
+// En el archivo de Superficie el color AM representa el color AB de Valores
+// y Cableado. Esta clave se usa solo para cruzar esas dos fuentes; el texto
+// original de cada una se conserva para mostrarlo y guardarlo como llegó.
+function claveReferenciaSuperficie(t) {
+  const partes = clave(t).split('/');
+  if (partes.length === 4 && partes[0] === 'SUP' && partes[2] === 'AB') partes[2] = 'AM';
+  return partes.join('/');
+}
+// 15/12/2026 (pedido por Julio): en Superficie algunas producciones se
+// registran sin color, ya sea sin el segmento (ej. "SUP/1054/MUL" para la
+// ficha "SUP/1054/AM/MUL") o con una palabra que no es un color en ese
+// lugar (ej. "SUP/1075/SENCILLA/MUL", "BICOLOR", "ESPECIAL"). Devuelve
+// true solo cuando la referencia de Superficie tiene la misma base y el
+// mismo sufijo que la ficha, pero sin un color real. Si la de Superficie
+// trae otro color (o es otra referencia) devuelve false.
+const SEGMENTOS_SIN_COLOR_SUPERFICIE = new Set([
+  'SENCILLA', 'BICOLOR', 'ESPECIAL', 'SINCOLOR', 'SIN COLOR', 'SIN COLORES',
+  'NINGUNO', 'NINGUNA', 'NO APLICA', 'N/A', 'NA', 'S/C', 'ESTANDAR', 'NORMAL',
+]);
+function referenciaSuperficieSinColor(referenciaSuperficie, referenciaFicha) {
+  const s = claveReferenciaSuperficie(referenciaSuperficie).split('/').map(p => p.trim());
+  const f = claveReferenciaSuperficie(referenciaFicha).split('/').map(p => p.trim());
+  if (s.length < 3 || f.length < 4) return false;
+  if (!s[0] || !s[1] || !s[s.length - 1]) return false;
+  if (s[0] !== f[0] || s[1] !== f[1] || s[s.length - 1] !== f[f.length - 1]) return false;
+  const medios = s.slice(2, -1);
+  return medios.every(seg => SEGMENTOS_SIN_COLOR_SUPERFICIE.has(seg));
 }
 const texto = (v) => {
   if (v == null) return null;
@@ -280,6 +314,63 @@ function buenasDe(lista) {
   return { real, buenas, pct: real ? buenas / real * 100 : null };
 }
 
+// 14/12/2026 (MIGRACIÓN #97, pedido por Julio): buscar UN lote en el libro de
+// Superficie para el muestreo de Valores y Cableado. A diferencia de
+// buscar(), no carga los 9 libros ni arma la lista general: lee solo
+// Superficie y reutiliza su caché por fecha/tamaño del archivo (si nadie
+// tocó el libro, la segunda búsqueda no vuelve a leerlo). Devuelve null si
+// el lote no está; si el archivo no se puede leer, lanza el error con
+// status 503 para que la pantalla ofrezca el registro manual.
+async function buscarLoteSuperficie(lote) {
+  const o = POR_ID.sup;
+  const k = clave(lote);
+  if (!k) return null;
+  await actualizarOrigen(o);
+  const d = porOrigen.get(o.id) || {};
+  if (d.error) {
+    const e = new Error(d.error);
+    e.status = 503;
+    throw e;
+  }
+  const f = (d.filas || []).find(x => x.kLote === k);
+  return f ? { ...publico(f), kRef: f.kRef, kLote: f.kLote } : null;
+}
+
+// Últimos lotes de Superficie de UNA referencia (mismo origen y caché que
+// buscarLoteSuperficie): para que en Valores y Cableado el inspector elija el
+// lote con un clic en vez de teclearlo. Son los últimos renglones de esa
+// referencia TAL COMO SALEN EN EL ARCHIVO (de abajo hacia arriba), sin
+// repetir el mismo lote. Si el archivo no se puede leer, lanza el error
+// (503) igual que buscarLoteSuperficie, para que la pantalla ofrezca el
+// registro manual.
+async function listarUltimosLotesSuperficie(referencia, limite) {
+  const o = POR_ID.sup;
+  const k = claveReferenciaSuperficie(referencia);
+  if (!k) return [];
+  const lim = Math.min(10, Math.max(1, parseInt(limite, 10) || 10));
+  await actualizarOrigen(o);
+  const d = porOrigen.get(o.id) || {};
+  if (d.error) {
+    const e = new Error(d.error);
+    e.status = 503;
+    throw e;
+  }
+  const ordenadas = (d.filas || [])
+    .map((x, i) => [x, i])
+    .filter(([x]) => claveReferenciaSuperficie(x.referencia) === k && x.kLote)
+    .sort((a, b) => b[1] - a[1])
+    .map(([x]) => x);
+  const vistos = new Set();
+  const salida = [];
+  for (const f of ordenadas) {
+    if (vistos.has(f.kLote)) continue;
+    vistos.add(f.kLote);
+    salida.push({ ...publico(f), kRef: f.kRef, kLote: f.kLote });
+    if (salida.length >= lim) break;
+  }
+  return salida;
+}
+
 async function buscar(f) {
   const lista = filtrar(await listo(), f);
   const pagina = Math.max(1, parseInt(f.pagina, 10) || 1);
@@ -462,4 +553,4 @@ async function sugerencias(q) {
     .map(({ tipo, valor, registros }) => ({ tipo, valor, registros }));
 }
 
-module.exports = { ORIGENES, DIMENSIONES, clave, actualizar, listo, estado, opciones, buscar, analisis, tabla, noConforme, sugerencias };
+module.exports = { ORIGENES, DIMENSIONES, clave, claveReferenciaSuperficie, referenciaSuperficieSinColor, actualizar, listo, estado, opciones, buscar, buscarLoteSuperficie, listarUltimosLotesSuperficie, analisis, tabla, noConforme, sugerencias };

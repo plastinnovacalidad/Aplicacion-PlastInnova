@@ -66,7 +66,19 @@
           <p>Elige o busca una referencia para ver su ficha de valores y cableado</p>
         </div>
       </main>
+
+      <!-- MIGRACIÓN #97: panel de muestreo ISO. En computador/tablet es una
+           tercera columna que reduce la ficha; en celular se abre como hoja
+           inferior y se puede minimizar para seguir revisando los valores. -->
+      <aside class="vc-muestreo-panel" id="vc-muestreo-panel" aria-label="Muestreo ISO 2859-1" aria-hidden="true"></aside>
     </div>
+
+    <!-- Botón flotante "Hacer muestreo". Solo se muestra con el permiso
+         valores_cableado.muestrear y con una ficha seleccionada. -->
+    <button type="button" class="vc-muestreo-fab" id="vc-muestreo-fab" hidden>
+      <i class="fa-solid fa-clipboard-check"></i>
+      <span class="vc-muestreo-fab-texto"><strong>Hacer muestreo</strong><small id="vc-muestreo-fab-detalle">ISO 2859-1</small></span>
+    </button>
   </div>
 
   <div class="vc-img-modal" id="vc-img-modal">
@@ -187,10 +199,12 @@
       item: '.vc-ref-item',
       codigo: (n) => n.dataset.key,
       alerta: (n) => (n.querySelector('.vc-ref-dot') ? 'Faltan valores' : ''),
+      grupo: (n) => { const g = n.closest('.vc-ref-grupo'); return g ? (g.querySelector('.vc-ref-grupo-btn span') || {}).textContent || '' : ''; },
       panel: '.vc-sidebar',
       antesDe: '#vc-main-panel',
       busquedaLista: '#vc-search-ref'
     });
   </script>
+<script src="js/salidaSegura.js"></script>
 </body>
 </html>

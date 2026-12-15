@@ -172,7 +172,7 @@
 
           <div class="nv-campo">
             <span>Descripción del problema <em>*</em> <small id="nvContador">0/300</small></span>
-            <textarea id="nvDescripcion" rows="3" maxlength="300"></textarea>
+            <textarea id="nvDescripcion" rows="3" maxlength="1000"></textarea>
           </div>
 
           <div class="nv-campo">
@@ -203,7 +203,7 @@
 
           <label class="nv-campo">
             <span>Qué se hizo de inmediato</span>
-            <textarea id="nvAccion" rows="2" maxlength="300" placeholder="Opcional. Ej: se separaron las piezas, se hará muestreo"></textarea>
+            <textarea id="nvAccion" rows="2" maxlength="1000" placeholder="Opcional. Ej: se separaron las piezas, se hará muestreo"></textarea>
           </label>
 
           <div class="nv-error" id="nvFormError"></div>
@@ -235,5 +235,6 @@
 
   <script src="js/comun.js"></script>
   <script src="js/novedades/app.js"></script>
+<script src="js/salidaSegura.js"></script>
 </body>
 </html>

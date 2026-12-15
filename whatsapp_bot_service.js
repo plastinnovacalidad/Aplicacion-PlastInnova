@@ -26,7 +26,7 @@ const { generarPdfReporteGarantias } = require('./utils/pdfReporteGarantias');
 // Metrología, solo el de una inspección individual (más abajo). Ver
 // utils/pdfReporteMetrologia.js y data/calidad.js#obtenerMetrologiaReportePeriodo.
 const { generarPdfReporteMetrologia } = require('./utils/pdfReporteMetrologia');
-const { construirHtmlReporteInspeccion } = require('./utils/imagenReporteMetrologia');
+const { construirHtmlReporteInspeccion, construirHtmlReporteRapido } = require('./utils/imagenReporteMetrologia');
 // Tarjeta-imagen del Reporte Rápido del módulo "Reportes por Áreas" (pedido
 // por Julio, 07/09) -- mismo criterio que la de Metrología, un archivo aparte
 // solo con el HTML, la captura y el envío quedan acá.
@@ -1261,6 +1261,35 @@ async function generarImagenInspeccion(codigo, inspeccion, medidas, planoRuta) {
   return rutaArchivo;
 }
 
+// 10/12/2026 (pedido por Julio): el reporte de una inspección de Metrología
+// ya no va en PDF sino como UNA imagen con los mismos datos del "Reporte
+// rápido" (ver utils/imagenReporteMetrologia.js, construirHtmlReporteRapido).
+// Se arma con el mismo navegador del bot, igual que generarImagenInspeccion.
+// nota: { texto, autor, fecha } opcional (observación escrita al enviar).
+// Devuelve la ruta de un PNG temporal (quien la usa la borra).
+// 11/12/2026: se recupera esta función (y su uso abajo), que se había perdido
+// al pasar la app a C:; routes/metrologia.js la usa.
+async function generarImagenReporteMetrologia(codigo, inspeccion, medidas, planoRuta, nota) {
+  if (!client || !client.pupBrowser) {
+    throw new Error('El bot de WhatsApp no está conectado (no hay navegador disponible para generar la imagen).');
+  }
+  const html = construirHtmlReporteRapido(codigo, inspeccion, medidas, planoRuta, nota);
+  const rutaArchivo = path.join(os.tmpdir(), `reporte-metrologia-${Date.now()}-${Math.round(Math.random() * 1e6)}.png`);
+  const ANCHO = 640;
+  const page = await client.pupBrowser.newPage();
+  try {
+    // Doble resolución para que se lea bien al ampliarla en el celular.
+    await page.setViewport({ width: ANCHO, height: 800, deviceScaleFactor: 2 });
+    await page.setContent(html, { waitUntil: 'load' });
+    const altoReal = await page.evaluate(() => document.body.scrollHeight);
+    await page.setViewport({ width: ANCHO, height: Math.max(1, altoReal), deviceScaleFactor: 2 });
+    await page.screenshot({ path: rutaArchivo, type: 'png' });
+  } finally {
+    await page.close();
+  }
+  return rutaArchivo;
+}
+
 // Reporte de una inspección de Metrología (roadmap: separar Garantías/
 // Calidad — Julio pidió, aparte, que al guardar una inspección de un molde
 // se pueda mandar por WhatsApp un reporte con el plano, los datos
@@ -1283,10 +1312,11 @@ async function enviarReporteInspeccionMetrologia(codigo, inspeccion, medidas, pl
 
   let rutaArchivo;
   try {
-    rutaArchivo = await generarPdfInspeccionMetrologia(codigo, inspeccion, medidas, planoRuta);
+    // 10/12/2026: imagen en vez de PDF (ver generarImagenReporteMetrologia).
+    rutaArchivo = await generarImagenReporteMetrologia(codigo, inspeccion, medidas, planoRuta);
   } catch (e) {
-    console.error('⚠️ No se pudo generar el PDF de la inspección de Metrología:', e.message);
-    return { enviado: false, motivo: 'No se pudo generar el PDF del reporte.' };
+    console.error('⚠️ No se pudo generar la imagen de la inspección de Metrología:', e.message);
+    return { enviado: false, motivo: 'No se pudo generar la imagen del reporte.' };
   }
 
   try {
@@ -1898,6 +1928,10 @@ async function reconectarBot() {
     await new Promise(r => setTimeout(r, delayMs));
     try {
       console.log(`🔄 Reintentando conexión de WhatsApp (intento ${intento}/${maxIntentos})...`);
+      // 10/12/2026: primero se cierra el Chrome anterior (si sigue abierto)
+      // para no abrir otro sobre la misma sesión ("The browser is already
+      // running"). client.destroy() NO borra la sesión guardada.
+      try { await client.destroy(); } catch (e2) { /* no había Chrome abierto */ }
       await client.initialize();
       console.log('✅ Reconexión de WhatsApp iniciada correctamente.');
       reconectando = false;
@@ -1976,17 +2010,90 @@ const ESPERA_PRIMER_ARRANQUE_MS = 2 * 60 * 1000;
 // WhatsApp Web quede listo tras cargar la página. Por defecto son 30 s, que
 // no alcanzan cuando la sesión (en P:) carga lento.
 const ESPERA_WHATSAPP_LISTO_MS = 2 * 60 * 1000;
+// 10/12/2026 (pedido por Julio): la sesión del bot (perfil de Chrome de
+// WhatsApp Web) pasa del disco de red P: al disco local del servidor. Con el
+// perfil en la red, WhatsApp Web empezaba a cargar pero nunca terminaba
+// ("Page.navigate timed out"). Misma carpeta base que los certificados HTTPS
+// (utils/servidorHttps.js): %LOCALAPPDATA%\PlastInnova\whatsapp. Adentro,
+// LocalAuth crea "session". La sesión vieja en P: (.wwebjs_auth) no se toca:
+// para conservarla sin escanear el QR, se copia la carpeta .wwebjs_auth a esta
+// ruta con la app cerrada; si no, el bot pide el QR una sola vez.
+const CARPETA_SESION_BOT = path.join(
+  process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'),
+  'PlastInnova', 'whatsapp'
+);
+
+// 10/12/2026 (pedido por Julio): navegador con el que el bot se presenta
+// ante WhatsApp Web. La librería trae por defecto un Chrome 101 de Mac
+// (de 2022) y WhatsApp Web ya no carga con navegadores tan viejos: la página
+// abría pero nunca quedaba lista ("Waiting failed"). Se usa el de un Chrome
+// actual de Windows (el bot corre con Chrome 146).
+const NAVEGADOR_BOT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36';
+
+// 10/12/2026 (pedido por Julio): si un intento de arranque falla, se guarda
+// una foto de lo que muestra WhatsApp Web en la carpeta de la sesión
+// (error.png, se reemplaza en cada fallo) y el título de la página en la
+// consola, para ver la causa en vez de adivinarla.
+async function guardarFotoErrorBot() {
+  try {
+    const pagina = client && client.pupPage;
+    if (!pagina || pagina.isClosed()) return;
+    const destino = path.join(CARPETA_SESION_BOT, 'error.png');
+    const conTope = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('tiempo agotado')), 20000))]);
+    const titulo = await conTope(pagina.title()).catch(() => '');
+    await conTope(pagina.screenshot({ path: destino }));
+    console.error(`   Foto de lo que mostraba WhatsApp Web: ${destino}${titulo ? ` (título: "${titulo}")` : ''}`);
+  } catch (e) {
+    console.error('   No se pudo guardar la foto de WhatsApp Web:', e.message);
+  }
+}
+
+// 09/12/2026 (pedido por Julio): tiempo máximo que puppeteer espera una
+// respuesta de Chrome (p. ej. al abrir WhatsApp Web). Por defecto son 3 min;
+// con la sesión en P: y la red lenta no alcanzaban ("Page.navigate timed out").
+const ESPERA_CHROME_MS = 5 * 60 * 1000;
+// 09/12/2026 (pedido por Julio): caché de Chrome del bot que se borra antes
+// de cada intento de arranque. La sesión sigue en P: (.wwebjs_auth), pero
+// estas carpetas llegaron a pesar más de 500 MB y Chrome las lee por la red
+// al abrir. Son solo caché (Chrome las vuelve a crear): la sesión de
+// WhatsApp está en IndexedDB y Local Storage, que NO se tocan, así que no
+// hay que volver a escanear el QR.
+const CACHE_CHROME_BOT = ['Cache', 'Code Cache', 'GPUCache'];
+async function limpiarCacheChromeBot() {
+  // Misma carpeta que usa LocalAuth (10/12/2026: en disco local, ver CARPETA_SESION_BOT).
+  const perfil = path.join(CARPETA_SESION_BOT, 'session', 'Default');
+  let liberado = 0;
+  for (const nombre of CACHE_CHROME_BOT) {
+    const dir = path.join(perfil, nombre);
+    try {
+      await fs.promises.access(dir);
+    } catch (e) { continue; } // no existe: nada que borrar
+    try {
+      await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 2, retryDelay: 500 });
+      liberado++;
+    } catch (e) {
+      // Si un Chrome del bot quedó abierto, Windows no deja borrar: se sigue igual.
+      console.error(`⚠️ No se pudo borrar la caché "${nombre}" del bot de WhatsApp (¿quedó un chrome.exe abierto?):`, e.message);
+    }
+  }
+  if (liberado) console.log(`🧹 Caché de Chrome del bot de WhatsApp borrada (${liberado} carpeta(s)); la sesión se conserva.`);
+}
 async function iniciarConReintentos() {
   const total = ESPERAS_ARRANQUE_MS.length + 1;
   reconectando = true;
   try {
     for (let intento = 1; intento <= total; intento++) {
       try {
+        // Chrome está cerrado aquí (primer arranque o tras client.destroy()).
+        await limpiarCacheChromeBot();
         await client.initialize();
         if (intento > 1) console.log(`✅ WhatsApp Bot iniciado en el intento ${intento} de ${total}.`);
         return;
       } catch (e) {
-        console.error(`⚠️ No se pudo inicializar WhatsApp Bot (intento ${intento} de ${total}; la app sigue funcionando sin bot):`, e.message);
+        // 10/12/2026: la librería a veces lanza un texto (no un Error) y la
+        // consola mostraba "undefined".
+        console.error(`⚠️ No se pudo inicializar WhatsApp Bot (intento ${intento} de ${total}; la app sigue funcionando sin bot):`, (e && e.message) || String(e));
+        await guardarFotoErrorBot();
         if (autenticacionFallida) {
           console.error('   La sesión guardada de WhatsApp ya no es válida: no se reintenta. Hay que volver a escanear el código QR.');
           return;
@@ -2012,6 +2119,24 @@ async function iniciarConReintentos() {
   }
 }
 
+// 10/12/2026 (pedido por Julio): cuando WhatsApp cierra la sesión (p. ej.
+// si al escanear el QR no acepta la vinculación), la librería borra la
+// carpeta de la sesión mientras Chrome la tiene abierta; en Windows eso da
+// "EBUSY: resource busy or locked" y, como pasa dentro de un evento de la
+// librería, el error tumbaba TODA la app. Ahora, si no se puede borrar, solo
+// se avisa en la consola y la librería sigue: vuelve a mostrar un QR nuevo
+// en el mismo Chrome.
+class LocalAuthSegura extends LocalAuth {
+  async logout() {
+    try {
+      await super.logout();
+    } catch (e) {
+      console.error('⚠️ WhatsApp cerró la sesión, pero no se pudo borrar la carpeta de la sesión (Chrome la tiene abierta). La app sigue; si el QR nuevo no funciona, cierra la app y los chrome.exe del bot y borra la carpeta a mano:', this.userDataDir || CARPETA_SESION_BOT);
+      console.error('   Detalle:', e.message);
+    }
+  }
+}
+
 async function iniciarBotWhatsApp(db) {
   dbInstance = db;
   console.log('🤖 Inicializando cliente de WhatsApp Web...');
@@ -2019,9 +2144,10 @@ async function iniciarBotWhatsApp(db) {
 
   try {
     client = new Client({
-      authStrategy: new LocalAuth(),
+      authStrategy: new LocalAuthSegura({ dataPath: CARPETA_SESION_BOT }),
+      userAgent: NAVEGADOR_BOT,
       authTimeoutMs: ESPERA_WHATSAPP_LISTO_MS,
-      puppeteer: { headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] }
+      puppeteer: { headless: true, protocolTimeout: ESPERA_CHROME_MS, args: ['--no-sandbox', '--disable-setuid-sandbox'] }
     });
 
     client.on('qr', qr => {
@@ -2062,6 +2188,17 @@ async function iniciarBotWhatsApp(db) {
 
     client.on('disconnected', reason => {
       console.log('\n⚠️ WhatsApp desconectado:', reason);
+      // 10/12/2026 (pedido por Julio): 'LOGOUT' = WhatsApp cerró la sesión
+      // (desde el celular, o al escanear un QR que no aceptó). La librería
+      // misma vuelve a cargar WhatsApp Web en el MISMO Chrome y muestra un
+      // QR nuevo; reconectar aquí abría otro Chrome sobre la misma sesión
+      // ("The browser is already running"). Solo se espera el QR.
+      if (reason === 'LOGOUT') {
+        qrPendiente = true;
+        console.log('📱 Se cerró la sesión de WhatsApp: en un momento sale un código QR nuevo en la consola para volver a vincular el bot.');
+        console.log('   Si al escanear vuelve a fallar, en el celular del bot revisa WhatsApp > Dispositivos vinculados (máximo 4) y cierra los que no se usen.');
+        return;
+      }
       if (reconexionPausaHasta && Date.now() < reconexionPausaHasta) {
         const restanteMin = Math.ceil((reconexionPausaHasta - Date.now()) / 60000);
         console.log(`⏸️  Reconexión pausada. Tiempo restante aprox.: ${restanteMin} min. No se inicia nueva ronda.`);
@@ -2417,9 +2554,14 @@ module.exports = {
   enviarAlerta,
   esAdmin,
   enviarReporteInspeccionMetrologia,
+  generarImagenReporteMetrologia,
   enviarResumenReporteRapido,
   enviarImagenConPie,
   enviarArchivoConPie,
   enviarTextoA,
   client,
+  // Rendimiento (Fase 2, 11/12/2026): para que el precalentado de los Excel
+  // (utils/precalentarExcel.js) sepa cuándo terminó de conectarse el bot y no
+  // compita con él por el disco de red. Solo consulta; no cambia nada.
+  estaListo: () => !!client && readyTime !== null,
 };
