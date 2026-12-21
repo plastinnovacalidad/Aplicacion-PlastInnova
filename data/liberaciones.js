@@ -1,4 +1,5 @@
 const { getDb, enTransaccion } = require('../db/connection');
+const { completar: completarIds } = require('../utils/enlaces'); // MIGRACIÓN #114: lote_id
 
 // ======================== LIBERACIÓN DE PRODUCTO ========================
 // Formato de liberación (MIGRACIÓN #56, 23/11/2026, pedido por Julio): un
@@ -82,6 +83,7 @@ async function insertarProducto(db, liberacionId, orden, p) {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [liberacionId, orden, p.referencia, p.descripcion_referencia, p.maestro_id || null, p.lote, p.cantidad, p.estado, p.descripcion]
   );
+  await completarIds('liberaciones_productos', res.lastID, db); // MIGRACIÓN #114: lote_id
   return res.lastID;
 }
 
@@ -112,6 +114,7 @@ async function actualizarLiberacion(id, { encabezado, productos, usuario }) {
            WHERE id = ? AND liberacion_id = ?`,
           [i + 1, p.referencia, p.descripcion_referencia, p.maestro_id || null, p.lote, p.cantidad, p.estado, p.descripcion, pid, id]
         );
+        await completarIds('liberaciones_productos', pid, db); // MIGRACIÓN #114: lote_id
         conservados.add(pid);
         ids.push(pid);
       } else {

@@ -1,4 +1,5 @@
 const { getDb, enTransaccion } = require('../db/connection');
+const { completar: completarIds } = require('../utils/enlaces'); // MIGRACIÓN #111
 
 // ======================== INSPECCIÓN DE ALMACÉN (MIGRACIÓN #72) ========================
 // Pedido por Julio (01/12/2026). Auditoría de los almacenes 1 a 8: se
@@ -82,6 +83,7 @@ async function agregarHallazgo(inspeccionId, h, fotos, usuario) {
         [r.lastID, f.archivo, f.nombre_original || null, ahora()]);
     }
     await db.run('UPDATE inspecciones SET actualizado_en = ? WHERE id = ?', [ahora(), inspeccionId]);
+    await completarIds('inspecciones_hallazgos', r.lastID, db); // MIGRACIÓN #111: maestro_id
     return r.lastID;
   });
 }

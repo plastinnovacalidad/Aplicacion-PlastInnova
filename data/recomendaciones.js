@@ -1,4 +1,5 @@
 const { getDb } = require('../db/connection');
+const { completar: completarIds } = require('../utils/enlaces'); // MIGRACIÓN #111
 const { ahoraISO } = require('../utils/fechas');
 
 function listarRecomendaciones(referencia, soloPropias, usuarioId) {
@@ -19,11 +20,13 @@ function listarRecomendaciones(referencia, soloPropias, usuarioId) {
   return db.all(query, params);
 }
 
-function crearRecomendacion(referencia, recomendacion, usuarioId, usuarioNombre) {
-  return getDb().run(
+async function crearRecomendacion(referencia, recomendacion, usuarioId, usuarioNombre) {
+  const r = await getDb().run(
     'INSERT INTO recomendaciones (referencia, recomendacion, usuario_id, usuario_nombre, fecha_creacion) VALUES (?, ?, ?, ?, ?)',
     [referencia, recomendacion, usuarioId, usuarioNombre, ahoraISO()]
   );
+  await completarIds('recomendaciones', r.lastID); // MIGRACIÓN #111: maestro_id
+  return r;
 }
 
 function eliminarRecomendacion(id, usuarioId) {
