@@ -838,20 +838,27 @@ async function organizarBaseFase1_109(db, esSqlite) {
         await db.exec('PRAGMA foreign_keys = ON');
       }
     } else {
-      if (conRevision) {
-        const fks = await db.all(`SELECT fk.name AS nombre FROM sys.foreign_keys fk
-          JOIN sys.foreign_key_columns fc ON fc.constraint_object_id = fk.object_id
-          JOIN sys.columns c ON c.object_id = fc.parent_object_id AND c.column_id = fc.parent_column_id
-          WHERE fk.parent_object_id = OBJECT_ID('calidad.iso_lotes') AND c.name = 'id_revision'`);
-        for (const fk of fks) await db.exec(`ALTER TABLE calidad.iso_lotes DROP CONSTRAINT [${fk.nombre}]`);
-        await db.exec('ALTER TABLE calidad.iso_lotes DROP COLUMN id_revision');
+      await db.exec('BEGIN TRANSACTION');
+      try {
+        if (conRevision) {
+          const fks = await db.all(`SELECT fk.name AS nombre FROM sys.foreign_keys fk
+            JOIN sys.foreign_key_columns fc ON fc.constraint_object_id = fk.object_id
+            JOIN sys.columns c ON c.object_id = fc.parent_object_id AND c.column_id = fc.parent_column_id
+            WHERE fk.parent_object_id = OBJECT_ID('calidad.iso_lotes') AND c.name = 'id_revision'`);
+          for (const fk of fks) await db.exec(`ALTER TABLE calidad.iso_lotes DROP CONSTRAINT [${fk.nombre}]`);
+          await db.exec('ALTER TABLE calidad.iso_lotes DROP COLUMN id_revision');
+        }
+        for (const t of existentes) await db.exec(`IF OBJECT_ID('calidad.${t}', 'U') IS NOT NULL DROP TABLE calidad.${t}`);
+        await pasarPermisoMaestro109(db, cargar);
+        await db.run(
+          `INSERT INTO registro_cambios (modulo, entidad, entidad_id, accion, detalle, hecho_por, hecho_por_nombre, fecha)
+           VALUES ('Sistema', 'base de datos', NULL, 'Eliminación', ?, NULL, ?, ?)`,
+          [detalle109(existentes, filas, conRevision, cargar), 'Sistema (MIGRACIÓN #109)', ahora]);
+        await db.exec('COMMIT TRANSACTION');
+      } catch (e) {
+        await db.exec('ROLLBACK TRANSACTION').catch(() => {});
+        throw e;
       }
-      for (const t of existentes) await db.exec(`IF OBJECT_ID('calidad.${t}', 'U') IS NOT NULL DROP TABLE calidad.${t}`);
-      await pasarPermisoMaestro109(db, cargar);
-      await db.run(
-        `INSERT INTO registro_cambios (modulo, entidad, entidad_id, accion, detalle, hecho_por, hecho_por_nombre, fecha)
-         VALUES ('Sistema', 'base de datos', NULL, 'Eliminación', ?, NULL, ?, ?)`,
-        [detalle109(existentes, filas, conRevision, cargar), 'Sistema (MIGRACIÓN #109)', ahora]);
     }
     console.log(`🧹 Organización de la base, Fase 1 (MIGRACIÓN #109)${esSqlite ? '' : ' en SQL Server'}: ${detalle109(existentes, filas, conRevision, cargar)}`);
   } catch (e) {
@@ -1061,7 +1068,14 @@ async function organizarBaseFase2_110(db, esSqlite) {
         await db.exec('PRAGMA foreign_keys = ON');
       }
     } else {
-      await pasos();
+      await db.exec('BEGIN TRANSACTION');
+      try {
+        await pasos();
+        await db.exec('COMMIT TRANSACTION');
+      } catch (e) {
+        await db.exec('ROLLBACK TRANSACTION').catch(() => {});
+        throw e;
+      }
     }
     console.log(`🧹 Organización de la base, Fase 2 (MIGRACIÓN #110)${esSqlite ? '' : ' en SQL Server'}: ${detalle110(existentes, archivo, res)}`);
   } catch (e) {
@@ -1156,7 +1170,14 @@ async function enlacesPorId_111(db, esSqlite) {
         throw e;
       }
     } else {
-      detalle = await pasos();
+      await db.exec('BEGIN TRANSACTION');
+      try {
+        detalle = await pasos();
+        await db.exec('COMMIT TRANSACTION');
+      } catch (e) {
+        await db.exec('ROLLBACK TRANSACTION').catch(() => {});
+        throw e;
+      }
     }
     console.log(`🔗 Organización de la base, Fase 3 (MIGRACIÓN #111)${esSqlite ? '' : ' en SQL Server'}: ${detalle}`);
   } catch (e) {
@@ -1298,7 +1319,14 @@ async function limpiezaPruebas_112(db, esSqlite) {
         throw e;
       }
     } else {
-      detalle = await pasos();
+      await db.exec('BEGIN TRANSACTION');
+      try {
+        detalle = await pasos();
+        await db.exec('COMMIT TRANSACTION');
+      } catch (e) {
+        await db.exec('ROLLBACK TRANSACTION').catch(() => {});
+        throw e;
+      }
     }
     console.log(`🧹 Organización de la base, opción A (MIGRACIÓN #112)${esSqlite ? '' : ' en SQL Server'}: ${detalle}`);
   } catch (e) {
