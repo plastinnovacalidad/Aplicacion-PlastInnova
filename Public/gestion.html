@@ -304,7 +304,7 @@
       // 24/11/2026: se quitó el grupo 'Reportes' (módulo eliminado, MIGRACIÓN #63).
       { id: 'Maestro', titulo: 'Referencias (tabla única)', corto: 'Referencias', icono: 'fa-barcode', color: '#2C43A2', fondo: '#EEF1FA',
         incluye: c => c.startsWith('maestro.'),
-        prioridad: ['maestro.cargar'] },
+        prioridad: ['maestro.editar'] },
       { id: 'Metrologia', titulo: 'Metrología y Planos de Molde', corto: 'Metrología', icono: 'fa-ruler-combined', color: '#3182ce', fondo: '#ebf8ff',
         incluye: c => c.startsWith('metrologia.'),
         prioridad: ['metrologia.ver', 'metrologia.versiones'] },
@@ -331,7 +331,7 @@
         usuarioActual = me;
       } catch (e) {}
       await cargarMisPermisos();
-      if (usuarioActual.rol !== 'admin' && !tienePermiso('roles.gestionar') && !tienePermiso('usuarios.gestionar') && !tienePermiso('catalogos.gestionar') && !tienePermiso('auditoria.ver') && !tienePermiso('maestro.cargar')) {
+      if (usuarioActual.rol !== 'admin' && !tienePermiso('roles.gestionar') && !tienePermiso('usuarios.gestionar') && !tienePermiso('catalogos.gestionar') && !tienePermiso('auditoria.ver') && !tienePermiso('maestro.editar')) {
         localStorage.removeItem('token');
         const err = document.getElementById('loginError');
         if (err) {
@@ -355,7 +355,7 @@
       if (tienePermiso('auditoria.ver')) document.getElementById('navAuditoria').classList.remove('hidden');
       else document.getElementById('navAuditoria').classList.add('hidden');
       // MIGRACIÓN #65: pestaña Referencias (tabla única).
-      document.getElementById('navMaestro').classList.toggle('hidden', !(tienePermiso('maestro.cargar') || tienePermiso('catalogos.gestionar')));
+      document.getElementById('navMaestro').classList.toggle('hidden', !(tienePermiso('maestro.editar') || tienePermiso('catalogos.gestionar')));
 
       const btnVolver = document.getElementById('btnVolverPortal');
       if (btnVolver) {

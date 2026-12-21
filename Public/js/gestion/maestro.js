@@ -1,7 +1,9 @@
 // ======================== Gestión -> Referencias (MIGRACIÓN #65) ========================
-// Tabla única de referencias: resumen, carga del CSV del ERP (revisar y
-// luego aplicar), búsqueda, lista de pendientes de crear en el ERP e
-// historial de cargas. Usa token, tienePermiso() y escapeHtml() de gestion.html / comun.js.
+// Tabla única de referencias: resumen, búsqueda y lista de pendientes de
+// crear en el ERP. Usa token, tienePermiso() y escapeHtml() de gestion.html / comun.js.
+// MIGRACIÓN #109 (18/12/2026, pedido por Julio): se quitó la carga del CSV
+// del ERP y su historial. Las referencias se agregan y editan a mano con el
+// formulario de arriba (permiso 'maestro.editar').
 // MIGRACIÓN #92 (09/12/2026, una sola tabla de referencias): aquí también se
 // ven y se cambian el plan de muestreo, el tipo de inspección y el estado en
 // Muestreo de cada referencia (antes Catálogos -> Referencias ISO). Eso pide
@@ -16,7 +18,7 @@
   };
   const PAGINA = 100;
   let armado = false;
-  let archivoTexto = null, archivoNombre = null;
+  let editando = null; // fila que se está editando (null = agregar)
   let busqueda = { desde: 0, total: 0 };
   let temporizador = null;
   // Muestreo (MIGRACIÓN #92).
@@ -26,14 +28,13 @@
   const puedeMuestreo = () => tienePermiso('catalogos.gestionar');
   const TIPOS = ['Normal', 'Reforzada', 'Reducida'];
   const ESTADO_MUESTREO = { Activo: 'Activa', Inactivo: 'Inactiva' };
-  const columnas = () => 7 + (puedeMuestreo() ? 4 : 0);
+  const puedeEditar = () => tienePermiso('maestro.editar');
+  const columnas = () => 7 + (puedeMuestreo() ? 4 : 0) + (puedeEditar() ? 1 : 0);
 
   const $ = (id) => document.getElementById(id);
   const esc = (t) => escapeHtml(t == null ? '' : String(t));
   const num = (n) => Number(n || 0).toLocaleString('es-CO');
-  const fecha = (iso) => { try { return new Date(iso).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }); } catch (e) { return iso || ''; } };
-  const puedeCargar = () => tienePermiso('maestro.cargar');
-  const puedeAdministrar = () => tienePermiso('maestro.cargar') || tienePermiso('catalogos.gestionar');
+  const puedeAdministrar = () => puedeEditar() || tienePermiso('catalogos.gestionar');
 
   async function api(url, opciones = {}) {
     const res = await fetch(url, Object.assign({}, opciones, { headers: Object.assign({ Authorization: 'Bearer ' + token }, opciones.headers || {}) }));
@@ -44,19 +45,34 @@
 
   function armar() {
     $('maestroContainer').innerHTML = `
-      <p class="mt-intro">Una sola lista de referencias para toda la aplicación. Las del ERP llegan con el CSV que se exporta del ERP;
-      las que la app usa y todavía no existen en el ERP quedan como <b>pendientes</b> y pasan solas a ERP cuando llegan en un CSV nuevo.</p>
+      <p class="mt-intro">Una sola lista de referencias para toda la aplicación. Las referencias nuevas se agregan aquí a mano;
+      las que la app usa y todavía no existen en el ERP quedan como <b>pendientes</b> hasta que se editen con su ID del ERP.</p>
       <div class="mt-kpis" id="mtKpis"></div>
 
-      <div class="mt-card" id="mtCardCarga" ${puedeCargar() ? '' : 'style="display:none"'}>
-        <h4><i class="fa-solid fa-file-arrow-up"></i> Cargar el CSV del ERP</h4>
-        <p class="mt-ayuda">Sube el archivo tal como sale del ERP (columnas f120_id, f120_referencia, f120_descripcion, f120_id_tipo_inv_serv, f120_id_unidad_inventario).
-        Primero ves qué cambiaría y después decides si lo aplicas. Las referencias que ya no vienen se marcan inactivas, no se borran.</p>
-        <div class="mt-fila">
-          <label class="mt-archivo"><input type="file" id="mtArchivo" accept=".csv,text/csv"><span id="mtArchivoNombre"><i class="fa-solid fa-paperclip"></i> Elegir archivo CSV</span></label>
-          <button type="button" class="btn-create" id="mtRevisar" disabled><i class="fa-solid fa-magnifying-glass"></i> Revisar archivo</button>
-        </div>
-        <div id="mtResultado"></div>
+      <div class="mt-card" id="mtCardForm" ${puedeEditar() ? '' : 'style="display:none"'}>
+        <h4 id="mtFormTitulo"><i class="fa-solid fa-plus"></i> Agregar referencia</h4>
+        <p class="mt-ayuda" id="mtFormAyuda">Escribe la referencia tal como está en el ERP. Una referencia no se borra: si ya no se usa, edítala y déjala inactiva.</p>
+        <form id="mtForm" class="mt-form" autocomplete="off" novalidate>
+          <label><span>Referencia <span class="mt-oblig" aria-hidden="true">*</span></span><input type="text" id="mtFRef" maxlength="100" required></label>
+          <label>ID del ERP<input type="text" id="mtFId" maxlength="30" inputmode="numeric"></label>
+          <label class="ancho">Descripción<input type="text" id="mtFDesc" maxlength="300"></label>
+          <label>Tipo<input type="text" id="mtFTipo" maxlength="60"></label>
+          <label>Unidad<input type="text" id="mtFUnidad" maxlength="30"></label>
+          <label>Tipo de circuito<input type="text" id="mtFTipoCircuito" maxlength="30" placeholder="Ej: 1075"></label>
+          <label>Línea base<input type="text" id="mtFLineaBase" maxlength="30" placeholder="Ej: 1075C"></label>
+          <label>Origen<select id="mtFOrigen">
+            <option value="ERP">ERP</option>
+            <option value="PENDIENTE_ERP">Pendiente de crear en el ERP</option>
+            <option value="BASE">Base</option>
+          </select></label>
+          <label class="mt-check" id="mtFActivaCaja" style="display:none"><input type="checkbox" id="mtFActiva"> Activa</label>
+          <div class="mt-acciones ancho-total">
+            <button type="button" class="btn-delete mt-btn mt-btn-borrar" id="mtFBorrar" style="display:none"><i class="fa-solid fa-trash"></i> Borrar referencia</button>
+            <button type="button" class="btn-cancel mt-btn" id="mtFCancelar" style="display:none">Cancelar</button>
+            <button type="submit" class="btn-confirm mt-btn" id="mtFGuardar"><i class="fa-solid fa-check"></i> Agregar referencia</button>
+          </div>
+        </form>
+        <div id="mtFMensaje"></div>
       </div>
 
       <div class="mt-card">
@@ -99,23 +115,20 @@
         <div class="mt-conteo" id="mtConteo"></div>
         <div class="ref-tabla-wrap mt-tabla-wrap">
           <table class="admin-table">
-            <thead><tr>${puedeMuestreo() ? '<th><input type="checkbox" id="mtMarcarTodas" title="Marcar las referencias que se ven" aria-label="Marcar las referencias que se ven"></th>' : ''}<th>Referencia</th><th>ID ERP</th><th>Descripción</th><th>Tipo</th><th>Unidad</th><th>Origen</th><th>Se usa en</th>${puedeMuestreo() ? '<th>Plan de muestreo</th><th>Inspección</th><th>En Muestreo</th>' : ''}</tr></thead>
+            <thead><tr>${puedeMuestreo() ? '<th><input type="checkbox" id="mtMarcarTodas" title="Marcar las referencias que se ven" aria-label="Marcar las referencias que se ven"></th>' : ''}<th>Referencia</th><th>ID ERP</th><th>Descripción</th><th>Tipo</th><th>Unidad</th><th>Origen</th><th>Se usa en</th>${puedeMuestreo() ? '<th>Plan de muestreo</th><th>Inspección</th><th>En Muestreo</th>' : ''}${puedeEditar() ? '<th></th>' : ''}</tr></thead>
             <tbody id="mtTabla"><tr><td colspan="${columnas()}" class="mt-vacio">Cargando...</td></tr></tbody>
           </table>
         </div>
         <div class="mt-mas"><button type="button" class="mt-btn mt-btn-sec" id="mtMas" style="display:none"><i class="fa-solid fa-angles-down"></i> Mostrar más</button></div>
-      </div>
-
-      <div class="mt-card" ${puedeAdministrar() ? '' : 'style="display:none"'}>
-        <h4><i class="fa-solid fa-clock-rotate-left"></i> Cargas del CSV</h4>
-        <div class="ref-tabla-wrap"><table class="admin-table">
-          <thead><tr><th>Fecha</th><th>Quién</th><th>Archivo</th><th class="num">Total</th><th class="num">Nuevas</th><th class="num">Cambiadas</th><th class="num">Renombradas</th><th class="num">Pendientes que llegaron</th><th class="num">Inactivadas</th></tr></thead>
-          <tbody id="mtCargas"><tr><td colspan="9" class="mt-vacio">Cargando...</td></tr></tbody>
-        </table></div>
       </div>`;
 
-    $('mtArchivo').addEventListener('change', elegirArchivo);
-    $('mtRevisar').addEventListener('click', revisar);
+    $('mtForm').addEventListener('submit', guardarFormulario);
+    $('mtFCancelar').addEventListener('click', () => limpiarFormulario());
+    $('mtFBorrar').addEventListener('click', borrarReferencia);
+    $('mtTabla').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-editar]');
+      if (b) editarFila(Number(b.dataset.editar));
+    });
     $('mtPendientes').addEventListener('click', descargarPendientes);
     $('mtQ').addEventListener('input', () => { clearTimeout(temporizador); temporizador = setTimeout(() => buscar(false), 300); });
     $('mtOrigen').addEventListener('change', () => buscar(false));
@@ -139,10 +152,6 @@
       });
       cargarPlanes();
     }
-    $('mtResultado').addEventListener('click', (e) => {
-      if (e.target.closest('#mtAplicar')) aplicar();
-      if (e.target.closest('#mtCancelar')) limpiarCarga();
-    });
     armado = true;
   }
 
@@ -150,119 +159,118 @@
   async function cargarKpis() {
     const { res, data } = await api('/api/maestro/resumen');
     if (!res.ok || !data) { $('mtKpis').innerHTML = '<div class="mt-error">No se pudo cargar el resumen.</div>'; return; }
-    const u = data.ultimaCarga;
     $('mtKpis').innerHTML = `
       <div class="mt-kpi"><span>Del ERP (activas)</span><strong>${num(data.erp)}</strong></div>
       <div class="mt-kpi pend"><span>Pendientes de crear en el ERP</span><strong>${num(data.pendientes)}</strong></div>
       <div class="mt-kpi"><span>Bases</span><strong>${num(data.bases)}</strong></div>
-      <div class="mt-kpi"><span>Inactivas</span><strong>${num(data.erpInactivas)}</strong></div>
-      <div class="mt-kpi ancho"><span>Última carga del CSV</span><strong class="mt-kpi-txt">${u ? `${esc(fecha(u.fecha))} · ${esc(u.usuario_nombre || '—')}` : 'Todavía no se ha cargado'}</strong>
-        ${u && u.archivo ? `<small>${esc(u.archivo)}</small>` : ''}</div>`;
+      <div class="mt-kpi"><span>Inactivas</span><strong>${num(data.erpInactivas)}</strong></div>`;
   }
 
-  // ---------------------------------------------------------------- carga CSV
-  async function leerArchivo(archivo) {
-    const buf = await archivo.arrayBuffer();
-    // El ERP puede exportar en UTF-8 o en ANSI (Windows-1252): se prueba UTF-8
-    // y, si no es válido, se lee como Windows-1252 para no dañar las tildes.
-    try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { return new TextDecoder('windows-1252').decode(buf); }
+  // ---------------------------------------------------------------- agregar / editar (MIGRACIÓN #109)
+  function mensajeForm(html) { $('mtFMensaje').innerHTML = html || ''; }
+
+  function limpiarFormulario(dejarMensaje) {
+    editando = null;
+    $('mtForm').reset();
+    $('mtFRef').disabled = false;
+    $('mtFActivaCaja').style.display = 'none';
+    $('mtFCancelar').style.display = 'none';
+    $('mtFBorrar').style.display = 'none';
+    $('mtFormTitulo').innerHTML = '<i class="fa-solid fa-plus"></i> Agregar referencia';
+    $('mtFormAyuda').textContent = 'Escribe la referencia tal como está en el ERP. Una referencia no se borra: si ya no se usa, edítala y déjala inactiva.';
+    $('mtFGuardar').innerHTML = '<i class="fa-solid fa-check"></i> Agregar referencia';
+    if (!dejarMensaje) mensajeForm('');
   }
 
-  async function elegirArchivo(e) {
-    const f = e.target.files[0];
-    limpiarCarga(true);
+  function editarFila(id) {
+    const f = filasVistas.find(x => Number(x.id) === id);
     if (!f) return;
-    archivoNombre = f.name;
-    archivoTexto = await leerArchivo(f);
-    $('mtArchivoNombre').innerHTML = `<i class="fa-solid fa-file-csv"></i> ${esc(f.name)} <small>(${num(Math.round(f.size / 1024))} KB)</small>`;
-    $('mtRevisar').disabled = false;
+    editando = f;
+    $('mtFRef').value = f.referencia || '';
+    $('mtFRef').disabled = true;
+    $('mtFId').value = f.f120_id || '';
+    $('mtFDesc').value = f.descripcion || '';
+    $('mtFTipo').value = f.tipo || '';
+    $('mtFUnidad').value = f.unidad || '';
+    $('mtFTipoCircuito').value = f.tipo_circuito || '';
+    $('mtFLineaBase').value = f.linea_base || '';
+    $('mtFOrigen').value = f.origen || 'ERP';
+    $('mtFActiva').checked = !!Number(f.activa);
+    $('mtFActivaCaja').style.display = '';
+    $('mtFCancelar').style.display = '';
+    $('mtFBorrar').style.display = '';
+    $('mtFormTitulo').innerHTML = `<i class="fa-solid fa-pen"></i> Editar ${esc(f.referencia)}`;
+    $('mtFormAyuda').textContent = 'El nombre de la referencia no se cambia porque los registros de toda la app lo tienen escrito.';
+    $('mtFGuardar').innerHTML = '<i class="fa-solid fa-check"></i> Guardar cambios';
+    mensajeForm('');
+    $('mtCardForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('mtFDesc').focus({ preventScroll: true });
   }
 
-  function limpiarCarga(soloResultado) {
-    $('mtResultado').innerHTML = '';
-    if (soloResultado) return;
-    archivoTexto = null; archivoNombre = null;
-    $('mtArchivo').value = '';
-    $('mtArchivoNombre').innerHTML = '<i class="fa-solid fa-paperclip"></i> Elegir archivo CSV';
-    $('mtRevisar').disabled = true;
-  }
-
-  function enviarCsv(url) {
-    return api(url, { method: 'POST', headers: { 'Content-Type': 'text/csv', 'X-Archivo': encodeURIComponent(archivoNombre || '') }, body: archivoTexto });
-  }
-
-  async function revisar() {
-    if (!archivoTexto) return;
-    $('mtRevisar').disabled = true;
-    $('mtResultado').innerHTML = '<div class="mt-info"><i class="fa-solid fa-spinner fa-spin"></i> Revisando el archivo...</div>';
+  async function guardarFormulario(e) {
+    e.preventDefault();
+    const datos = {
+      f120_id: $('mtFId').value.trim(),
+      descripcion: $('mtFDesc').value.trim(),
+      tipo: $('mtFTipo').value.trim(),
+      unidad: $('mtFUnidad').value.trim(),
+      tipo_circuito: $('mtFTipoCircuito').value.trim(),
+      linea_base: $('mtFLineaBase').value.trim(),
+      origen: $('mtFOrigen').value,
+    };
+    let url = '/api/maestro/items', metodo = 'POST';
+    if (editando) {
+      url += '/' + Number(editando.id); metodo = 'PUT';
+      datos.activa = $('mtFActiva').checked;
+    } else {
+      datos.referencia = $('mtFRef').value.trim();
+      if (!datos.referencia) { mensajeForm('<div class="mt-error">Escribe la referencia.</div>'); $('mtFRef').focus(); return; }
+    }
+    const btn = $('mtFGuardar');
+    const textoBtn = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Guardando...';
     try {
-      const { res, data } = await enviarCsv('/api/maestro/previsualizar');
-      if (!res.ok) { $('mtResultado').innerHTML = `<div class="mt-error"><i class="fa-solid fa-circle-xmark"></i> ${esc((data && data.error) || 'No se pudo revisar el archivo.')}</div>`; return; }
-      pintarPlan(data, false);
-    } catch (e) {
-      $('mtResultado').innerHTML = '<div class="mt-error">Sin conexión con el servidor.</div>';
+      const { res, data } = await api(url, { method: metodo, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
+      if (!res.ok) { mensajeForm(`<div class="mt-error"><i class="fa-solid fa-circle-xmark"></i> ${esc((data && data.error) || 'No se pudo guardar.')}</div>`); return; }
+      const ref = data && data.item ? data.item.referencia : '';
+      const msg = editando
+        ? (data.cambios ? `Referencia ${esc(ref)} actualizada.` : `No había cambios en ${esc(ref)}.`)
+        : `Referencia ${esc(ref)} agregada.`;
+      limpiarFormulario(true);
+      mensajeForm(`<div class="mt-ok"><i class="fa-solid fa-circle-check"></i> ${msg}</div>`);
+      cargarKpis(); buscar(false);
+    } catch (err) {
+      mensajeForm('<div class="mt-error">Sin conexión con el servidor. No se guardó nada.</div>');
     } finally {
-      $('mtRevisar').disabled = false;
+      btn.disabled = false;
+      if (btn.innerHTML.includes('fa-spinner')) btn.innerHTML = textoBtn;
     }
   }
 
-  function tablaEjemplos(titulo, filas, columnas, total) {
-    if (!total) return '';
-    return `<details class="mt-detalle"><summary>${esc(titulo)} (${num(total)})${total > filas.length ? ` · se muestran ${filas.length}` : ''}</summary>
-      <div class="ref-tabla-wrap"><table class="admin-table"><thead><tr>${columnas.map(c => `<th>${esc(c[0])}</th>`).join('')}</tr></thead>
-      <tbody>${filas.map(f => `<tr>${columnas.map(c => `<td>${esc(f[c[1]])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
-  }
-
-  function pintarPlan(p, aplicado) {
-    const bloqueado = !!p.error || (p.conflictos && p.conflictos.length);
-    const hayCambios = p.nuevas + p.cambiadas + p.renombradas + p.reactivadas + p.pendientesQueLlegan + p.inactivar > 0;
-    const ej = p.ejemplos || {};
-    $('mtResultado').innerHTML = `
-      ${aplicado ? '<div class="mt-ok"><i class="fa-solid fa-circle-check"></i> Carga aplicada. Así quedó:</div>' : ''}
-      ${p.error ? `<div class="mt-error"><i class="fa-solid fa-circle-xmark"></i> ${esc(p.error)}</div>` : ''}
-      ${p.conflictos && p.conflictos.length ? `<div class="mt-error"><i class="fa-solid fa-triangle-exclamation"></i> ${p.conflictos.length} conflicto(s) con el ID del ERP; no se puede aplicar:<ul>${p.conflictos.slice(0, 10).map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
-      <div class="mt-plan">
-        <div><span>En el archivo</span><strong>${num(p.total)}</strong></div>
-        <div class="verde"><span>Nuevas</span><strong>${num(p.nuevas)}</strong></div>
-        <div><span>Cambia la descripción, tipo o unidad</span><strong>${num(p.cambiadas)}</strong></div>
-        <div><span>El ERP les cambió el nombre</span><strong>${num(p.renombradas)}</strong></div>
-        <div class="azul"><span>Pendientes que ya llegaron del ERP</span><strong>${num(p.pendientesQueLlegan)}</strong></div>
-        <div><span>Vuelven a estar activas</span><strong>${num(p.reactivadas)}</strong></div>
-        <div class="naranja"><span>Ya no vienen (quedan inactivas)</span><strong>${num(p.inactivar)}</strong></div>
-        <div><span>Sin cambios</span><strong>${num(p.sinCambio)}</strong></div>
-      </div>
-      ${tablaEjemplos('Nuevas', ej.nuevas || [], [['Referencia', 'referencia'], ['Descripción', 'descripcion']], p.nuevas)}
-      ${tablaEjemplos('Cambia la descripción, tipo o unidad', ej.cambiadas || [], [['Referencia', 'referencia'], ['Antes', 'antes'], ['Ahora', 'ahora']], p.cambiadas)}
-      ${tablaEjemplos('El ERP les cambió el nombre', ej.renombradas || [], [['Antes', 'antes'], ['Ahora', 'ahora']], p.renombradas)}
-      ${tablaEjemplos('Pendientes que ya llegaron del ERP', ej.pendientesQueLlegan || [], [['Referencia', 'referencia'], ['Descripción del ERP', 'descripcion']], p.pendientesQueLlegan)}
-      ${tablaEjemplos('Ya no vienen (quedan inactivas)', ej.inactivar || [], [['Referencia', 'referencia'], ['Descripción', 'descripcion']], p.inactivar)}
-      ${aplicado ? '' : `<div class="mt-acciones">
-        <button type="button" class="btn-cancel mt-btn" id="mtCancelar">Cancelar</button>
-        <button type="button" class="btn-confirm mt-btn" id="mtAplicar" ${bloqueado || !hayCambios ? 'disabled' : ''}><i class="fa-solid fa-check"></i> ${hayCambios ? 'Aplicar carga' : 'No hay cambios'}</button>
-      </div>`}`;
-  }
-
-  async function aplicar() {
-    const btn = $('mtAplicar');
-    if (!btn || !archivoTexto) return;
+  // Borrar (18/12/2026): primero se pregunta dónde se usa y se avisa.
+  async function borrarReferencia() {
+    if (!editando) return;
+    const btn = $('mtFBorrar');
     btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Aplicando...';
     try {
-      const { res, data } = await enviarCsv('/api/maestro/aplicar');
-      if (!res.ok) {
-        btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check"></i> Aplicar carga';
-        $('mtResultado').insertAdjacentHTML('afterbegin', `<div class="mt-error"><i class="fa-solid fa-circle-xmark"></i> ${esc((data && data.error) || 'No se pudo aplicar la carga.')}</div>`);
-        return;
-      }
-      pintarPlan(data, true);
-      archivoTexto = null;
-      $('mtArchivo').value = '';
-      $('mtArchivoNombre').innerHTML = '<i class="fa-solid fa-paperclip"></i> Elegir archivo CSV';
-      $('mtRevisar').disabled = true;
-      cargarKpis(); buscar(false); cargarCargas();
+      const { res, data } = await api('/api/maestro/items/' + Number(editando.id) + '/usos');
+      if (!res.ok || !data) { mensajeForm(`<div class="mt-error">${esc((data && data.error) || 'No se pudo revisar dónde se usa la referencia.')}</div>`); return; }
+      const lineas = data.usos.map(u => `  - ${num(u.n)} ${u.nombre}`);
+      if (data.lotes) lineas.push(`  - ${num(data.lotes)} lote(s) de Muestreo (solo tienen el nombre escrito; no cambian)`);
+      const texto = lineas.length
+        ? `La referencia ${data.referencia} se usa en:\n${lineas.join('\n')}\n\nEsos registros NO se borran: conservan el nombre escrito pero pierden el enlace con la tabla de referencias.\n\n¿Borrar la referencia ${data.referencia}?`
+        : `La referencia ${data.referencia} no se usa en ningún registro.\n\n¿Borrarla?`;
+      if (!confirm(texto)) return;
+      const r = await api('/api/maestro/items/' + Number(editando.id), { method: 'DELETE' });
+      if (!r.res.ok) { mensajeForm(`<div class="mt-error"><i class="fa-solid fa-circle-xmark"></i> ${esc((r.data && r.data.error) || 'No se pudo borrar.')}</div>`); return; }
+      limpiarFormulario(true);
+      mensajeForm(`<div class="mt-ok"><i class="fa-solid fa-circle-check"></i> Referencia ${esc(r.data.referencia)} borrada.</div>`);
+      cargarKpis(); buscar(false);
     } catch (e) {
-      btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check"></i> Aplicar carga';
-      $('mtResultado').insertAdjacentHTML('afterbegin', '<div class="mt-error">Sin conexión con el servidor. No se aplicó nada.</div>');
+      mensajeForm('<div class="mt-error">Sin conexión con el servidor. No se borró nada.</div>');
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -294,7 +302,8 @@
         <td><span class="mt-chip ${o.clase}">${esc(o.texto)}</span></td><td>${esc(f.modulos || '')}</td>
         ${m ? `<td>${f.muestreo_estado ? esc(f.plan_muestreo || 'General') : '<span style="color:#a0aec0">—</span>'}</td>
         <td>${f.muestreo_estado ? `<span class="chip-tipo ${esc(tipoI)}">${esc(tipoI)}</span>` : '<span style="color:#a0aec0">—</span>'}</td>
-        <td>${f.muestreo_estado ? `<span class="mt-chip ${f.muestreo_estado === 'Activo' ? 'erp' : 'inact'}">${esc(ESTADO_MUESTREO[f.muestreo_estado] || f.muestreo_estado)}</span>` : '<span style="color:#a0aec0">No participa</span>'}</td>` : ''}</tr>`;
+        <td>${f.muestreo_estado ? `<span class="mt-chip ${f.muestreo_estado === 'Activo' ? 'erp' : 'inact'}">${esc(ESTADO_MUESTREO[f.muestreo_estado] || f.muestreo_estado)}</span>` : '<span style="color:#a0aec0">No participa</span>'}</td>` : ''}
+        ${puedeEditar() ? `<td><button type="button" class="mt-btn mt-btn-sec mt-btn-editar" data-editar="${Number(f.id)}" aria-label="Editar ${esc(f.referencia)}"><i class="fa-solid fa-pen"></i> Editar</button></td>` : ''}</tr>`;
     }).join('');
     if (mas) $('mtTabla').insertAdjacentHTML('beforeend', filas);
     else $('mtTabla').innerHTML = filas || `<tr><td colspan="${columnas()}" class="mt-vacio">No hay referencias con ese filtro.</td></tr>`;
@@ -341,17 +350,6 @@
     buscar(false);
   }
 
-  async function cargarCargas() {
-    if (!puedeAdministrar()) return;
-    const { res, data } = await api('/api/maestro/cargas');
-    if (!res.ok || !data) { $('mtCargas').innerHTML = '<tr><td colspan="9" class="mt-vacio">No se pudo cargar el historial.</td></tr>'; return; }
-    $('mtCargas').innerHTML = data.cargas.length ? data.cargas.map(c => `<tr>
-      <td>${esc(fecha(c.fecha))}</td><td>${esc(c.usuario_nombre || '')}</td><td>${esc(c.archivo || '')}</td>
-      <td class="num">${num(c.total)}</td><td class="num">${num(c.nuevas)}</td><td class="num">${num(c.cambiadas)}</td><td class="num">${num(c.renombradas)}</td>
-      <td class="num">${num(c.pendientes_llegaron)}</td><td class="num">${num(c.inactivadas)}</td></tr>`).join('')
-      : '<tr><td colspan="9" class="mt-vacio">Todavía no se ha cargado ningún CSV del ERP.</td></tr>';
-  }
-
   async function descargarPendientes() {
     const res = await fetch('/api/maestro/pendientes.csv', { headers: { Authorization: 'Bearer ' + token } });
     if (!res.ok) { $('mtConteo').textContent = 'No se pudo descargar la lista de pendientes.'; return; }
@@ -364,6 +362,6 @@
 
   window.cargarSeccionMaestro = function () {
     if (!armado) armar();
-    cargarKpis(); buscar(false); cargarCargas();
+    cargarKpis(); buscar(false);
   };
 })();

@@ -542,12 +542,12 @@
         { codigo: 'roles.gestionar', titulo: 'Administrar roles y permisos', para: 'solo administradores.', vera: ['Gestión → Roles (esta pantalla)', 'El botón de engranaje en el inicio'], hace: ['Crear y editar roles', 'Dar permisos (solo los que él mismo tiene)'], aviso: 'Permiso delicado: al darlo se avisa por WhatsApp.' },
         { codigo: 'catalogos.gestionar', titulo: 'Editar catálogos', para: 'quien mantiene las listas del sistema.', vera: ['Gestión → Catálogos y Referencias', 'El botón de engranaje en el inicio'],
           hace: ['Editar defectos, causales de garantías, áreas, planes de muestreo', 'Cambiar el plan de las referencias de Muestreo'], aviso: 'Permiso delicado: al darlo se avisa por WhatsApp.' },
-        { codigo: 'maestro.cargar', titulo: 'Cargar referencias del ERP', para: 'quien actualiza la tabla única de referencias.', vera: ['Gestión → Referencias'], hace: ['Cargar el CSV del ERP en la tabla única'],
+        { codigo: 'maestro.editar', titulo: 'Agregar y editar referencias', para: 'quien mantiene la tabla única de referencias.', vera: ['Gestión → Referencias'], hace: ['Agregar referencias nuevas a mano', 'Editar la descripción, el ID del ERP, el tipo, la unidad y si está activa'],
           nota: 'Si no tiene ningún otro permiso de Gestión, solo ve la pestaña Referencias.' },
         { codigo: 'auditoria.ver', titulo: 'Ver el registro de cambios', para: 'quien audita lo que se hace en la app.', vera: ['Gestión → Registro de cambios'], hace: ['Ver quién cambió qué en todos los módulos'] }
       ],
       presets: [],
-      acceso: o => t(o, 'usuarios.gestionar', 'roles.gestionar', 'catalogos.gestionar', 'maestro.cargar', 'auditoria.ver'),
+      acceso: o => t(o, 'usuarios.gestionar', 'roles.gestionar', 'catalogos.gestionar', 'maestro.editar', 'auditoria.ver'),
       vacioTxt: 'No entra a Gestión.',
       bloques: [
         { n: 'Botón volver al inicio (en módulos)', ic: 'fa-house', col: '1 / -1', h: 52, ve: o => t(o, 'portal.volver'), por: ['portal.volver'], siempre: true },
@@ -555,7 +555,7 @@
         { n: 'Roles', ic: 'fa-users', col: 'span 2', h: 64, ve: o => t(o, 'roles.gestionar'), por: ['roles.gestionar'] },
         { n: 'Usuarios', ic: 'fa-user', col: 'span 2', h: 64, ve: o => t(o, 'usuarios.gestionar'), por: ['usuarios.gestionar'] },
         { n: 'Catálogos', ic: 'fa-clipboard-list', col: 'span 2', h: 64, ve: o => t(o, 'catalogos.gestionar'), por: ['catalogos.gestionar'] },
-        { n: 'Referencias', ic: 'fa-barcode', col: 'span 3', h: 64, ve: o => t(o, 'maestro.cargar', 'catalogos.gestionar'), por: ['maestro.cargar', 'catalogos.gestionar'] },
+        { n: 'Referencias', ic: 'fa-barcode', col: 'span 3', h: 64, ve: o => t(o, 'maestro.editar', 'catalogos.gestionar'), por: ['maestro.editar', 'catalogos.gestionar'] },
         { n: 'Registro de cambios', ic: 'fa-clock-rotate-left', col: 'span 3', h: 64, ve: o => t(o, 'auditoria.ver'), por: ['auditoria.ver'] }
       ]
     }

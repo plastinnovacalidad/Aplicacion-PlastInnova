@@ -1,16 +1,17 @@
 // ======================== TABLA ÚNICA DE REFERENCIAS (MIGRACIÓN #65) ========================
 // Pedido por Julio (27/11/2026): una sola tabla de referencias para toda la
-// aplicación (maestro_items). Las referencias del ERP llegan con el CSV que
-// Julio exporta a mano del ERP y carga en Gestión -> Referencias.
+// aplicación (maestro_items).
+// MIGRACIÓN #109 (18/12/2026, pedido por Julio): ya se cargaron todas las
+// referencias del ERP; la carga del CSV del ERP se quitó. Las referencias
+// nuevas se agregan y se editan a mano en Gestión -> Referencias (permiso
+// 'maestro.editar'). Una referencia no se borra: se deja inactiva
+// (activa = 0), porque puede haber registros viejos que la usan.
 //
 // Origen de cada referencia:
-//   ERP            -> viene del CSV del ERP (tiene f120_id).
+//   ERP            -> existe en el ERP (normalmente con su f120_id).
 //   PENDIENTE_ERP  -> la usa la app pero todavía no existe en el ERP. Cuando
-//                     llega en un CSV nuevo, pasa sola a ERP (misma fila, mismo id).
+//                     se crea en el ERP se edita y pasa a ERP (misma fila).
 //   BASE           -> base sin color (p. ej. un molde que sirve para todos los colores).
-//
-// Una referencia del ERP que deja de venir en el CSV NO se borra: queda
-// inactiva (activa = 0), porque puede haber registros viejos que la usan.
 //
 // MIGRACIÓN #92 (09/12/2026, pedido por Julio): es la ÚNICA tabla de
 // referencias. Lo que antes vivía aparte en iso_referencias (Muestreo ISO
@@ -22,197 +23,11 @@
 // Las referencias nuevas del ERP entran con General, Normal y Activo.
 const { getDb, enTransaccion } = require('../db/connection');
 
-const COLUMNAS = {
-  id: 'f120_id',
-  referencia: 'f120_referencia',
-  descripcion: 'f120_descripcion',
-  tipo: 'f120_id_tipo_inv_serv',
-  unidad: 'f120_id_unidad_inventario',
-};
-const MAX_EJEMPLOS = 40;
-
 function limpiar(texto) {
   return String(texto == null ? '' : texto).trim().replace(/\s+/g, ' ');
 }
 function claveDe(referencia) {
   return limpiar(referencia).toUpperCase();
-}
-
-// Separa una línea de CSV respetando comillas ("a, b" es un solo campo).
-function partirLinea(linea, sep) {
-  const campos = [];
-  let actual = '', comillas = false;
-  for (let i = 0; i < linea.length; i++) {
-    const c = linea[i];
-    if (c === '"') {
-      if (comillas && linea[i + 1] === '"') { actual += '"'; i++; } else comillas = !comillas;
-    } else if (c === sep && !comillas) {
-      campos.push(actual); actual = '';
-    } else actual += c;
-  }
-  campos.push(actual);
-  return campos;
-}
-
-// Lee el CSV tal como sale del ERP. Devuelve { items } o { error }.
-function interpretarCsv(texto) {
-  const lineas = String(texto || '').replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim() !== '');
-  if (lineas.length < 2) return { error: 'El archivo está vacío o no tiene filas.' };
-  const sep = (lineas[0].split(';').length > lineas[0].split(',').length) ? ';' : ',';
-  const enc = partirLinea(lineas[0], sep).map(h => h.trim().toLowerCase());
-  const idx = {};
-  for (const [k, col] of Object.entries(COLUMNAS)) idx[k] = enc.indexOf(col);
-  const faltan = ['id', 'referencia', 'descripcion'].filter(k => idx[k] === -1).map(k => COLUMNAS[k]);
-  if (faltan.length) return { error: `Al CSV le faltan las columnas: ${faltan.join(', ')}. Debe salir del ERP con f120_id, f120_referencia y f120_descripcion.` };
-
-  const items = [];
-  const porClave = new Map(), porId = new Map();
-  const repetidas = [], idsRepetidos = [];
-  let sinReferencia = 0, sinId = 0;
-  for (let n = 1; n < lineas.length; n++) {
-    const c = partirLinea(lineas[n], sep);
-    const referencia = limpiar(c[idx.referencia]);
-    if (!referencia) { sinReferencia++; continue; }
-    const clave = claveDe(referencia);
-    const f120 = limpiar(c[idx.id]);
-    if (!f120) sinId++;
-    if (porClave.has(clave)) { repetidas.push(`${referencia} (líneas ${porClave.get(clave)} y ${n + 1})`); continue; }
-    if (f120 && porId.has(f120)) { idsRepetidos.push(`${f120} (líneas ${porId.get(f120)} y ${n + 1})`); continue; }
-    porClave.set(clave, n + 1);
-    if (f120) porId.set(f120, n + 1);
-    items.push({
-      f120_id: f120 || null,
-      referencia,
-      clave,
-      descripcion: limpiar(c[idx.descripcion]) || null,
-      tipo: idx.tipo >= 0 ? (limpiar(c[idx.tipo]) || null) : null,
-      unidad: idx.unidad >= 0 ? (limpiar(c[idx.unidad]) || null) : null,
-    });
-  }
-  if (repetidas.length) return { error: `El CSV trae ${repetidas.length} referencia(s) repetida(s): ${repetidas.slice(0, 5).join('; ')}${repetidas.length > 5 ? '…' : ''}` };
-  if (idsRepetidos.length) return { error: `El CSV trae ${idsRepetidos.length} f120_id repetido(s): ${idsRepetidos.slice(0, 5).join('; ')}${idsRepetidos.length > 5 ? '…' : ''}` };
-  if (sinId) return { error: `${sinId} fila(s) del CSV no tienen f120_id.` };
-  if (!items.length) return { error: 'El CSV no trae ninguna referencia.' };
-  return { items, sinReferencia };
-}
-
-// Compara el CSV con lo que hay en la tabla y arma el plan de cambios.
-// No escribe nada.
-async function planificar(items, db = getDb()) {
-  const actuales = await db.all('SELECT id, referencia, clave, f120_id, descripcion, tipo, unidad, origen, activa FROM maestro_items');
-  const porClave = new Map(actuales.map(a => [a.clave, a]));
-  const porId = new Map(actuales.filter(a => a.f120_id).map(a => [String(a.f120_id), a]));
-  const erpActivas = actuales.filter(a => a.origen === 'ERP' && a.activa).length;
-
-  const plan = { nuevas: [], cambiadas: [], renombradas: [], reactivadas: [], llegan: [], inactivar: [], sinCambio: 0, conflictos: [] };
-  const tocadas = new Set();
-  for (const it of items) {
-    // Primero por el ID del ERP (si el ERP le cambió el nombre a la
-    // referencia, se conserva la misma fila); si no, por la referencia.
-    let fila = porId.get(String(it.f120_id));
-    if (fila && fila.clave !== it.clave) {
-      const otra = porClave.get(it.clave);
-      if (otra && otra.id !== fila.id) {
-        plan.conflictos.push(`${it.referencia}: el ID ${it.f120_id} era de ${fila.referencia}, pero ${it.referencia} ya existe aparte`);
-        continue;
-      }
-      tocadas.add(fila.id);
-      plan.renombradas.push({ fila, it });
-      continue;
-    }
-    if (!fila) fila = porClave.get(it.clave);
-    if (!fila) { plan.nuevas.push(it); continue; }
-    tocadas.add(fila.id);
-    if (fila.origen !== 'ERP') { plan.llegan.push({ fila, it }); continue; }
-    if (fila.f120_id && String(fila.f120_id) !== String(it.f120_id)) {
-      plan.conflictos.push(`${it.referencia}: en la app tiene el ID ${fila.f120_id} y en el CSV el ${it.f120_id}`);
-      continue;
-    }
-    const cambia = fila.referencia !== it.referencia || (fila.descripcion || null) !== it.descripcion ||
-      (fila.tipo || null) !== it.tipo || (fila.unidad || null) !== it.unidad;
-    if (!fila.activa) plan.reactivadas.push({ fila, it, cambia });
-    else if (cambia) plan.cambiadas.push({ fila, it });
-    else plan.sinCambio++;
-  }
-  for (const a of actuales) {
-    if (a.origen === 'ERP' && a.activa && !tocadas.has(a.id)) plan.inactivar.push(a);
-  }
-  // Protección: un CSV con muchas menos referencias de las que hay
-  // probablemente salió incompleto del ERP.
-  if (erpActivas > 0 && items.length < erpActivas * 0.5) {
-    plan.error = `El CSV trae ${items.length} referencias y hoy hay ${erpActivas} del ERP activas. Parece incompleto; revisa la exportación. No se guardó nada.`;
-  }
-  return plan;
-}
-
-function resumirPlan(plan, total) {
-  const ej = (lista, fn) => lista.slice(0, MAX_EJEMPLOS).map(fn);
-  return {
-    total,
-    nuevas: plan.nuevas.length,
-    cambiadas: plan.cambiadas.length,
-    renombradas: plan.renombradas.length,
-    reactivadas: plan.reactivadas.length,
-    pendientesQueLlegan: plan.llegan.length,
-    inactivar: plan.inactivar.length,
-    sinCambio: plan.sinCambio,
-    conflictos: plan.conflictos,
-    error: plan.error || null,
-    ejemplos: {
-      nuevas: ej(plan.nuevas, it => ({ referencia: it.referencia, descripcion: it.descripcion })),
-      cambiadas: ej(plan.cambiadas, ({ fila, it }) => ({ referencia: it.referencia, antes: fila.descripcion, ahora: it.descripcion })),
-      renombradas: ej(plan.renombradas, ({ fila, it }) => ({ antes: fila.referencia, ahora: it.referencia })),
-      pendientesQueLlegan: ej(plan.llegan, ({ fila, it }) => ({ referencia: it.referencia, origen: fila.origen, descripcion: it.descripcion })),
-      inactivar: ej(plan.inactivar, a => ({ referencia: a.referencia, descripcion: a.descripcion })),
-    },
-  };
-}
-
-async function previsualizar(items) {
-  const plan = await planificar(items);
-  return resumirPlan(plan, items.length);
-}
-
-// Aplica el CSV dentro de una transacción: o queda todo o no queda nada.
-async function aplicar(items, usuario, archivo) {
-  return enTransaccion(async (db) => {
-    const plan = await planificar(items, db);
-    if (plan.error) { const e = new Error(plan.error); e.status = 400; throw e; }
-    if (plan.conflictos.length) { const e = new Error(`Hay ${plan.conflictos.length} conflicto(s) con el ID del ERP; revisa el resumen. No se guardó nada.`); e.status = 400; throw e; }
-    const ahora = new Date().toISOString();
-    const set = 'referencia = ?, clave = ?, f120_id = ?, descripcion = ?, tipo = ?, unidad = ?, origen = \'ERP\', activa = 1, actualizado_en = ?';
-    const vals = (it) => [it.referencia, it.clave, it.f120_id, it.descripcion, it.tipo, it.unidad, ahora];
-    for (const it of plan.nuevas) {
-      await db.run(
-        'INSERT INTO maestro_items (referencia, clave, f120_id, descripcion, tipo, unidad, origen, activa, creado_en, actualizado_en) VALUES (?, ?, ?, ?, ?, ?, \'ERP\', 1, ?, ?)',
-        [it.referencia, it.clave, it.f120_id, it.descripcion, it.tipo, it.unidad, ahora, ahora]
-      );
-    }
-    for (const lista of [plan.cambiadas, plan.renombradas, plan.reactivadas, plan.llegan]) {
-      for (const { fila, it } of lista) await db.run(`UPDATE maestro_items SET ${set} WHERE id = ?`, [...vals(it), fila.id]);
-    }
-    // MIGRACIÓN #92: si el ERP le cambió el nombre a una referencia, los
-    // lotes y revisiones de Muestreo pasan al nombre nuevo para que el
-    // historial siga junto (antes lo hacía la copia a iso_referencias).
-    for (const { fila, it } of plan.renombradas) {
-      const l = await db.run('UPDATE iso_lotes SET referencia = ? WHERE UPPER(TRIM(referencia)) = ?', [it.referencia, fila.clave]);
-      await db.run('UPDATE iso_revisiones SET referencia = ? WHERE UPPER(TRIM(referencia)) = ?', [it.referencia, fila.clave]);
-      if (l && l.changes) {
-        await db.run(
-          `INSERT INTO registro_cambios (modulo, entidad, entidad_id, accion, detalle, hecho_por, hecho_por_nombre, fecha)
-           VALUES ('Muestreo', 'iso_lotes', NULL, 'Edición', ?, ?, ?, ?)`,
-          [`Referencia renombrada como en el ERP: ${fila.referencia} -> ${it.referencia} (${l.changes} lote(s) actualizados; el plan se conserva).`, usuario.id || null, usuario.nombre || null, ahora]);
-      }
-    }
-    for (const a of plan.inactivar) await db.run('UPDATE maestro_items SET activa = 0, actualizado_en = ? WHERE id = ?', [ahora, a.id]);
-    await db.run(
-      `INSERT INTO maestro_cargas (fecha, usuario_id, usuario_nombre, archivo, total, nuevas, cambiadas, renombradas, reactivadas, inactivadas, pendientes_llegaron)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [ahora, usuario.id || null, usuario.nombre || null, archivo || null, items.length, plan.nuevas.length, plan.cambiadas.length,
-       plan.renombradas.length, plan.reactivadas.length, plan.inactivar.length, plan.llegan.length]
-    );
-    return resumirPlan(plan, items.length);
-  }).then((r) => { invalidarCacheBusqueda(); invalidarMuestreo(); return r; });
 }
 
 // La búsqueda de referencias de Muestreo guarda su propia copia en memoria
@@ -233,8 +48,7 @@ async function resumen() {
     else if (f.origen === 'PENDIENTE_ERP') c.pendientes += n;
     else if (f.origen === 'BASE') c.bases += n;
   }
-  const ultima = await db.get('SELECT fecha, usuario_nombre, archivo, total FROM maestro_cargas ORDER BY id DESC LIMIT 1');
-  return { ...c, ultimaCarga: ultima || null };
+  return c;
 }
 
 const ORIGENES = ['ERP', 'PENDIENTE_ERP', 'BASE'];
@@ -247,10 +61,10 @@ const ORIGENES = ['ERP', 'PENDIENTE_ERP', 'BASE'];
 // memoria y se filtra aquí con las mismas reglas que la consulta SQL: LIKE
 // sin distinguir mayúsculas solo en A-Z, el mismo orden, total y paginación.
 // La copia se recarga cada 60 s (mientras tanto se usa la anterior) y de
-// inmediato después de cargar el CSV del ERP (aplicar). Solo esta función
-// (aplicar), actualizarMuestreo, el cambio de plan de Muestreo
-// (data/iso2859.js, cambiarPlan) y las migraciones al arrancar escriben en
-// maestro_items; todas limpian esta copia.
+// inmediato después de agregar o editar una referencia. Solo crear, editar,
+// actualizarMuestreo, el cambio de plan de Muestreo (data/iso2859.js,
+// cambiarPlan) y las migraciones al arrancar escriben en maestro_items;
+// todas limpian esta copia.
 const BUSQUEDA_TTL_MS = 60 * 1000;
 let cacheBusqueda = null, cacheCargadoEn = 0, cacheCargando = null, cacheVersion = 0;
 const minAscii = (v) => String(v).replace(/[A-Z]/g, c => c.toLowerCase());
@@ -266,12 +80,13 @@ function recargarCacheBusqueda() {
     const base = 'SELECT id, referencia, clave, f120_id, descripcion, tipo, unidad, origen, activa, modulos';
     // Si la MIGRACIÓN #92 no alcanzó a correr, las columnas de Muestreo no
     // existen: la búsqueda sigue funcionando sin ellas.
-    cacheCargando = getDb().all(base + ', plan_muestreo, tipo_inspeccion, muestreo_estado FROM maestro_items')
+    cacheCargando = getDb().all(base + ', plan_muestreo, tipo_inspeccion, muestreo_estado, tipo_circuito, linea_base FROM maestro_items')
       .catch((e) => (/no such column/i.test(e.message) ? getDb().all(base + ' FROM maestro_items') : Promise.reject(e))
     ).then((filas) => {
       const lista = filas.map(f => ({
         fila: { id: f.id, referencia: f.referencia, f120_id: f.f120_id, descripcion: f.descripcion, tipo: f.tipo, unidad: f.unidad, origen: f.origen, activa: f.activa, modulos: f.modulos,
-          plan_muestreo: f.plan_muestreo || 'General', tipo_inspeccion: f.tipo_inspeccion || 'Normal', muestreo_estado: f.muestreo_estado || null },
+          plan_muestreo: f.plan_muestreo || 'General', tipo_inspeccion: f.tipo_inspeccion || 'Normal', muestreo_estado: f.muestreo_estado || null,
+          tipo_circuito: f.tipo_circuito || null, linea_base: f.linea_base || null },
         plan: f.plan_muestreo || 'General', tipoInsp: f.tipo_inspeccion || 'Normal', muestreo: f.muestreo_estado || null,
         claveMin: f.clave == null ? null : minAscii(f.clave),
         descMin: f.descripcion == null ? null : minAscii(f.descripcion),
@@ -377,7 +192,7 @@ async function buscarSql({ q, origen, estado, plan, tipo, muestreo, limite = 100
   const off = Math.max(parseInt(desde, 10) || 0, 0);
   const total = await db.get(`SELECT COUNT(*) AS n FROM maestro_items ${where}`, params);
   const filas = await db.all(
-    `SELECT id, referencia, f120_id, descripcion, tipo, unidad, origen, activa, modulos,
+    `SELECT id, referencia, f120_id, descripcion, tipo, unidad, origen, activa, modulos, tipo_circuito, linea_base,
             COALESCE(plan_muestreo, 'General') AS plan_muestreo, COALESCE(tipo_inspeccion, 'Normal') AS tipo_inspeccion, muestreo_estado
      FROM maestro_items ${where}
      ORDER BY referencia LIMIT ${lim} OFFSET ${off}`, params);
@@ -415,12 +230,135 @@ async function actualizarMuestreo({ ids, filtro, cambios }) {
   return total;
 }
 
-function listarCargas() {
-  return getDb().all('SELECT * FROM maestro_cargas ORDER BY id DESC LIMIT 30');
+// ---------------------------------------------------------------- agregar / editar a mano
+// MIGRACIÓN #109 (18/12/2026, pedido por Julio): reemplaza la carga del CSV
+// del ERP. La referencia (el nombre) no se cambia al editar: los registros
+// viejos de toda la app la tienen escrita. Devuelven la fila guardada; los
+// errores de datos salen con status 400.
+const LARGOS = { referencia: 100, f120_id: 30, descripcion: 300, tipo: 60, unidad: 30, tipo_circuito: 30, linea_base: 30 };
+function errorDatos(mensaje) { const e = new Error(mensaje); e.status = 400; return e; }
+function campoTexto(valor, nombre) {
+  const t = limpiar(valor);
+  const etiqueta = { f120_id: 'ID del ERP', tipo_circuito: 'tipo de circuito', linea_base: 'línea base' }[nombre] || nombre;
+  if (t.length > LARGOS[nombre]) throw errorDatos(`El campo ${etiqueta} es muy largo (máximo ${LARGOS[nombre]} caracteres).`);
+  return t || null;
+}
+async function idErpLibre(db, f120, idPropio) {
+  if (!f120) return;
+  const otra = await db.get('SELECT referencia FROM maestro_items WHERE f120_id = ? AND id <> ?', [f120, idPropio || 0]);
+  if (otra) throw errorDatos(`El ID del ERP ${f120} ya lo tiene la referencia ${otra.referencia}.`);
+}
+
+async function crear(datos = {}) {
+  const referencia = campoTexto(datos.referencia, 'referencia');
+  if (!referencia) throw errorDatos('Escribe la referencia.');
+  const origen = ORIGENES.includes(datos.origen) ? datos.origen : 'ERP';
+  const f120 = campoTexto(datos.f120_id, 'f120_id');
+  const fila = await enTransaccion(async (db) => {
+    const clave = claveDe(referencia);
+    const ya = await db.get('SELECT referencia, activa FROM maestro_items WHERE clave = ?', [clave]);
+    if (ya) throw errorDatos(`La referencia ${ya.referencia} ya existe${Number(ya.activa) ? '' : ' (está inactiva: búscala y edítala para activarla)'}.`);
+    await idErpLibre(db, f120);
+    const ahora = new Date().toISOString();
+    const r = await db.run(
+      `INSERT INTO maestro_items (referencia, clave, f120_id, descripcion, tipo, unidad, origen, activa,
+         plan_muestreo, tipo_inspeccion, muestreo_estado, tipo_circuito, linea_base, creado_en, actualizado_en)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'General', 'Normal', ?, ?, ?, ?, ?)`,
+      [referencia, clave, f120, campoTexto(datos.descripcion, 'descripcion'), campoTexto(datos.tipo, 'tipo'),
+       campoTexto(datos.unidad, 'unidad'), origen, origen === 'BASE' ? null : 'Activo',
+       campoTexto(datos.tipo_circuito, 'tipo_circuito'), campoTexto(datos.linea_base, 'linea_base'), ahora, ahora]);
+    return db.get('SELECT * FROM maestro_items WHERE id = ?', [r.lastID]);
+  });
+  invalidarCacheBusqueda();
+  invalidarMuestreo();
+  return fila;
+}
+
+// Cambia solo los campos que llegan (f120_id, descripcion, tipo, unidad,
+// tipo_circuito, linea_base, origen, activa). MIGRACIÓN #110: tipo de
+// circuito y línea base vienen de la antigua referencias_pt. Devuelve { antes, despues } para la auditoría.
+async function editar(id, datos = {}) {
+  const r = await enTransaccion(async (db) => {
+    const antes = await db.get('SELECT * FROM maestro_items WHERE id = ?', [Number(id) || 0]);
+    if (!antes) { const e = new Error('La referencia no existe.'); e.status = 404; throw e; }
+    const sets = [], valores = [];
+    for (const campo of ['f120_id', 'descripcion', 'tipo', 'unidad', 'tipo_circuito', 'linea_base']) {
+      if (datos[campo] === undefined) continue;
+      sets.push(`${campo} = ?`); valores.push(campoTexto(datos[campo], campo));
+    }
+    if (datos.f120_id !== undefined) await idErpLibre(db, campoTexto(datos.f120_id, 'f120_id'), antes.id);
+    if (datos.origen !== undefined) {
+      if (!ORIGENES.includes(datos.origen)) throw errorDatos('Origen inválido.');
+      sets.push('origen = ?'); valores.push(datos.origen);
+    }
+    if (datos.activa !== undefined) { sets.push('activa = ?'); valores.push(datos.activa ? 1 : 0); }
+    if (!sets.length) throw errorDatos('No hay cambios para guardar.');
+    sets.push('actualizado_en = ?'); valores.push(new Date().toISOString());
+    await db.run(`UPDATE maestro_items SET ${sets.join(', ')} WHERE id = ?`, [...valores, antes.id]);
+    const despues = await db.get('SELECT * FROM maestro_items WHERE id = ?', [antes.id]);
+    return { antes, despues };
+  });
+  invalidarCacheBusqueda();
+  invalidarMuestreo();
+  return r;
 }
 
 function listarPendientes() {
   return getDb().all("SELECT referencia, modulos FROM maestro_items WHERE origen = 'PENDIENTE_ERP' AND activa = 1 ORDER BY referencia");
 }
 
-module.exports = { interpretarCsv, previsualizar, aplicar, resumen, buscar, buscarSql, invalidarCacheBusqueda, listarCargas, listarPendientes, claveDe, actualizarMuestreo, TIPOS_INSPECCION };
+// Borrar una referencia (18/12/2026, pedido por Julio: se puede borrar
+// siempre, con el mismo permiso de editar). Los registros que la tenían
+// enlazada (maestro_id) no se borran: conservan el nombre escrito y quedan
+// sin enlace.
+// 19/12/2026: se agregan las tablas enlazadas por la MIGRACIÓN #111 (lotes
+// de Muestreo y de Valores, recomendaciones, hallazgos de inspección) y la
+// tabla de lotes de producción (#113); sin ellas no se podía borrar una
+// referencia que estuviera enlazada ahí.
+const TABLAS_ENLACE = [
+  ['Referencias', 'circuitos SMD'],
+  ['garantias', 'garantías'],
+  ['moldes_referencias', 'referencias de moldes'],
+  ['caja_roja_registros', 'registros de caja roja'],
+  ['liberaciones_productos', 'productos liberados'],
+  ['snc', 'salidas no conformes'],
+  ['novedades', 'novedades'],
+  ['iso_lotes', 'lotes de Muestreos ISO'],
+  ['valores_muestreo_lotes', 'lotes de Valores y Cableado'],
+  ['recomendaciones', 'recomendaciones'],
+  ['inspecciones_hallazgos', 'hallazgos de inspección'],
+  ['produccion_lotes', 'lotes de producción'],
+];
+async function usosDe(id, db = getDb()) {
+  const item = await db.get('SELECT * FROM maestro_items WHERE id = ?', [Number(id) || 0]);
+  if (!item) { const e = new Error('La referencia no existe.'); e.status = 404; throw e; }
+  const usos = [];
+  for (const [tabla, nombre] of TABLAS_ENLACE) {
+    try {
+      const f = await db.get(`SELECT COUNT(*) AS n FROM ${tabla} WHERE maestro_id = ?`, [item.id]);
+      const n = Number(f && f.n) || 0;
+      if (n) usos.push({ tabla, nombre, n });
+    } catch (e) { /* tabla o columna que no existe en esta base */ }
+  }
+  let lotes = 0;
+  try {
+    const f = await db.get('SELECT COUNT(*) AS n FROM iso_lotes WHERE UPPER(TRIM(referencia)) = ?', [item.clave]);
+    lotes = Number(f && f.n) || 0;
+  } catch (e) { /* sin Muestreo */ }
+  return { item, usos, lotes };
+}
+
+async function borrar(id) {
+  const { usos } = await usosDe(id);
+  const r = await enTransaccion(async (db) => {
+    const actual = await usosDe(id, db);
+    for (const u of usos) await db.run(`UPDATE ${u.tabla} SET maestro_id = NULL WHERE maestro_id = ?`, [actual.item.id]);
+    await db.run('DELETE FROM maestro_items WHERE id = ?', [actual.item.id]);
+    return actual;
+  });
+  invalidarCacheBusqueda();
+  invalidarMuestreo();
+  return r;
+}
+
+module.exports = { crear, editar, usosDe, borrar, resumen, buscar, buscarSql, invalidarCacheBusqueda, listarPendientes, claveDe, actualizarMuestreo, TIPOS_INSPECCION };

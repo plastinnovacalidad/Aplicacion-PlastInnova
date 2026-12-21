@@ -79,9 +79,10 @@ const PERMISOS_DISPONIBLES = [
   // "gestion" de cada módulo porque cruza varios módulos a la vez.
   { codigo: 'catalogos.gestionar',   descripcion: 'Editar catálogos del sistema (defectos ISO, causales de garantías, áreas, planes de muestreo, causas y medidas de Producción)' },
   // MIGRACIÓN #65 (27/11/2026): tabla única de referencias. Consultarla no
-  // pide permiso; cargar el CSV del ERP (que crea, cambia o inactiva
-  // referencias de toda la app) pide este permiso aparte.
-  { codigo: 'maestro.cargar',        descripcion: 'Cargar el CSV de referencias del ERP en la tabla única de referencias (Gestión → Referencias)' },
+  // pide permiso. MIGRACIÓN #109 (18/12/2026): ya no se carga el CSV del
+  // ERP; las referencias se agregan y editan a mano con este permiso (antes
+  // 'maestro.cargar').
+  { codigo: 'maestro.editar',        descripcion: 'Agregar y editar referencias de la tabla única de referencias (Gestión → Referencias)' },
   // Pestaña "Registro de Cambios" dentro de Gestión: ver la bitácora global
   // de quién creó/editó/eliminó qué en todo el sistema (catálogos, roles,
   // usuarios, garantías, referencias SMD, planos de metrología, planes de
