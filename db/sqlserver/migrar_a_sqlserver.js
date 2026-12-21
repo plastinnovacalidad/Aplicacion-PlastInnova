@@ -62,6 +62,14 @@ const MAX_PARAMS = 2000; // SQL Server acepta hasta 2100 parámetros por instruc
 // Colombia no usa horario de verano: siempre UTC-5.
 const OFFSET_COLOMBIA_MIN = -5 * 60;
 
+// Columnas que SQLite llena en hora UTC SIN la "Z" (datetime('now')), así que
+// leerFecha no las reconoce como UTC. Se pasan a hora de Colombia como las
+// demás (17/12/2026: garantias.fecha_creacion quedaba 5 horas adelante y las
+// garantías nuevas en SQL Server se guardan en hora local).
+const COLUMNAS_UTC_SIN_Z = {
+  garantias: ['fecha_creacion'],
+};
+
 function fechaLocal(y, mo, d, h = 0, mi = 0, s = 0) {
   const dt = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
   // Validar que la fecha exista (por ejemplo, que no sea 31/02)
@@ -105,6 +113,10 @@ function tipoMssql(col) {
     case 'int': return sql.Int;
     case 'tinyint': return sql.TinyInt;
     case 'decimal': return sql.Decimal(col.precision, col.escala);
+    // float/real: columnas creadas por las migraciones de la app (p. ej. #82
+    // Metrología, #90 Tablero de calidad, #58 Muestreos). Agregado 16/12/2026.
+    case 'float': return sql.Float;
+    case 'real': return sql.Real;
     case 'date': return sql.Date;
     case 'datetime2': return sql.DateTime2(col.escalaFecha);
     case 'nvarchar': return col.largo === -1 ? sql.NVarChar(sql.MAX) : sql.NVarChar(col.largo);
@@ -128,6 +140,12 @@ function convertir(valor, col) {
       if (col.tipo === 'tinyint' && n !== 0 && n !== 1) return { error: `"${valor}" debería ser 0 o 1` };
       return { valor: n };
     }
+    case 'float':
+    case 'real': {
+      const n = Number(valor);
+      if (!Number.isFinite(n)) return { error: `"${valor}" no es un número` };
+      return { valor: n };
+    }
     case 'decimal': {
       const n = Number(valor);
       if (!Number.isFinite(n)) return { error: `"${valor}" no es un número` };
@@ -138,6 +156,9 @@ function convertir(valor, col) {
     case 'date':
     case 'datetime2': {
       const f = leerFecha(valor);
+      if (f && col.utcSinZ && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(String(valor).trim())) {
+        return { valor: new Date(f.getTime() + OFFSET_COLOMBIA_MIN * 60000) };
+      }
       if (f) return { valor: f };
       if (col.nulo) return { valor: null, aviso: `fecha ilegible "${valor}" -> quedó vacía` };
       return { error: `fecha ilegible "${valor}" en una columna obligatoria` };
@@ -208,7 +229,9 @@ async function main() {
       trustServerCertificate: String(process.env.MSSQL_TRUST_CERT).toLowerCase() === 'true',
       useUTC: true, // las fechas ya vienen como "hora de pared" de Colombia
     },
-    pool: { max: 2, min: 0 },
+    // Una sola conexión: SET IDENTITY_INSERT es de sesión y así cualquier
+    // limpieza (después de un error) se hace seguro sobre la misma conexión.
+    pool: { max: 1, min: 0 },
     requestTimeout: 300000,
   }).connect();
 
@@ -259,6 +282,11 @@ async function main() {
     });
     if (r.is_identity) d.identidad = true;
   }
+  for (const [t, nombres] of Object.entries(COLUMNAS_UTC_SIN_Z)) {
+    const d = destino.get(t);
+    if (!d) continue;
+    for (const c of d.columnas) if (nombres.includes(c.nombre)) c.utcSinZ = true;
+  }
 
   // Tablas de SQLite
   const tablasLite = (await lite.all(
@@ -291,22 +319,41 @@ async function main() {
       '  Si quieres borrar lo cargado y volver a cargar, ejecuta con:  --vaciar'
     );
   }
-  if (VACIAR && conDatos.length) {
-    console.log(`\nVaciando ${conDatos.length} tabla(s) en SQL Server (hijos primero)...`);
+  // Si ya existen las relaciones (02_relaciones.sql o las migraciones de la
+  // app), se pausan ANTES de vaciar y cargar, para no depender del orden, y se
+  // vuelven a activar al final. Se pausan en TODAS las tablas del esquema, no
+  // solo en las que tiene SQLite: SQL Server puede tener relaciones que SQLite
+  // ya no tiene (16/12/2026: FK_iso_lotes_referencia, después de la #92,
+  // frenaba el vaciado).
+  const tablasEsquema = [...destino.keys()];
+  const nFks = Number((await pool.request().input('esq', sql.NVarChar, ESQUEMA).query(
+    'SELECT COUNT(*) AS n FROM sys.foreign_keys WHERE schema_id = SCHEMA_ID(@esq)')).recordset[0].n);
+  if (nFks > 0) {
+    console.log(`\nPausando ${nFks} relaciones durante el vaciado y la carga...`);
+    for (const t of tablasEsquema) await pool.request().batch(`ALTER TABLE ${tabla(t)} NOCHECK CONSTRAINT ALL;`);
+  }
+
+  if (VACIAR) {
+    console.log(`\nVaciando ${orden.length} tabla(s) en SQL Server (hijos primero)...`);
     for (const t of [...orden].reverse()) {
-      if (conDatos.includes(t)) await pool.request().query(`DELETE FROM ${tabla(t)}`);
+      await pool.request().query(`DELETE FROM ${tabla(t)}`);
+    }
+    // Comprobar que de verdad quedaron vacías (si otro proceso escribió en
+    // medio, se detiene antes de mezclar datos).
+    const conRestos = [];
+    for (const t of orden) {
+      const n = Number((await pool.request().query(`SELECT COUNT_BIG(*) AS n FROM ${tabla(t)}`)).recordset[0].n);
+      if (n > 0) conRestos.push(`${t} (${n})`);
+    }
+    if (conRestos.length) {
+      throw new Error(
+        `Después de vaciar quedaron filas en ${conRestos.length} tabla(s): ${conRestos.slice(0, 6).join(', ')}.\n` +
+        `  Puede haber otro proceso (app, preparar_esquema u otra migración) escribiendo en "${base}". Ciérralo y repite.`
+      );
     }
   }
 
   // --------------------------------------------------------- carga por tabla
-  // Si ya existen las relaciones (02_relaciones.sql), se pausan durante la carga
-  // para no depender del orden, y se vuelven a activar al final.
-  const nFks = Number((await pool.request().input('esq', sql.NVarChar, ESQUEMA).query(
-    'SELECT COUNT(*) AS n FROM sys.foreign_keys WHERE schema_id = SCHEMA_ID(@esq)')).recordset[0].n);
-  if (nFks > 0) {
-    console.log(`\nPausando ${nFks} relaciones durante la carga...`);
-    for (const t of orden) await pool.request().batch(`ALTER TABLE ${tabla(t)} NOCHECK CONSTRAINT ALL;`);
-  }
 
   console.log('\nCargando tablas...\n');
   const resumen = [];
@@ -315,13 +362,21 @@ async function main() {
     const colsLite = (await lite.all(`PRAGMA table_info("${t}")`)).map((c) => c.name);
     const faltanCols = d.columnas.filter((c) => !colsLite.includes(c.nombre)).map((c) => c.nombre);
     const sobranCols = colsLite.filter((c) => !d.columnas.some((x) => x.nombre === c));
-    if (faltanCols.length || sobranCols.length) {
+    // Columnas que solo tiene SQL Server y aceptan vacío (p. ej. url_foto de
+    // elec_fotos_cableado, que SQLite quitó en la #52): se dejan vacías y la
+    // tabla se carga igual. Agregado 16/12/2026.
+    const soloSqlNulas = !sobranCols.length && faltanCols.length > 0 &&
+      d.columnas.filter((c) => faltanCols.includes(c.nombre)).every((c) => c.nulo);
+    if (soloSqlNulas) {
+      reportar(`\n[${t}] columna(s) que solo existen en SQL Server quedaron vacías: ${faltanCols.join(', ')}`);
+    }
+    if (!soloSqlNulas && (faltanCols.length || sobranCols.length)) {
       const msg = `columnas distintas (faltan en SQLite: ${faltanCols.join(', ') || '-'}; faltan en SQL Server: ${sobranCols.join(', ') || '-'})`;
       resumen.push({ t, lite: '?', sql: 0, estado: 'NO CARGADA' });
       reportar(`\n[${t}] NO CARGADA: ${msg}`);
       continue;
     }
-    const cols = d.columnas;
+    const cols = d.columnas.filter((c) => colsLite.includes(c.nombre));
     const filas = await lite.all(`SELECT ${cols.map((c) => `"${c.nombre}"`).join(', ')} FROM "${t}"`);
 
     // 1) Revisar y convertir todo antes de escribir nada
@@ -381,8 +436,12 @@ async function main() {
     // 2) Escribir en lotes dentro de una transacción
     const tx = new sql.Transaction(pool);
     await tx.begin();
+    let identidadActiva = false;
     try {
-      if (d.identidad) await new sql.Request(tx).batch(`SET IDENTITY_INSERT ${tabla(t)} ON;`);
+      if (d.identidad) {
+        await new sql.Request(tx).batch(`SET IDENTITY_INSERT ${tabla(t)} ON;`);
+        identidadActiva = true;
+      }
       const porLote = Math.max(1, Math.min(1000, Math.floor(MAX_PARAMS / cols.length)));
       const listaCols = cols.map((c) => qn(c.nombre)).join(', ');
       for (let i = 0; i < convertidas.length; i += porLote) {
@@ -400,10 +459,19 @@ async function main() {
           process.stdout.write(`\r  … ${t}: ${fmt(Math.min(i + porLote, convertidas.length))} / ${fmt(convertidas.length)}`);
         }
       }
-      if (d.identidad) await new sql.Request(tx).batch(`SET IDENTITY_INSERT ${tabla(t)} OFF;`);
+      if (d.identidad) {
+        await new sql.Request(tx).batch(`SET IDENTITY_INSERT ${tabla(t)} OFF;`);
+        identidadActiva = false;
+      }
       await tx.commit();
     } catch (e) {
       try { await tx.rollback(); } catch (_) { /* ya se deshizo */ }
+      // SET IDENTITY_INSERT no lo deshace el ROLLBACK y queda pegado a la
+      // sesion; si no se apaga, la siguiente tabla con identidad falla con
+      // "IDENTITY_INSERT is already ON for ...".
+      if (identidadActiva) {
+        try { await pool.request().batch(`SET IDENTITY_INSERT ${tabla(t)} OFF;`); } catch (_) { /* conexion descartada */ }
+      }
       resumen.push({ t, lite: filas.length, sql: 0, estado: 'NO CARGADA' });
       reportar(`\n[${t}] NO CARGADA, error de SQL Server: ${e.message}`);
       console.log(`\r  ✗ ${t.padEnd(34)} error de SQL Server (ver reporte)          `);
@@ -421,7 +489,7 @@ async function main() {
   // WhatsApp con áreas viejas) se reactiva solo para los datos nuevos.
   if (nFks > 0) {
     console.log('\nReactivando relaciones...');
-    for (const t of orden) {
+    for (const t of tablasEsquema) {
       try {
         await pool.request().batch(`ALTER TABLE ${tabla(t)} WITH CHECK CHECK CONSTRAINT ALL;`);
       } catch (e) {

@@ -263,16 +263,6 @@ CREATE TABLE [calidad].[iso_referencias] (
     [estado] NVARCHAR(255) NULL CONSTRAINT [DF_iso_referencias_estado] DEFAULT N'Activo',
     CONSTRAINT [PK_iso_referencias] PRIMARY KEY ([nombre])
 );
-CREATE TABLE [calidad].[iso_revisiones] (
-    [id_revision] INT IDENTITY(1,1) NOT NULL,
-    [numero_revision] NVARCHAR(100) NOT NULL,
-    [referencia] NVARCHAR(255) NOT NULL,
-    [cantidad_programada] INT NULL,
-    [maquina] NVARCHAR(255) NULL,
-    [fecha_inicio] DATETIME2(0) NULL CONSTRAINT [DF_iso_revisiones_fecha_inicio] DEFAULT SYSDATETIME(),
-    CONSTRAINT [PK_iso_revisiones] PRIMARY KEY ([id_revision]),
-    CONSTRAINT [UQ_iso_revisiones_numero_revision] UNIQUE ([numero_revision])
-);
 CREATE TABLE [calidad].[iso_lotes] (
     [id_lote] NVARCHAR(100) NOT NULL,
     [referencia] NVARCHAR(100) NOT NULL,
@@ -282,7 +272,6 @@ CREATE TABLE [calidad].[iso_lotes] (
     [fecha_creacion] DATETIME2(0) NULL CONSTRAINT [DF_iso_lotes_fecha_creacion] DEFAULT SYSDATETIME(),
     [estado_final] NVARCHAR(255) NULL CONSTRAINT [DF_iso_lotes_estado_final] DEFAULT N'Pendiente',
     [plan_actual] NVARCHAR(255) NULL CONSTRAINT [DF_iso_lotes_plan_actual] DEFAULT N'Normal',
-    [id_revision] INT NULL,
     [proveedor] NVARCHAR(255) NULL,
     [oc_factura] NVARCHAR(255) NULL,
     [maquina] NVARCHAR(255) NULL,
@@ -522,19 +511,12 @@ CREATE TABLE [calidad].[reportes_destinos] (
 );
 
 /* ---------- Garantías ---------- */
-CREATE TABLE [calidad].[garantias_tipificacion_problemas] (
-    [id] INT IDENTITY(1,1) NOT NULL,
-    [codigo] NVARCHAR(100) NOT NULL,
-    [descripcion] NVARCHAR(MAX) NOT NULL,
-    [estado] NVARCHAR(255) NULL CONSTRAINT [DF_garantias_tipificacion_problemas_estado] DEFAULT N'Activo',
-    CONSTRAINT [PK_garantias_tipificacion_problemas] PRIMARY KEY ([id]),
-    CONSTRAINT [CK_garantias_tipificacion_problemas_estado] CHECK ([estado] IN (N'Activo', N'Inactivo')),
-    CONSTRAINT [UQ_garantias_tipificacion_problemas_codigo] UNIQUE ([codigo])
-);
 CREATE TABLE [calidad].[garantias] (
     [id] INT IDENTITY(1,1) NOT NULL,
     [no_garantia] NVARCHAR(255) NULL,
     [fecha_reporte] DATE NULL,
+    -- FASE 2 (auditoría 17/12/2026): fecha de reporte normalizada AAAA-MM-DD
+    [fecha_reporte_iso] DATE NULL,
     [responsable] NVARCHAR(255) NULL,
     [vendedor_distribuidor] NVARCHAR(255) NULL,
     [memorando] NVARCHAR(MAX) NULL,
@@ -561,6 +543,7 @@ CREATE TABLE [calidad].[garantias] (
     CONSTRAINT [PK_garantias] PRIMARY KEY ([id])
 );
 CREATE UNIQUE INDEX [idx_garantias_origen_app] ON [calidad].[garantias] ([origen_app_id]) WHERE [origen_app_id] IS NOT NULL;
+CREATE INDEX [idx_garantias_fecha_reporte_iso] ON [calidad].[garantias] ([fecha_reporte_iso]);
 CREATE TABLE [calidad].[clientes] (
     [id] INT IDENTITY(1,1) NOT NULL,
     [nit] NVARCHAR(100) NULL,
@@ -569,13 +552,6 @@ CREATE TABLE [calidad].[clientes] (
     [nombre_vendedor] NVARCHAR(255) NULL,
     [ciudad] NVARCHAR(255) NULL,
     CONSTRAINT [PK_clientes] PRIMARY KEY ([id])
-);
-CREATE TABLE [calidad].[referencias_pt] (
-    [id] INT IDENTITY(1,1) NOT NULL,
-    [referencia] NVARCHAR(100) NULL,
-    [linea_base] NVARCHAR(255) NULL,
-    [tipo_circuito] NVARCHAR(255) NULL,
-    CONSTRAINT [PK_referencias_pt] PRIMARY KEY ([id])
 );
 
 /* ---------- Producción sincronizada ---------- */
@@ -702,7 +678,6 @@ CREATE UNIQUE INDEX [UQ_entregas_produccion_fabrica_id_entrega] ON [calidad].[en
     WHERE [id_entrega] IS NOT NULL;
 
 /* ---------- Índices (los mismos que tiene hoy la base SQLite) ---------- */
-CREATE INDEX [idx_ref_pt] ON [calidad].[referencias_pt] ([referencia]);
 CREATE INDEX [idx_iso_muestreo_lote] ON [calidad].[iso_muestreos] ([id_lote]);
 CREATE INDEX [idx_iso_defecto_muestreo] ON [calidad].[iso_defectos_encontrados] ([id_muestreo]);
 CREATE INDEX [idx_iso_muestreos_fecha] ON [calidad].[iso_muestreos] ([fecha_hora]);

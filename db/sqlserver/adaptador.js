@@ -11,6 +11,15 @@
 // Lo que se traduce aquí, en un solo lugar (para no repetirlo en cada módulo):
 //   - Parámetros "?"            -> @p0, @p1, ... (sin tocar los "?" dentro de textos)
 //   - datetime('now','localtime') / date('now', ...) -> SYSDATETIME() / DATEADD(...)
+//     (16/12/2026: con cualquier combinación de 'localtime' y '±N días/horas/
+//     minutos/meses/años', y también con el desplazamiento como parámetro:
+//     date('now', ?) con '-7 days')
+//   - date(columna) -> CAST(columna AS DATE)   (16/12/2026)
+//   - substr(columna, 1, n) -> LEFT(CONVERT(NVARCHAR(30), columna, 120), n)
+//     (sirve para cortar fechas "AAAA-MM": 120 = formato AAAA-MM-DD HH:MI:SS)
+//   - LIMIT n dentro de una subconsulta "(SELECT ... LIMIT n)" -> TOP (n)
+//   - LENGTH(expr)               -> LEN(expr)   (LEN no cuenta espacios finales,
+//     pero se usa para ordenar c�digos ya recortados)
 //   - IFNULL(                    -> ISNULL(
 //   - LIMIT n [OFFSET m] al final -> TOP (n)  u  OFFSET m ROWS FETCH NEXT n ROWS ONLY
 //   - INSERT OR IGNORE           -> INSERT normal; si choca con una llave única no hace nada
@@ -70,8 +79,10 @@ function instanteATextoLocal(d) {
 const RE_ISO_CON_ZONA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 const RE_DIA_MES_ANO = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
 
-// Ajusta un parámetro antes de mandarlo a SQL Server
-function prepararValor(v) {
+// Ajusta un parámetro antes de mandarlo a SQL Server.
+// esFecha: si la columna destino es de fecha (true), no lo es (false) o no se
+// sabe (null/undefined: se hace como siempre).
+function prepararValor(v, esFecha) {
   if (v === undefined) return null;
   if (typeof v === 'bigint') return Number(v);
   if (typeof v === 'boolean') return v ? 1 : 0;
@@ -82,8 +93,9 @@ function prepararValor(v) {
       const d = new Date(v);
       if (!isNaN(d)) return instanteATextoLocal(d);
     }
-    // "31/07/2026" (día/mes/año): SQL Server lo leería como mes/día, se pasa a "2026-07-31"
-    const m = v.match(RE_DIA_MES_ANO);
+    // "31/07/2026" (día/mes/año): SQL Server lo leería como mes/día, se pasa a
+    // "2026-07-31". 19/12/2026: no si va a una columna de texto (ver abajo).
+    const m = esFecha === false ? null : v.match(RE_DIA_MES_ANO);
     if (m) return `${m[3]}-${dos(m[2])}-${dos(m[1])}`;
   }
   return v;
@@ -207,18 +219,69 @@ const RE_SQLITE_PENDIENTE = [
 ];
 const yaAvisadas = new Set();
 
+// date('now', ...) / datetime('now', ...) de SQLite con sus modificadores
+// fijos ('localtime', '-6 days', '+1 month'...). SQL Server ya trabaja en
+// hora de Colombia, así que 'localtime' no cambia nada. Si trae un
+// modificador que no se conoce, se deja igual (y sale el aviso de revisar).
+const UNIDADES_FECHA = { day: 'day', days: 'day', hour: 'hour', hours: 'hour', minute: 'minute', minutes: 'minute',
+  second: 'second', seconds: 'second', month: 'month', months: 'month', year: 'year', years: 'year' };
+function traducirAhora(funcion, modificadoresTxt, original) {
+  let expr = 'SYSDATETIME()';
+  const mods = modificadoresTxt ? modificadoresTxt.split(',').map((m) => m.trim()).filter(Boolean) : [];
+  for (const mod of mods) {
+    const txt = mod.replace(/^'|'$/g, '').trim().toLowerCase();
+    if (txt === 'localtime') continue;
+    const m = txt.match(/^([+-]?\d+)\s+([a-z]+)$/);
+    if (!m || !UNIDADES_FECHA[m[2]]) return original;
+    expr = `DATEADD(${UNIDADES_FECHA[m[2]]}, ${parseInt(m[1], 10)}, ${expr})`;
+  }
+  return funcion.toLowerCase() === 'date' ? `CAST(${expr} AS DATE)` : expr;
+}
+
+// "(SELECT ... LIMIT n)" -> "(SELECT TOP (n) ...)". Se recorre con paréntesis
+// balanceados (sin contar los que van dentro de textos entre comillas).
+function convertirLimitEnSubconsultas(s) {
+  const re = /\(\s*SELECT\b/gi;
+  let m, salida = s, cambio = true, vueltas = 0;
+  while (cambio && vueltas++ < 20) {
+    cambio = false;
+    re.lastIndex = 0;
+    while ((m = re.exec(salida))) {
+      const ini = m.index;
+      let nivel = 0, j = ini, enTexto = false;
+      for (; j < salida.length; j++) {
+        const c = salida[j];
+        if (c === "'") { if (enTexto && salida[j + 1] === "'") { j++; continue; } enTexto = !enTexto; continue; }
+        if (enTexto) continue;
+        if (c === '(') nivel++;
+        else if (c === ')') { nivel--; if (nivel === 0) break; }
+      }
+      if (j >= salida.length) break;
+      const interior = salida.slice(ini + 1, j);
+      const mLim = interior.match(/\s+LIMIT\s+(\d+|@p\d+)\s*$/i);
+      if (!mLim) continue;
+      const sinLimit = interior.slice(0, mLim.index)
+        .replace(/^\s*SELECT\s+(DISTINCT\s+)?/i, (m0, d) => `SELECT ${d || ''}TOP (${mLim[1]}) `);
+      salida = salida.slice(0, ini + 1) + sinLimit + salida.slice(j);
+      cambio = true;
+      break;
+    }
+  }
+  return salida;
+}
+
 function traducir(sqlOriginal) {
   let s = String(sqlOriginal);
 
   // Funciones de fecha de SQLite con textos fijos (se hacen antes de partir, porque llevan comillas)
-  s = s.replace(/\bdatetime\s*\(\s*'now'\s*,\s*'localtime'\s*\)/gi, 'SYSDATETIME()');
-  s = s.replace(/\bdatetime\s*\(\s*'now'\s*\)/gi, 'SYSDATETIME()');
-  s = s.replace(/\bdate\s*\(\s*'now'\s*,\s*'localtime'\s*\)/gi, 'CAST(SYSDATETIME() AS DATE)');
-  s = s.replace(/\bdate\s*\(\s*'now'\s*\)/gi, 'CAST(SYSDATETIME() AS DATE)');
-  s = s.replace(/\bdate\s*\(\s*'now'\s*,\s*'([+-]?\d+)\s+(day|days|month|months|year|years)'\s*\)/gi,
-    (_, n, u) => `CAST(DATEADD(${u.toLowerCase().startsWith('day') ? 'day' : u.toLowerCase().startsWith('month') ? 'month' : 'year'}, ${parseInt(n, 10)}, SYSDATETIME()) AS DATE)`);
-  s = s.replace(/\bdatetime\s*\(\s*'now'\s*,\s*'localtime'\s*,\s*'([+-]?\d+)\s+(day|days|hour|hours|minute|minutes)'\s*\)/gi,
-    (_, n, u) => `DATEADD(${u.toLowerCase().replace(/s$/, '')}, ${parseInt(n, 10)}, SYSDATETIME())`);
+  s = s.replace(/\b(date|datetime)\s*\(\s*'now'\s*((?:,\s*'[^']*'\s*)*)\)/gi,
+    (original, funcion, mods) => traducirAhora(funcion, mods.replace(/^\s*,/, ''), original));
+  // Desplazamiento como parámetro (ej. date('now', ?) con '-7 days'): se
+  // asume en días, que es como lo usa la app.
+  s = s.replace(/\b(date|datetime)\s*\(\s*'now'\s*(?:,\s*'localtime'\s*)?,\s*\?\s*\)/gi, (original, funcion) => {
+    const expr = "DATEADD(day, CAST(REPLACE(REPLACE(REPLACE(?, ' days', ''), ' day', ''), '+', '') AS INT), SYSDATETIME())";
+    return funcion.toLowerCase() === 'date' ? `CAST(${expr} AS DATE)` : expr;
+  });
 
   // INSERT OR IGNORE: se ejecuta como INSERT normal (el choque se maneja en ejecutar)
   let ignorarDuplicados = false;
@@ -231,8 +294,17 @@ function traducir(sqlOriginal) {
   let n = 0;
   s = partir(s).map((p) => {
     if (!p.codigo) return p.t;
-    return p.t.replace(/\?/g, () => `@p${n++}`).replace(/\bIFNULL\s*\(/gi, 'ISNULL(');
+    return p.t.replace(/\?/g, () => `@p${n++}`).replace(/\bIFNULL\s*\(/gi, 'ISNULL(')
+      // LENGTH(expr) -> LEN(expr) (SQLite cuenta caracteres; SQL Server LEN ignora espacios finales)
+      .replace(/\bLENGTH\s*\(/gi, 'LEN(')
+      // date(columna) -> CAST(columna AS DATE)
+      .replace(/\bdate\s*\(\s*([A-Za-z_][\w.]*)\s*\)/gi, 'CAST($1 AS DATE)')
+      // substr(columna, 1, n) -> primeros n caracteres (también de una fecha)
+      .replace(/\bsubstr\s*\(\s*([A-Za-z_][\w.]*)\s*,\s*1\s*,\s*(\d+)\s*\)/gi, 'LEFT(CONVERT(NVARCHAR(30), $1, 120), $2)');
   }).join('');
+
+  // LIMIT dentro de subconsultas
+  s = convertirLimitEnSubconsultas(s);
 
   // Upsert de SQLite (ON CONFLICT) -> MERGE
   s = convertirUpsert(s);
@@ -265,6 +337,110 @@ function traducir(sqlOriginal) {
   return { sql: s, cantidadParametros: n, ignorarDuplicados };
 }
 
+// 19/12/2026 (auditoría SQL Server): "dd/mm/aaaa" solo se convierte a
+// "aaaa-mm-dd" cuando el parámetro va a una columna de FECHA. Antes se
+// convertía siempre y cambiaba textos libres: por ejemplo el lote/fecha de una
+// garantía ("24/06/2022", columna de texto) se guardaba como "2022-06-24" y las
+// búsquedas por ese texto dejaban de coincidir. Se mira a qué columna va cada
+// "?" (INSERT ... VALUES, SET col = ?, WHERE col = ?, IN (...), BETWEEN) y
+// su tipo en SQL Server. Si no se puede saber, se hace como antes (se
+// convierte), para no cambiar lo que ya funcionaba.
+const TIPOS_FECHA = new Set(['date', 'datetime', 'datetime2', 'smalldatetime', 'datetimeoffset']);
+const nombreLimpio = (t) => String(t || '').replace(/[\[\]"]/g, '').split('.').pop().trim().toLowerCase();
+
+// Para cada "?" de la consulta (en orden): { tabla, columna } o null.
+function columnasDeParametros(sqlTexto) {
+  const s = String(sqlTexto);
+  const partes = partir(s);
+  // Texto de código con los textos entre comillas vaciados (mismas posiciones de los "?").
+  const codigo = partes.map((p) => (p.codigo ? p.t : "'" + ' '.repeat(Math.max(0, p.t.length - 2)) + (p.t.length > 1 ? "'" : ''))).join('');
+  const posiciones = [];
+  for (let i = 0; i < codigo.length; i++) if (codigo[i] === '?') posiciones.push(i);
+  const res = posiciones.map(() => null);
+  const mUpd = codigo.match(/^\s*UPDATE\s+([\w.\[\]"]+)/i);
+  const tablaUpdate = mUpd ? nombreLimpio(mUpd[1]) : null;
+  // INSERT [OR IGNORE] INTO tabla (cols) VALUES (...), (...)
+  const mIns = codigo.match(/^\s*INSERT\s+(?:OR\s+\w+\s+)?INTO\s+([\w.\[\]"]+)\s*\(([^)]*)\)\s*VALUES\s*/i);
+  let finValues = 0;
+  if (mIns) {
+    const tabla = nombreLimpio(mIns[1]);
+    const cols = mIns[2].split(',').map(nombreLimpio);
+    let i = mIns[0].length;
+    while (i < codigo.length) {
+      while (i < codigo.length && /[\s,]/.test(codigo[i])) i++;
+      if (codigo[i] !== '(') break;
+      // un grupo "( ... )" de primer nivel
+      let nivel = 0, j = i;
+      for (; j < codigo.length; j++) {
+        if (codigo[j] === '(') nivel++;
+        else if (codigo[j] === ')') { nivel--; if (nivel === 0) break; }
+      }
+      // piezas por comas de primer nivel dentro del grupo
+      let k = i + 1, inicioPieza = k, n = 0, col = 0;
+      for (; k <= j; k++) {
+        const c = codigo[k];
+        if (c === '(') n++;
+        else if (c === ')' && k !== j) n--;
+        if ((c === ',' && n === 0) || k === j) {
+          const pieza = codigo.slice(inicioPieza, k);
+          const preguntas = [];
+          for (let x = inicioPieza; x < k; x++) if (codigo[x] === '?') preguntas.push(x);
+          if (pieza.trim() === '?' && preguntas.length === 1 && cols[col]) {
+            res[posiciones.indexOf(preguntas[0])] = { tabla, columna: cols[col] };
+          }
+          col++; inicioPieza = k + 1;
+        }
+      }
+      i = j + 1; finValues = i;
+    }
+  }
+  // "col = ?", "col LIKE ?", "col IN (?, ?)", "col BETWEEN ? AND ?"
+  posiciones.forEach((pos, idx) => {
+    if (res[idx] || pos < finValues) return;
+    const antes = codigo.slice(Math.max(0, pos - 300), pos);
+    const m = antes.match(/([\w.\[\]"]+)\s*(?:=|<>|!=|<=|>=|<|>|\bNOT\s+LIKE|\bLIKE)\s*$/i)
+      || antes.match(/([\w.\[\]"]+)\s+(?:NOT\s+)?IN\s*\(\s*(?:\?\s*,\s*)*$/i)
+      || antes.match(/([\w.\[\]"]+)\s+(?:NOT\s+)?BETWEEN\s*(?:\?\s+AND\s*)?$/i);
+    if (!m) return;
+    const nombre = m[1].replace(/[\[\]"]/g, '');
+    const partesNombre = nombre.split('.');
+    const columna = partesNombre.pop().toLowerCase();
+    if (!/^[a-z_][\w]*$/.test(columna)) return;
+    const tabla = partesNombre.length ? null : tablaUpdate;   // con alias (g.col) no se sabe la tabla
+    res[idx] = { tabla, columna };
+  });
+  return res;
+}
+
+// true = columna de fecha, false = columna que NO es fecha, null = no se sabe.
+function esColumnaFecha(destino, tipos) {
+  if (!destino || !tipos) return null;
+  const { tabla, columna } = destino;
+  if (tabla && tipos.porTabla.has(tabla) && tipos.porTabla.get(tabla).has(columna)) {
+    return TIPOS_FECHA.has(tipos.porTabla.get(tabla).get(columna));
+  }
+  const conjunto = tipos.porColumna.get(columna);
+  if (!conjunto || !conjunto.size) return null;
+  const todos = [...conjunto];
+  if (todos.every((t) => TIPOS_FECHA.has(t))) return true;
+  if (todos.every((t) => !TIPOS_FECHA.has(t))) return false;
+  return null;
+}
+
+async function cargarTiposColumnas(pool) {
+  const r = await pool.request().query(
+    "SELECT TABLE_NAME AS tabla, COLUMN_NAME AS columna, DATA_TYPE AS tipo FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'calidad'");
+  const porTabla = new Map(), porColumna = new Map();
+  for (const f of r.recordset) {
+    const t = String(f.tabla).toLowerCase(), c = String(f.columna).toLowerCase(), tipo = String(f.tipo).toLowerCase();
+    if (!porTabla.has(t)) porTabla.set(t, new Map());
+    porTabla.get(t).set(c, tipo);
+    if (!porColumna.has(c)) porColumna.set(c, new Set());
+    porColumna.get(c).add(tipo);
+  }
+  return { porTabla, porColumna, cargadoEn: Date.now() };
+}
+
 function aplanarParametros(params) {
   if (params === undefined || params === null) return [];
   if (Array.isArray(params)) return params;
@@ -280,6 +456,29 @@ const ES_DUPLICADO = (e) => [2627, 2601].includes(numeroError(e));
 // ------------------------------------------------------------------ adaptador
 async function crearAdaptador() {
   const pool = await new sql.ConnectionPool(configuracionDesdeEnv()).connect();
+
+  // Tipos de las columnas (para saber cuáles son de fecha). Se recargan si
+  // aparece una columna que no se conocía (las migraciones de arranque crean
+  // columnas nuevas), como mucho una vez por minuto.
+  let tipos = null;
+  async function tiposAlDia(destinos) {
+    const desconocida = destinos.some((d) => d && (!tipos || !tipos.porColumna.has(d.columna)));
+    if (!tipos || (desconocida && Date.now() - tipos.cargadoEn > 60000)) {
+      try { tipos = await cargarTiposColumnas(pool); } catch (e) { /* sin tipos se hace como antes */ }
+    }
+    return tipos;
+  }
+  const destinosCache = new Map();
+  function destinosDe(sqlTexto) {
+    const clave = String(sqlTexto);
+    let d = destinosCache.get(clave);
+    if (!d) {
+      d = columnasDeParametros(clave);
+      if (destinosCache.size > 3000) destinosCache.clear();
+      destinosCache.set(clave, d);
+    }
+    return d;
+  }
 
   // Transacciones (M01). Igual que con SQLite (BEGIN IMMEDIATE) se abre una
   // sola transacción a la vez; las demás esperan su turno.
@@ -306,7 +505,14 @@ async function crearAdaptador() {
 
   async function ejecutar(sqlTexto, params) {
     const { sql: consulta, ignorarDuplicados } = traducir(sqlTexto);
-    const valores = aplanarParametros(params).map(prepararValor);
+    const crudos = aplanarParametros(params);
+    // 19/12/2026: "dd/mm/aaaa" solo se convierte si va a una columna de fecha.
+    let destinos = [];
+    if (crudos.some((v) => typeof v === 'string' && RE_DIA_MES_ANO.test(v))) {
+      destinos = destinosDe(sqlTexto);
+      await tiposAlDia(destinos);
+    }
+    const valores = crudos.map((v, i) => prepararValor(v, esColumnaFecha(destinos[i], tipos)));
     const T = contexto.getStore() || tx;  // transacción a la que pertenece esta consulta (si hay)
     const correr = async () => {
       const req = T ? new sql.Request(T.t) : pool.request();
@@ -421,4 +627,4 @@ async function crearAdaptador() {
   return db;
 }
 
-module.exports = { crearAdaptador, traducir, prepararValor, fechaATexto };
+module.exports = { crearAdaptador, traducir, prepararValor, fechaATexto, columnasDeParametros, esColumnaFecha };

@@ -121,9 +121,6 @@ ALTER TABLE [calidad].[iso_referencias] WITH CHECK
     ADD CONSTRAINT [FK_iso_referencias_tipo_producto] FOREIGN KEY ([tipo_producto])
     REFERENCES [calidad].[iso_planes_muestreo] ([producto]);
 ALTER TABLE [calidad].[iso_lotes] WITH CHECK
-    ADD CONSTRAINT [FK_iso_lotes_id_revision] FOREIGN KEY ([id_revision])
-    REFERENCES [calidad].[iso_revisiones] ([id_revision]);
-ALTER TABLE [calidad].[iso_lotes] WITH CHECK
     ADD CONSTRAINT [FK_iso_lotes_referencia] FOREIGN KEY ([referencia])
     REFERENCES [calidad].[iso_referencias] ([nombre]);
 ALTER TABLE [calidad].[iso_muestreos] WITH CHECK
@@ -233,7 +230,7 @@ ALTER TABLE [calidad].[reportes_destinos] WITH CHECK
 /* ---------- Garantías ---------- */
 ALTER TABLE [calidad].[garantias] WITH CHECK
     ADD CONSTRAINT [FK_garantias_problema_id] FOREIGN KEY ([problema_id])
-    REFERENCES [calidad].[garantias_tipificacion_problemas] ([id]);
+    REFERENCES [calidad].[iso_tipificacion_defectos] ([id]);
 
 /* ---------- Bot de WhatsApp ---------- */
 ALTER TABLE [calidad].[whatsapp_numero_permisos] WITH CHECK
