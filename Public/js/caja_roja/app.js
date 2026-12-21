@@ -30,6 +30,7 @@ let usuarioActual = null;
   const K_PENDIENTES = 'cajaRoja.pendientes';
   const K_RECIENTES = 'cajaRoja.recientes';
   const K_AREA = 'cajaRoja.area';
+  const K_AREAS = 'cajaRoja.areas';
   const K_USUARIO = 'cajaRoja.usuario';
 
   // 30/11/2026: las referencias vienen de la tabla única (todo el ERP), así
@@ -49,8 +50,10 @@ let usuarioActual = null;
   const VOLTAJES = ['24', '12', 'MUL', 'MULTI'];
   const SIN_VOLTAJE = 'Sin voltaje';
   const SIN_COLOR = 'Sin color';
-  // AH, RS y PC están pendientes de confirmar: se muestran solo con su código.
-  const COLORES = { AM: 'Amarillo', RO: 'Rojo', AZ: 'Azul', BL: 'Blanco', VE: 'Verde', MO: 'Morado', HU: 'Humo', CR: 'Cristal' };
+  // 16/12/2026 (Julio): AH = Azul hielo, RS = Rosado y PC = Pasta color (los
+  // tres colores unidos: amarillo, rojo y cristal).
+  const COLORES = { AM: 'Amarillo', RO: 'Rojo', AZ: 'Azul', BL: 'Blanco', VE: 'Verde', MO: 'Morado', HU: 'Humo', CR: 'Cristal',
+    AH: 'Azul hielo', RS: 'Rosado', PC: 'Pasta color' };
   const MAX_LISTA = 200;
   // 27/11/2026 (pedido por Julio): más de esta cantidad en un solo registro
   // pide confirmación. El 26/11 entraron dos registros de 2.311 y 2.008
@@ -68,6 +71,7 @@ let usuarioActual = null;
   let sesionVencida = false;
   let enviando = false;
   let registrosServidor = [];
+  let areas = { activas: [], todas: [] }; // catálogo iso_areas + históricas usadas
   let saliendo = false;    // true cuando la salida es a propósito (Cerrar Sesión)
 
   const $ = (id) => document.getElementById(id);
@@ -170,6 +174,53 @@ let usuarioActual = null;
     descTipo = new Map();
     for (const it of items) if (!descTipo.has(it.tipo)) descTipo.set(it.tipo, it.desc || '');
     $('crMaestroVacio').style.display = items.length ? 'none' : 'block';
+  }
+
+  // ------------------------------------------------------------- áreas
+  // Cargar muestra las áreas activas del catálogo (iso_areas). Consultar,
+  // Reporte y Editar muestran además las áreas históricas ya usadas en Caja
+  // roja para poder encontrar y corregir registros viejos. La tablet guarda
+  // la lista para poder seguir registrando sin señal.
+  function leerAreasCache() {
+    const c = leer(K_AREAS, null);
+    if (c && Array.isArray(c.activas) && Array.isArray(c.todas)) return c;
+    return null;
+  }
+
+  function ponerOpciones(id, lista, primera) {
+    const sel = $(id);
+    const actual = sel.value;
+    sel.innerHTML = (primera ? `<option value="">${esc(primera)}</option>` : '')
+      + lista.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('');
+    if (actual && lista.includes(actual)) sel.value = actual;
+    else if (primera) sel.value = '';
+  }
+
+  function aplicarAreas() {
+    ponerOpciones('crArea', areas.activas, 'Selecciona…');
+    // Al abrir (o si el catálogo se actualiza antes de elegir), recupera el
+    // área que esta tablet dejó seleccionada, siempre que siga activa.
+    const selArea = $('crArea');
+    if (!selArea.value) {
+      const guardada = leer(K_AREA, '');
+      if (guardada && areas.activas.includes(guardada)) selArea.value = guardada;
+    }
+    ponerOpciones('crFiltroArea', areas.todas, 'Todas');
+    ponerOpciones('crRepArea', areas.todas, 'Todas');
+    ponerOpciones('crEdArea', areas.todas, '');
+  }
+
+  async function actualizarAreas() {
+    try {
+      const { res, data } = await api('/api/caja-roja/areas');
+      if (res.status === 401) { marcarSesionVencida(); return; }
+      if (!res.ok || !data || !Array.isArray(data.activas) || !Array.isArray(data.todas)) return;
+      areas = { activas: data.activas, todas: data.todas };
+      guardar(K_AREAS, areas);
+      aplicarAreas();
+    } catch (e) {
+      // Sin conexión: se usan las áreas que ya tenga guardadas la tablet.
+    }
   }
 
   // ----------------------------------------------------------- maestro
@@ -616,7 +667,13 @@ let usuarioActual = null;
     $('crEdInfo').textContent = `Registrado por ${r.usuario_nombre || '—'} el ${fechaCorta(r.fecha)}${r.hora_registro ? ' a las ' + r.hora_registro.slice(0, 5) : ''}`
       + (r.editado_en ? ` · ${textoEditado(r)}` : '');
     $('crEdFecha').value = r.fecha;
-    $('crEdArea').value = r.area;
+    const areaEd = $('crEdArea');
+    if (![...areaEd.options].some(o => o.value === r.area)) {
+      const op = document.createElement('option');
+      op.value = r.area; op.textContent = r.area;
+      areaEd.appendChild(op);
+    }
+    areaEd.value = r.area;
     elegirRefEdicion({ ref: r.referencia, id: r.f120_id, desc: r.descripcion });
     $('crEdCantidad').value = r.cantidad;
     $('crEdLote').value = r.lote || '';
@@ -717,7 +774,6 @@ let usuarioActual = null;
   // (/api/caja-roja/resumen); sin conexión el reporte no se puede armar.
   const DIAS_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  const FABRICAS = ['Fábrica 1', 'Fábrica 2', 'Fábrica 3', 'Fábrica 4'];
   const TOP_INICIAL = 15;
   let repLunes = null;
   let repDatos = null;
@@ -777,7 +833,7 @@ let usuarioActual = null;
     $('crSemSiguiente').disabled = esActual;
     $('crSemActual').style.display = esActual ? 'none' : '';
     const ahora = new Date();
-    $('crRepImpresionSub').textContent = `Semana ${semanaIso(repLunes)} · ${textoRango(repLunes, fin)} · ${$('crRepArea').value || 'Todas las fábricas'} · Generado el ${fechaCorta(textoDia(ahora))} ${horaActual().slice(0, 5)}${usuarioActual ? ' por ' + usuarioActual.nombre : ''}`;
+    $('crRepImpresionSub').textContent = `Semana ${semanaIso(repLunes)} · ${textoRango(repLunes, fin)} · ${$('crRepArea').value || 'Todas las áreas'} · Generado el ${fechaCorta(textoDia(ahora))} ${horaActual().slice(0, 5)}${usuarioActual ? ' por ' + usuarioActual.nombre : ''}`;
   }
 
   async function cargarReporte() {
@@ -910,12 +966,34 @@ let usuarioActual = null;
     }).join('');
   }
 
-  function pintarGraficaFabricas() {
+  // ?reas del reporte: si hay una elegida, solo esa; si no, las que tienen
+  // registros esta semana o la anterior (el cat?logo tiene muchas m?s ?reas
+  // que las que se usan en una semana y no conviene llenar la gr?fica de ceros).
+  function areasDelReporte() {
     const area = $('crRepArea').value;
-    const lista = (area ? [area] : FABRICAS).map(f => {
+    if (area) return [area];
+    const nombres = new Set();
+    for (const f of (repDatos.porArea || [])) nombres.add(f.area);
+    for (const f of ((repDatos.anterior && repDatos.anterior.porArea) || [])) nombres.add(f.area);
+    const orden = areas.todas || [];
+    return [...nombres].sort((a, b) => {
+      const ia = orden.indexOf(a), ib = orden.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b, 'es');
+    });
+  }
+
+  function pintarGraficaFabricas() {
+    const lista = areasDelReporte().map(f => {
       const fila = repDatos.porArea.find(r => r.area === f);
       return { area: f, piezas: fila ? fila.piezas : 0, registros: fila ? fila.registros : 0 };
     });
+    if (!lista.length) {
+      $('crGrafFabricas').innerHTML = '<div class="cr-lista-vacia">No hay registros por ?rea en esta semana ni la anterior.</div>';
+      return;
+    }
     const max = Math.max(1, ...lista.map(f => f.piezas));
     const total = repDatos.totales.piezas;
     const antArea = {};
@@ -962,11 +1040,15 @@ let usuarioActual = null;
   }
 
   function pintarMatriz() {
-    const area = $('crRepArea').value;
-    const columnas = area ? [area] : FABRICAS;
+    const columnas = areasDelReporte();
+    if (!columnas.length) {
+      $('crRepMatrizCabeza').innerHTML = '';
+      $('crRepMatrizCuerpo').innerHTML = '<tr><td class="cr-cargando">No hay registros por ?rea en esta semana ni la anterior.</td></tr>';
+      return;
+    }
     const mapa = {};
     for (const r of repDatos.porFechaArea) mapa[r.fecha + '|' + r.area] = r.piezas;
-    $('crRepMatrizCabeza').innerHTML = `<tr><th>Día</th>${columnas.map(c => `<th class="num">${esc(c)}</th>`).join('')}${columnas.length > 1 ? '<th class="num">Total</th>' : ''}</tr>`;
+    $('crRepMatrizCabeza').innerHTML = `<tr><th>Día</th>${columnas.map(c => `<th class="num" title="${esc(c)}">${esc(c).replace(/\//g, '/<wbr>')}</th>`).join('')}${columnas.length > 1 ? '<th class="num">Total</th>' : ''}</tr>`;
     const totCol = columnas.map(() => 0);
     // 27/11/2026: cada celda se colorea según cuántas piezas tiene (más
     // oscuro = más piezas), para ver de un vistazo dónde se concentró.
@@ -1134,7 +1216,7 @@ let usuarioActual = null;
     $('crBtnResumenPdf').addEventListener('click', compartirResumenPdf);
     $('crRepVerTodas').addEventListener('click', () => { repVerTodas = !repVerTodas; pintarTopReferencias(); });
 
-    window.addEventListener('online', () => { marcarConexion(true); enviarPendientes(); actualizarMaestro(); });
+    window.addEventListener('online', () => { marcarConexion(true); enviarPendientes(); actualizarMaestro(); actualizarAreas(); });
     window.addEventListener('offline', () => marcarConexion(false));
     // Sin red y sin copia guardada de la página, recargar o salir deja la
     // tablet sin poder volver a abrir Caja roja hasta que vuelva la señal:
@@ -1159,8 +1241,9 @@ let usuarioActual = null;
     $('crFecha').value = hoy();
     $('crDesde').value = hoy();
     $('crHasta').value = hoy();
-    const area = leer(K_AREA, '');
-    if (area) $('crArea').value = area;
+    const cacheAreas = leerAreasCache();
+    if (cacheAreas) areas = cacheAreas;
+    aplicarAreas();
 
     const puedeRegistrar = tienePermiso('caja_roja.registrar');
     $('crTabCargar').style.display = puedeRegistrar ? '' : 'none';
@@ -1197,6 +1280,7 @@ let usuarioActual = null;
     buscar();
     marcarConexion(enLinea);
     cambiarPestana(puedeRegistrar ? 'cargar' : 'consultar');
+    actualizarAreas();
     actualizarMaestro();
     enviarPendientes();
     if (puedeRegistrar) $('crBuscar').focus();

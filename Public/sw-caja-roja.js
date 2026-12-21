@@ -19,7 +19,7 @@
 // sumarlo a ARCHIVOS y subir VERSION (caja-roja-v2, v3...).
 // ========================================================================
 
-const VERSION = 'caja-roja-v1';
+const VERSION = 'caja-roja-v2';
 const ESPERA_RED_MS = 4000;
 
 const ARCHIVOS = [

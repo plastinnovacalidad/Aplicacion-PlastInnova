@@ -110,8 +110,11 @@ function variacion(actual, anterior) {
 function agrupar(registros) {
   const porArea = new Map();
   for (const r of registros) {
-    if (!porArea.has(r.area)) porArea.set(r.area, { area: r.area, piezas: 0, registros: 0, refs: new Map(), dias: new Map(), lotes: new Set() });
-    const a = porArea.get(r.area);
+    // 18/12/2026: se agrupa por el área del catálogo (area_catalogo, ver
+    // data/cajaRoja.js); si no viene, por el texto guardado.
+    const nombreArea = r.area_catalogo || r.area;
+    if (!porArea.has(nombreArea)) porArea.set(nombreArea, { area: nombreArea, piezas: 0, registros: 0, refs: new Map(), dias: new Map(), lotes: new Set() });
+    const a = porArea.get(nombreArea);
     const cant = Number(r.cantidad) || 0;
     a.piezas += cant; a.registros++;
     if (r.lote) a.lotes.add(r.lote);
@@ -247,25 +250,34 @@ function dibujarResumenCajaRoja(doc, datos) {
   y = dibujarTendencia(doc, y, datos.tendencia, datos.promedioAnterior, continuacion);
 
   y = pdf.saltoPaginaSiNecesario(doc, y, 150, continuacion);
-  y = pdf.dibujarTituloSeccion(doc, y, 'Resumen por fábrica');
   const colsFab = [
-    { label: 'Fábrica', ancho: 90 },
-    { label: 'Piezas', ancho: 55, align: 'right' },
+    { label: 'Área', ancho: 160 },
+    { label: 'Piezas', ancho: 48, align: 'right' },
     { label: 'Sem. pasada', ancho: 65, align: 'right' },
-    { label: 'Variación', ancho: 85, align: 'right' },
-    { label: '% del total', ancho: 60, align: 'right' },
-    { label: 'Registros', ancho: 60, align: 'right' },
-    { label: 'Días con registros', ancho: ancho - 415, align: 'right' },
+    { label: 'Variación', ancho: 70, align: 'right' },
+    { label: '% del total', ancho: 55, align: 'right' },
+    { label: 'Registros', ancho: 55, align: 'right' },
+    { label: 'Días', ancho: ancho - 453, align: 'right' },
   ];
+  const continuarAreas = (d2) => {
+    let y2 = dibujarEncabezado(d2, `${titulo} (continuación)`);
+    y2 = pdf.dibujarTituloSeccion(d2, y2, 'Resumen por área');
+    return pdf.dibujarTablaEncabezado(d2, y2, colsFab);
+  };
+  y = pdf.dibujarTituloSeccion(doc, y, 'Resumen por área');
   y = pdf.dibujarTablaEncabezado(doc, y, colsFab);
   areas.forEach((nombre, i) => {
+    // El catálogo tiene muchas áreas: la tabla continúa en otra página si no cabe.
+    y = pdf.saltoPaginaSiNecesario(doc, y, 22, continuarAreas);
     const a = porArea.get(nombre);
     const pa = porAreaAnt.get(nombre);
     const antA = pa ? pa.piezas : 0;
+    const nombreCelda = recortar(doc, nombre, colsFab[0].ancho - 10);
     y = pdf.dibujarTablaFila(doc, y, colsFab, a
-      ? [nombre, num(a.piezas), num(antA), variacion(a.piezas, antA), pct(a.piezas, totPiezas), num(a.registros), `${a.dias.size} de 7`]
-      : [nombre, '0', num(antA), variacion(0, antA), '0 %', '0', 'Sin registros'], i);
+      ? [nombreCelda, num(a.piezas), num(antA), variacion(a.piezas, antA), pct(a.piezas, totPiezas), num(a.registros), `${a.dias.size} de 7`]
+      : [nombreCelda, '0', num(antA), variacion(0, antA), '0 %', '0', 'Sin registros'], i);
   });
+  y = pdf.saltoPaginaSiNecesario(doc, y, 22, continuarAreas);
   y = pdf.dibujarTablaFila(doc, y, colsFab, ['Total', num(totPiezas), num(totAnt), variacion(totPiezas, totAnt), totPiezas ? '100 %' : '0 %', num(registros.length), ''], 1);
   doc.font('Helvetica').fontSize(8).fillColor(COLORES.gris).text(notaAnterior, MARGEN, y + 6);
   y += 26;
@@ -275,39 +287,53 @@ function dibujarResumenCajaRoja(doc, datos) {
     return;
   }
 
-  // Top 10 general (todas las fábricas), para ver de un vistazo lo que más salió.
+  // Top 10 general (todas las áreas), para ver de un vistazo lo que más salió.
   const refsTot = new Map();
   for (const r of registros) {
     if (!refsTot.has(r.referencia)) refsTot.set(r.referencia, { referencia: r.referencia, descripcion: r.descripcion || '', piezas: 0, areas: new Set() });
     const x = refsTot.get(r.referencia);
-    x.piezas += Number(r.cantidad) || 0; x.areas.add(r.area);
+    x.piezas += Number(r.cantidad) || 0; x.areas.add(r.area_catalogo || r.area);
   }
   const topGeneral = [...refsTot.values()].sort((a, b) => b.piezas - a.piezas || a.referencia.localeCompare(b.referencia)).slice(0, TOP);
   y = pdf.saltoPaginaSiNecesario(doc, y, 90, (d2) => dibujarEncabezado(d2, `${titulo} (continuación)`));
-  y = pdf.dibujarTituloSeccion(doc, y, `${topGeneral.length === 1 ? 'Referencia' : `Top ${topGeneral.length} referencias`} de la semana (todas las fábricas)`);
+  y = pdf.dibujarTituloSeccion(doc, y, `${topGeneral.length === 1 ? 'Referencia' : `Top ${topGeneral.length} referencias`} de la semana (todas las áreas)`);
   // 27/11/2026: "% acum." (Pareto) para ver cuántas referencias explican la mayoría de las piezas.
   const colsTopG = [
-    { label: '#', ancho: 24 },
-    { label: 'Referencia', ancho: 110 },
-    { label: 'Descripción', ancho: ancho - 24 - 110 - 50 - 60 - 80 - 45 - 50 },
-    { label: 'Piezas', ancho: 50, align: 'right' },
-    { label: 'Sem. pasada', ancho: 60, align: 'right' },
-    { label: 'Variación', ancho: 80, align: 'right' },
-    { label: '% acum.', ancho: 45, align: 'right' },
-    { label: 'Fábricas', ancho: 50 },
+    { label: '#', ancho: 22 },
+    { label: 'Referencia', ancho: 100 },
+    { label: 'Descripción', ancho: ancho - 22 - 100 - 45 - 62 - 62 - 44 - 85 },
+    { label: 'Piezas', ancho: 45, align: 'right' },
+    { label: 'Sem. pasada', ancho: 62, align: 'right' },
+    { label: 'Variación', ancho: 62, align: 'right' },
+    { label: '% acum.', ancho: 44, align: 'right' },
+    { label: 'Áreas', ancho: 85 },
   ];
   let acumulado = 0;
   y = pdf.dibujarTablaEncabezado(doc, y, colsTopG);
   topGeneral.forEach((r, i) => {
     y = pdf.saltoPaginaSiNecesario(doc, y, 20, (d2) => pdf.dibujarTablaEncabezado(d2, dibujarEncabezado(d2, `${titulo} (continuación)`), colsTopG));
     doc.font('Helvetica').fontSize(8.5);
-    const fabricas = [...r.areas].map(a => a.replace('Fábrica ', 'F')).sort().join(', ');
+    // Los nombres largos del catálogo se abrevian para que quepan en la
+    // columna (Fabrica 1 (Stops/Aros) → F1, Almacén 3 (...) → Alm 3,
+    // Inyección 2 → Iny 2); si aun así no caben varias áreas juntas, se
+    // recortan con puntos suspensivos.
+    const abrev = (n) => {
+      const f = /^F[aá]brica\s+(\d+)/i.exec(n);
+      if (f) return `F${f[1]}`;
+      const a = /^Almac[eé]n\s+(\d+)/i.exec(n);
+      if (a) return `Alm ${a[1]}`;
+      const i = /^Inyecci[oó]n\s+(\d+)/i.exec(n);
+      if (i) return `Iny ${i[1]}`;
+      return n;
+    };
+    const areasTexto = [...r.areas].map(abrev).sort((p, q) => p.localeCompare(q, 'es')).join(', ');
+    const areasCelda = recortar(doc, areasTexto, colsTopG[7].ancho - 10);
     const antR = refsAntTot.get(r.referencia) || 0;
     acumulado += r.piezas;
-    y = pdf.dibujarTablaFila(doc, y, colsTopG, [i + 1, recortar(doc, r.referencia, colsTopG[1].ancho - 10), recortar(doc, r.descripcion, colsTopG[2].ancho - 10), num(r.piezas), num(antR), variacion(r.piezas, antR), pct(acumulado, totPiezas), fabricas], i);
+    y = pdf.dibujarTablaFila(doc, y, colsTopG, [i + 1, recortar(doc, r.referencia, colsTopG[1].ancho - 10), recortar(doc, r.descripcion, colsTopG[2].ancho - 10), num(r.piezas), num(antR), variacion(r.piezas, antR), pct(acumulado, totPiezas), areasCelda], i);
   });
 
-  // ------------------------------------------- una página por fábrica
+  // ------------------------------------------- una página por área
   for (const nombre of areas) {
     const a = porArea.get(nombre);
     if (!a) continue;
@@ -345,7 +371,7 @@ function dibujarResumenCajaRoja(doc, datos) {
     });
     y += 18;
 
-    // Top 10 referencias de la fábrica
+    // Top 10 referencias del área
     const top = [...a.refs.values()].sort((p, q) => q.piezas - p.piezas || p.referencia.localeCompare(q.referencia)).slice(0, TOP);
     y = pdf.saltoPaginaSiNecesario(doc, y, 80, (d2) => dibujarEncabezado(d2, `${titulo} · ${nombre} (continuación)`));
     y = pdf.dibujarTituloSeccion(doc, y, `${top.length === 1 ? 'Referencia que fue' : `Top ${top.length} referencias que más fueron`} a caja roja${a.refs.size > TOP ? ` (de ${a.refs.size})` : ''}`);
@@ -369,7 +395,7 @@ function dibujarResumenCajaRoja(doc, datos) {
       const resto = [...a.refs.values()].sort((p, q) => q.piezas - p.piezas).slice(TOP);
       const piezasResto = resto.reduce((s, r) => s + r.piezas, 0);
       doc.font('Helvetica').fontSize(8.5).fillColor(COLORES.gris)
-        .text(`Las otras ${resto.length} referencias suman ${num(piezasResto)} piezas (${pct(piezasResto, a.piezas)} de la fábrica).`, MARGEN, y + 8);
+        .text(`Las otras ${resto.length} referencias suman ${num(piezasResto)} piezas (${pct(piezasResto, a.piezas)} del área).`, MARGEN, y + 8);
       y += 14;
     }
     doc.font('Helvetica').fontSize(8).fillColor(COLORES.gris).text(notaAnterior, MARGEN, y + 8);

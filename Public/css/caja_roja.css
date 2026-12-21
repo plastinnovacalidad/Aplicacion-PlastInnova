@@ -55,6 +55,7 @@ body { font-family: var(--cr-ui); background: var(--cr-fondo); color: var(--cr-t
   text-transform: none; letter-spacing: 0;
   min-height: 46px; padding: 8px 12px; border: 1px solid #C6CCD8; border-radius: 10px; background: #fff; outline: none;
 }
+.cr-campo select { width: 100%; min-width: 0; }
 .cr-campo input:focus, .cr-campo select:focus { border-color: var(--cr-azul); box-shadow: 0 0 0 3px rgba(44,67,162,.25); }
 .cr-campo-fijo strong { font-size: 16px; font-weight: 600; color: var(--cr-titulo); text-transform: none; letter-spacing: 0; min-height: 46px; display: flex; align-items: center; }
 
@@ -224,7 +225,7 @@ body { font-family: var(--cr-ui); background: var(--cr-fondo); color: var(--cr-t
 }
 .cr-kpi-label { font-size: 12px; font-weight: 600; color: var(--cr-muted); text-transform: uppercase; letter-spacing: .03em; }
 .cr-kpi-valor { font-family: var(--cr-dato); font-size: 34px; font-weight: 700; color: var(--cr-titulo); line-height: 1.1; }
-.cr-kpi-texto { font-family: var(--cr-ui); font-size: 24px; }
+.cr-kpi-texto { font-family: var(--cr-ui); font-size: 21px; line-height: 1.15; overflow-wrap: anywhere; text-wrap: balance; }
 .cr-kpi-sub { font-size: 13px; color: var(--cr-muted); overflow: hidden; text-overflow: ellipsis; }
 .cr-kpi-sub i { font-size: 11px; margin-right: 2px; }
 
@@ -247,10 +248,10 @@ body { font-family: var(--cr-ui); background: var(--cr-fondo); color: var(--cr-t
 .cr-bv:hover .cr-bv-barra { background: #233685; }
 .cr-bv-dia { font-size: 12px; color: var(--cr-muted); white-space: nowrap; }
 
-/* Barras horizontales (por fábrica) */
+/* Barras horizontales (por área) */
 .cr-barras-h { display: flex; flex-direction: column; gap: 14px; }
 .cr-bh { display: grid; grid-template-columns: 82px minmax(0, 1fr) 92px; align-items: center; gap: 10px; }
-.cr-bh-nombre { font-size: 14px; font-weight: 500; color: var(--cr-texto); white-space: nowrap; }
+.cr-bh-nombre { font-size: 13px; font-weight: 500; color: var(--cr-texto); line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
 .cr-bh-pista { height: 22px; background: #F7F8FA; border-radius: 4px; overflow: hidden; }
 .cr-bh-barra { height: 100%; background: var(--cr-azul); border-radius: 0 4px 4px 0; }
 .cr-bh:hover .cr-bh-barra { background: #233685; }
@@ -309,10 +310,15 @@ body { font-family: var(--cr-ui); background: var(--cr-fondo); color: var(--cr-t
 .cr-tag-mejora { background: var(--cr-ok-suave); color: #00742F; }
 .cr-tag-dato { background: var(--cr-azul-suave); color: var(--cr-azul); }
 
-.cr-bh { grid-template-columns: 82px minmax(0, 1fr) 72px 84px; }
+.cr-bh { grid-template-columns: clamp(104px, 32%, 160px) minmax(0, 1fr) 72px 84px; }
 .cr-bh-var { text-align: right; }
 .cr-tabla td.cr-calor { color: var(--cr-titulo); font-weight: 600; }
 .cr-tabla td.cr-calor.fuerte { color: #fff; }
+/* La matriz por día y área puede tener nombres largos del catálogo: se
+   parten en varias líneas en vez de forzar desbordes. */
+.cr-tabla-matriz { table-layout: fixed; }
+.cr-tabla-matriz th:first-child, .cr-tabla-matriz td:first-child { width: 124px; }
+.cr-tabla.cr-tabla-matriz th { white-space: normal; overflow-wrap: break-word; line-height: 1.2; vertical-align: bottom; }
 
 /* Con las columnas de comparación (27/11/2026), en tablet (horizontal y
    vertical) se ocultan Registros y Lotes del top de referencias para que
@@ -320,10 +326,14 @@ body { font-family: var(--cr-ui); background: var(--cr-fondo); color: var(--cr-t
 @media (max-width: 1100px) {
   .cr-tabla-top th:nth-child(9), .cr-tabla-top td:nth-child(9),
   .cr-tabla-top th:nth-child(10), .cr-tabla-top td:nth-child(10) { display: none; }
+  /* Nombres de área largos del catálogo: en 4 columnas el texto de la KPI
+     se reduce un poco y las tarjetas del reporte van una debajo de la otra
+     para que las barras y los nombres tengan espacio. */
+  .cr-kpi-texto { font-size: 18px; }
+  .cr-rep-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 900px) {
   .cr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cr-rep-grid { grid-template-columns: 1fr; }
   /* Tablet vertical: sin la columna Descripción la tabla cabe sin desplazarse. */
   .cr-tabla-top th:nth-child(3), .cr-tabla-top td:nth-child(3) { display: none; }
   .cr-tabla-top .cr-col-barra { min-width: 120px; }
@@ -335,7 +345,7 @@ body { font-family: var(--cr-ui); background: var(--cr-fondo); color: var(--cr-t
   .cr-kpis { grid-template-columns: 1fr; }
   .cr-tend-area, .cr-tend-eje { gap: 3px; }
   .cr-tend-valor { font-size: 10px; }
-  .cr-bh { grid-template-columns: 70px minmax(0, 1fr) 64px 76px; gap: 6px; }
+  .cr-bh { grid-template-columns: 104px minmax(0, 1fr) 58px 70px; gap: 6px; }
   .cr-barras-v { gap: 4px; }
   .cr-bv-dia { font-size: 11px; }
 }
@@ -374,7 +384,9 @@ body { font-family: var(--cr-ui); background: var(--cr-fondo); color: var(--cr-t
   .cr-kpi { padding: 10px 12px; }
   .cr-kpi-valor { font-size: 24px; }
   .cr-kpi-texto { font-size: 17px; }
-  .cr-rep-grid { grid-template-columns: 1.4fr 1fr; }
+  /* Con áreas de nombre largo, las dos tarjetas van una debajo de la otra
+     para que la gráfica y los nombres quepan sin desbordarse en la hoja. */
+  .cr-rep-grid { grid-template-columns: 1fr; }
   .cr-barras-v { height: 170px; }
   .cr-tend-area { height: 140px; }
   /* Tendencia y "qué cambió" una debajo de la otra: lado a lado no cabían

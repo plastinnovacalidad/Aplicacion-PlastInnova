@@ -37,9 +37,16 @@ router.post('/caja-roja/maestro', validarToken, (req, res) => {
   res.status(410).json({ error: 'Las referencias ahora se cargan en Gestión → Referencias (tabla única).' });
 });
 
+// Áreas para la tablet (catálogo activo + históricas de Caja roja). Mismo
+// permiso de acceso al módulo que el maestro; la tablet las guarda para
+// poder seguir registrando sin conexión con las últimas áreas descargadas.
+router.get('/caja-roja/areas', validarToken, puedeEntrar, asyncHandler(async (req, res) => {
+  res.json(await cajaRoja.obtenerAreasCajaRoja());
+}));
+
 // Valida y normaliza un registro que manda la tablet. Devuelve el registro
 // listo para guardar o { error }.
-function prepararRegistro(r, usuario, mapaMaestro) {
+function prepararRegistro(r, usuario, mapaMaestro, areasValidas) {
   if (!r || typeof r !== 'object') return { error: 'Registro vacío' };
   const uid = String(r.uid || '');
   if (!/^[A-Za-z0-9-]{8,64}$/.test(uid)) return { error: 'Identificador inválido' };
@@ -47,8 +54,8 @@ function prepararRegistro(r, usuario, mapaMaestro) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { error: 'Fecha inválida' };
   const hora = String(r.hora_registro || '');
   if (hora && !/^\d{2}:\d{2}(:\d{2})?$/.test(hora)) return { error: 'Hora inválida' };
-  const area = String(r.area || '');
-  if (!cajaRoja.AREAS_CAJA_ROJA.includes(area)) return { error: 'Área inválida' };
+  const area = String(r.area || '').trim();
+  if (!areasValidas.has(area)) return { error: 'Área inválida' };
   const referencia = String(r.referencia || '').trim().toUpperCase();
   if (!referencia || referencia.length > 100) return { error: 'Referencia inválida' };
   const lote = String(r.lote || '').trim().toUpperCase();
@@ -90,10 +97,11 @@ router.post('/caja-roja/registros', validarToken, requerirPermiso('caja_roja.reg
     return res.status(400).json({ error: `Máximo ${MAX_REGISTROS_POR_ENVIO} registros por envío` });
   }
   const mapaMaestro = (await cajaRoja.leerMaestroCentral()).porClave;
+  const areasValidas = new Set(await cajaRoja.listarAreasValidas());
   const resultados = [];
   const guardados = [];
   for (const r of lista) {
-    const { registro, error } = prepararRegistro(r, req.usuario, mapaMaestro);
+    const { registro, error } = prepararRegistro(r, req.usuario, mapaMaestro, areasValidas);
     if (error) { resultados.push({ uid: r && r.uid, estado: 'rechazado', error }); continue; }
     const nuevo = await cajaRoja.insertarRegistro(registro);
     resultados.push({ uid: registro.uid, estado: nuevo ? 'guardado' : 'duplicado' });
@@ -113,10 +121,11 @@ router.post('/caja-roja/registros', validarToken, requerirPermiso('caja_roja.reg
 router.get('/caja-roja/registros', validarToken, puedeEntrar, asyncHandler(async (req, res) => {
   const fechaValida = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : null);
   const veTodo = tienePermiso(req.usuario.rol_id, 'caja_roja.ver') || tienePermiso(req.usuario.rol_id, 'caja_roja.gestion');
+  const areasValidas = new Set(await cajaRoja.listarAreasValidas());
   const registros = await cajaRoja.listarRegistros({
     desde: fechaValida(req.query.desde),
     hasta: fechaValida(req.query.hasta),
-    area: cajaRoja.AREAS_CAJA_ROJA.includes(req.query.area) ? req.query.area : null,
+    area: areasValidas.has(req.query.area) ? req.query.area : null,
     usuarioId: veTodo ? null : req.usuario.id,
   });
   res.json({ registros, soloPropios: !veTodo });
@@ -137,7 +146,8 @@ router.get('/caja-roja/resumen', validarToken, requerirPermisoAlternativo(['caja
   }
   const dias = Math.round((fechaUTC(hasta) - fechaUTC(desde)) / DIA_MS) + 1;
   if (!(dias >= 1 && dias <= 92)) return res.status(400).json({ error: 'El rango debe ser de 1 a 92 días' });
-  const area = cajaRoja.AREAS_CAJA_ROJA.includes(req.query.area) ? req.query.area : null;
+  const areasValidas = new Set(await cajaRoja.listarAreasValidas());
+  const area = areasValidas.has(req.query.area) ? req.query.area : null;
 
   const actual = await cajaRoja.resumenRegistros({ desde, hasta, area });
   const antDesde = textoFecha(new Date(fechaUTC(desde).getTime() - dias * DIA_MS));
@@ -182,8 +192,12 @@ router.put('/caja-roja/registros/:id', validarToken, requerirPermisoAlternativo(
   const b = req.body || {};
   const fecha = String(b.fecha || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return res.status(400).json({ error: 'Fecha inválida' });
-  const area = String(b.area || '');
-  if (!cajaRoja.AREAS_CAJA_ROJA.includes(area)) return res.status(400).json({ error: 'Área inválida' });
+  const area = String(b.area || '').trim();
+  if (!area) return res.status(400).json({ error: 'Área inválida' });
+  if (area !== registro.area) {
+    const areasValidas = new Set(await cajaRoja.listarAreasValidas());
+    if (!areasValidas.has(area)) return res.status(400).json({ error: 'Área inválida' });
+  }
   const referencia = String(b.referencia || '').trim().toUpperCase();
   if (!referencia || referencia.length > 100) return res.status(400).json({ error: 'Referencia inválida' });
   const lote = String(b.lote || '').trim().toUpperCase();
@@ -241,6 +255,10 @@ router.get('/caja-roja/resumen-pdf', validarToken, requerirPermisoAlternativo(['
   const resumenAnterior = await cajaRoja.resumenRegistros({ desde: antDesde, hasta: antHasta, area: null });
   const listaHallazgos = hallazgos.calcularHallazgos({ actual: resumenActual, anterior: resumenAnterior, tendencia, area: null });
   const { dibujarResumenCajaRoja, semanaIso } = require('../utils/pdfCajaRoja');
+  const areasPdf = [...new Set([
+    ...resumenActual.porArea.map(a => a.area),
+    ...resumenAnterior.porArea.map(a => a.area),
+  ].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const nombreDescarga = `caja_roja_resumen_semana_${semanaIso(desde)}_${desde.slice(0, 4)}.pdf`;
 
   // Se arma el PDF completo en memoria para poder guardarlo también en la
@@ -251,7 +269,7 @@ router.get('/caja-roja/resumen-pdf', validarToken, requerirPermisoAlternativo(['
   doc.on('data', (c) => partes.push(c));
   const terminado = new Promise((resolve, reject) => { doc.on('end', resolve); doc.on('error', reject); });
   dibujarResumenCajaRoja(doc, {
-    desde, hasta, areas: cajaRoja.AREAS_CAJA_ROJA, registros, registrosAnterior,
+    desde, hasta, areas: areasPdf, registros, registrosAnterior,
     tendencia, promedioAnterior: hallazgos.promedioAnterior(tendencia), hallazgos: listaHallazgos,
   });
   doc.end();

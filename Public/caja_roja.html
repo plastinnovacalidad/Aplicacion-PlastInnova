@@ -66,10 +66,6 @@
             <span>Área</span>
             <select id="crArea">
               <option value="">Selecciona…</option>
-              <option>Fábrica 1</option>
-              <option>Fábrica 2</option>
-              <option>Fábrica 3</option>
-              <option>Fábrica 4</option>
             </select>
           </label>
           <div class="cr-campo cr-campo-fijo">
@@ -132,10 +128,6 @@
             <span>Área</span>
             <select id="crFiltroArea">
               <option value="">Todas</option>
-              <option>Fábrica 1</option>
-              <option>Fábrica 2</option>
-              <option>Fábrica 3</option>
-              <option>Fábrica 4</option>
             </select>
           </label>
           <label class="cr-campo cr-campo-ancho"><span>Filtrar</span><input type="text" id="crFiltroTexto" placeholder="Referencia, lote, nombre…" autocomplete="off"></label>
@@ -183,13 +175,9 @@
             <button type="button" class="cr-btn cr-btn-sec" id="crSemActual">Esta semana</button>
           </div>
           <label class="cr-campo">
-            <span>Fábrica</span>
+            <span>Área</span>
             <select id="crRepArea">
               <option value="">Todas</option>
-              <option>Fábrica 1</option>
-              <option>Fábrica 2</option>
-              <option>Fábrica 3</option>
-              <option>Fábrica 4</option>
             </select>
           </label>
           <div class="cr-filtros-botones">
@@ -227,7 +215,7 @@
               <span class="cr-kpi-sub" id="crKpiTopRef"></span>
             </div>
             <div class="cr-kpi">
-              <span class="cr-kpi-label">Fábrica con más piezas</span>
+              <span class="cr-kpi-label">Área con más piezas</span>
               <strong class="cr-kpi-valor cr-kpi-texto" id="crKpiFabrica">—</strong>
               <span class="cr-kpi-sub" id="crKpiFabricaSub"></span>
             </div>
@@ -254,7 +242,7 @@
               <div class="cr-barras-v" id="crGrafDias"></div>
             </div>
             <div class="cr-rep-card">
-              <h3>Piezas por fábrica</h3>
+              <h3>Piezas por área</h3>
               <div class="cr-barras-h" id="crGrafFabricas"></div>
             </div>
           </div>
@@ -275,9 +263,9 @@
           </div>
 
           <div class="cr-rep-card">
-            <h3>Piezas por día y fábrica</h3>
+            <h3>Piezas por día y área</h3>
             <div class="cr-tabla-wrap cr-tabla-plana">
-              <table class="cr-tabla">
+              <table class="cr-tabla cr-tabla-matriz">
                 <thead id="crRepMatrizCabeza"></thead>
                 <tbody id="crRepMatrizCuerpo"></tbody>
               </table>
@@ -304,12 +292,7 @@
         </label>
         <label class="cr-campo">
           <span>Área <em>*</em></span>
-          <select id="crEdArea">
-            <option>Fábrica 1</option>
-            <option>Fábrica 2</option>
-            <option>Fábrica 3</option>
-            <option>Fábrica 4</option>
-          </select>
+          <select id="crEdArea"></select>
         </label>
       </div>
       <div class="cr-campo">

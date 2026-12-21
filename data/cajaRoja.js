@@ -1,6 +1,18 @@
 const fs = require('fs');
 const path = require('path');
 const { getDb } = require('../db/connection');
+const { completar: completarIds, areaId } = require('../utils/enlaces'); // MIGRACIÓN #111
+// 18/12/2026 (organización de la base, opción A): los filtros, listas y
+// resúmenes por área usan el área del catálogo (area_id). Así "Fábrica 1"
+// (nombre viejo) y "Fabrica 1 (Stops/Aros)" cuentan como la misma área. Si
+// un registro no tiene area_id, se usa el texto guardado. En las filas se
+// sigue mostrando el texto tal como se guardó. (En los GROUP BY se usa un
+// LEFT JOIN, porque SQL Server no acepta subconsultas en el GROUP BY.)
+const AREA_CATALOGO = "COALESCE((SELECT a.nombre FROM iso_areas a WHERE a.id = caja_roja_registros.area_id), caja_roja_registros.area)";
+async function condicionArea(area) {
+  const id = await areaId(area);
+  return id ? { sql: 'area_id = ?', valor: id } : { sql: 'area = ?', valor: area };
+}
 const { RAIZ_PROYECTO } = require('../settings/paths');
 
 // ======================== CAJA ROJA ========================
@@ -139,8 +151,48 @@ async function buscarEnMaestro(referencia) {
   return getDb().get('SELECT id, clave, f120_id, descripcion, origen, activa FROM maestro_items WHERE clave = ?', [clave]);
 }
 
+// ---------------------------------------------------------------- áreas
+// Caja roja usa el catálogo de áreas de la app (iso_areas, el mismo que
+// Recepción, Liberación, SNC y Novedades). El registro guarda el nombre del
+// área en la columna de texto `area`; además del catálogo activo se
+// conservan las áreas históricas ya usadas (por si una se renombró o
+// desactivó) y los nombres viejos fijos para no rechazar envíos pendientes
+// de tablets que todavía tengan la página anterior guardada.
+const AREAS_LEGACY = ['Fábrica 1', 'Fábrica 2', 'Fábrica 3', 'Fábrica 4'];
+
+function ordenarAreas(lista) {
+  return [...new Set(lista.map(a => String(a || '').trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+async function listarAreasCatalogo() {
+  const filas = await getDb().all("SELECT nombre FROM iso_areas WHERE estado = 'Activo' ORDER BY nombre");
+  return ordenarAreas(filas.map(f => f.nombre));
+}
+
+async function listarAreasUsadas() {
+  const filas = await getDb().all(
+    `SELECT DISTINCT ${AREA_CATALOGO} AS area FROM caja_roja_registros WHERE eliminado = 0 AND area IS NOT NULL AND area <> '' ORDER BY 1`
+  );
+  return filas.map(f => f.area);
+}
+
+// activas: catálogo vigente para elegir en Cargar.
+// todas: activas + históricas usadas, para filtros, edición y reporte.
+async function obtenerAreasCajaRoja() {
+  const activas = await listarAreasCatalogo();
+  const usadas = await listarAreasUsadas();
+  return { activas, todas: ordenarAreas([...activas, ...usadas]) };
+}
+
+// Lo que acepta el servidor al guardar/editar: catálogo activo + históricas
+// + nombres viejos fijos (compatibilidad con envíos pendientes sin conexión).
+async function listarAreasValidas() {
+  const { todas } = await obtenerAreasCajaRoja();
+  return ordenarAreas([...todas, ...AREAS_LEGACY]);
+}
+
 // ---------------------------------------------------------------- registros
-const AREAS_CAJA_ROJA = ['Fábrica 1', 'Fábrica 2', 'Fábrica 3', 'Fábrica 4'];
 
 // INSERT OR IGNORE por `uid`: si la tablet reenvía un registro que ya llegó
 // (la red se cayó antes de recibir la respuesta), no se duplica.
@@ -152,19 +204,20 @@ async function insertarRegistro(r) {
     [r.uid, r.fecha, r.hora_registro, r.area, r.usuario_id, r.usuario_nombre, r.f120_id, r.referencia, r.descripcion,
      r.lote, r.cantidad, r.sin_conexion ? 1 : 0, new Date().toISOString(), r.maestro_id || null]
   );
+  if (res && res.changes > 0) await completarIds('caja_roja_registros', res.lastID);
   return res && res.changes > 0;
 }
 
-function listarRegistros(filtros = {}) {
+async function listarRegistros(filtros = {}) {
   const condiciones = ['eliminado = 0'];
   const params = [];
   if (filtros.desde) { condiciones.push('fecha >= ?'); params.push(filtros.desde); }
   if (filtros.hasta) { condiciones.push('fecha <= ?'); params.push(filtros.hasta); }
-  if (filtros.area) { condiciones.push('area = ?'); params.push(filtros.area); }
+  if (filtros.area) { const c = await condicionArea(filtros.area); condiciones.push(c.sql); params.push(c.valor); }
   if (filtros.usuarioId) { condiciones.push('usuario_id = ?'); params.push(filtros.usuarioId); }
   return getDb().all(
     `SELECT id, uid, fecha, hora_registro, area, usuario_id, usuario_nombre, f120_id, referencia, descripcion, lote, cantidad, sin_conexion,
-            editado_en, editado_por_nombre, maestro_id
+            editado_en, editado_por_nombre, maestro_id, area_id, ${AREA_CATALOGO} AS area_catalogo
      FROM caja_roja_registros
      WHERE ${condiciones.join(' AND ')}
      ORDER BY fecha DESC, hora_registro DESC, id DESC
@@ -189,6 +242,7 @@ async function actualizarRegistro(id, campos, usuarioId, usuarioNombre) {
     [campos.fecha, campos.area, campos.f120_id, campos.referencia, campos.descripcion, campos.lote, campos.cantidad, campos.maestro_id || null,
      new Date().toISOString(), usuarioId || null, usuarioNombre || null, id]
   );
+  if (res && res.changes > 0) await completarIds('caja_roja_registros', id);
   return res && res.changes > 0;
 }
 
@@ -208,7 +262,7 @@ async function resumenRegistros({ desde, hasta, area }) {
   const db = getDb();
   const condiciones = ['eliminado = 0', 'fecha >= ?', 'fecha <= ?'];
   const params = [desde, hasta];
-  if (area) { condiciones.push('area = ?'); params.push(area); }
+  if (area) { const c = await condicionArea(area); condiciones.push(c.sql); params.push(c.valor); }
   const where = 'WHERE ' + condiciones.join(' AND ');
 
   const totales = await db.get(
@@ -220,15 +274,15 @@ async function resumenRegistros({ desde, hasta, area }) {
      GROUP BY referencia
      ORDER BY piezas DESC, referencia`, params);
   const porArea = await db.all(
-    `SELECT area, SUM(cantidad) AS piezas, COUNT(*) AS registros
-     FROM caja_roja_registros ${where}
-     GROUP BY area
-     ORDER BY area`, params);
+    `SELECT COALESCE(a.nombre, area) AS area, SUM(cantidad) AS piezas, COUNT(*) AS registros
+     FROM caja_roja_registros LEFT JOIN iso_areas a ON a.id = caja_roja_registros.area_id ${where}
+     GROUP BY COALESCE(a.nombre, area)
+     ORDER BY 1`, params);
   const porFechaArea = await db.all(
-    `SELECT fecha, area, SUM(cantidad) AS piezas, COUNT(*) AS registros
-     FROM caja_roja_registros ${where}
-     GROUP BY fecha, area
-     ORDER BY fecha, area`, params);
+    `SELECT fecha, COALESCE(a.nombre, area) AS area, SUM(cantidad) AS piezas, COUNT(*) AS registros
+     FROM caja_roja_registros LEFT JOIN iso_areas a ON a.id = caja_roja_registros.area_id ${where}
+     GROUP BY fecha, COALESCE(a.nombre, area)
+     ORDER BY fecha, 2`, params);
   return {
     totales: {
       registros: Number(totales.registros) || 0,
@@ -248,7 +302,7 @@ async function resumenRegistros({ desde, hasta, area }) {
 async function piezasPorFecha({ desde, hasta, area }) {
   const condiciones = ['eliminado = 0', 'fecha >= ?', 'fecha <= ?'];
   const params = [desde, hasta];
-  if (area) { condiciones.push('area = ?'); params.push(area); }
+  if (area) { const c = await condicionArea(area); condiciones.push(c.sql); params.push(c.valor); }
   const filas = await getDb().all(
     `SELECT fecha, SUM(cantidad) AS piezas, COUNT(*) AS registros
      FROM caja_roja_registros
@@ -266,7 +320,8 @@ module.exports = {
   resumenRegistros,
   piezasPorFecha,
   PREFIJOS_MAESTRO,
-  AREAS_CAJA_ROJA,
+  obtenerAreasCajaRoja,
+  listarAreasValidas,
   leerMaestro,
   guardarMaestro,
   interpretarCsvMaestro,
