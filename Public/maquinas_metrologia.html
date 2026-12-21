@@ -13,12 +13,11 @@
 </head>
 <body>
 
-  <!-- Máquinas – Metrología (07/12/2026, pedido por Julio): las 21 máquinas
+  <!-- Máquinas – Metrología (07/12/2026, pedido por Julio): las 22 máquinas
        con cuántas inspecciones de metrología tienen en el día y si fueron
        conformes. La máquina se elige al registrar la inspección en
-       Metrología (MIGRACIÓN #87). Orden pedido: columna izquierda de la 1 a
-       la 11 de arriba hacia abajo; columna derecha de la 12 a la 21 de abajo
-       hacia arriba. Solo consulta. Lógica en js/maquinas_metrologia/app.js;
+       Metrología (MIGRACIÓN #87). Orden (16/12/2026): impares en la columna
+       izquierda y pares en la derecha, de arriba hacia abajo (1 | 2 … 21 | 22). Solo consulta. Lógica en js/maquinas_metrologia/app.js;
        backend en routes/metrologia.js (/moldes/maquinas/...). -->
 
   <div class="login-overlay" id="loginOverlay">
@@ -64,7 +63,7 @@
           <input type="date" id="mmFecha">
           <button type="button" class="lt-btn lt-btn-sec" id="mmHoy"><i class="fa-regular fa-calendar"></i> Hoy</button>
           <button type="button" class="lt-btn lt-btn-sec" id="mmActualizar" aria-label="Actualizar"><i class="fa-solid fa-rotate"></i> <span class="lt-ocultar-movil">Actualizar</span></button>
-          <!-- 07/12/2026: filtro por persona (una o varias). Las 21 máquinas
+          <!-- 07/12/2026: filtro por persona (una o varias). Las 22 máquinas
                se siguen viendo, pero solo cuentan lo de esas personas. -->
           <div class="mm-personas">
             <button type="button" class="lt-btn lt-btn-sec" id="mmPersonasBtn" aria-expanded="false" aria-controls="mmPersonasPanel"><i class="fa-solid fa-user-check"></i> <span id="mmPersonasTxt">Personas</span> <i class="fa-solid fa-chevron-down mm-flecha"></i></button>
@@ -85,6 +84,13 @@
         <span class="mm-filtro-txt">Solo inspecciones de:</span>
         <span class="mm-chips" id="mmChips"></span>
         <button type="button" class="lt-btn lt-btn-sec mm-quitar" id="mmQuitarFiltro"><i class="fa-solid fa-xmark"></i> Quitar filtro</button>
+      </div>
+
+      <div class="mm-leyenda" aria-hidden="true">
+        <span><i style="background:#009245"></i> Todas conformes</span>
+        <span><i style="background:#DF0000"></i> Alguna no conforme</span>
+        <span><i style="background:#C2620A"></i> Sin medidas</span>
+        <span><i style="background:#B8BFCB"></i> Sin inspecciones</span>
       </div>
 
       <div class="mm-planta" id="mmPlanta" aria-label="Máquinas"></div>

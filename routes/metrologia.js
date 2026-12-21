@@ -30,8 +30,8 @@ function textoObservacion(v, max = 2000) {
 }
 
 // 07/12/2026 (pedido por Julio, MIGRACIÓN #87): máquinas en las que se
-// revisa la pieza: "Máquina 1" a "Máquina 21" (se guarda el número).
-const TOTAL_MAQUINAS = 21;
+// revisa la pieza: "Máquina 1" a "Máquina 22" (se guarda el número).
+const TOTAL_MAQUINAS = 22;
 function numeroMaquina(v) {
   const n = Number(String(v == null ? '' : v).trim());
   return Number.isInteger(n) && n >= 1 && n <= TOTAL_MAQUINAS ? n : null;
@@ -679,6 +679,29 @@ router.delete('/moldes/cotas/:id', validarToken, requerirPermisoAlternativo(['me
   res.json({ success: true });
 }));
 
+// 16/12/2026 (pedido por Julio): eliminar una inspección guardada desde el
+// historial de Metrología. Pide el permiso aparte
+// 'metrologia.eliminar_inspecciones' (o 'metrologia.gestion'). Se borran
+// también sus medidas, el historial de su observación y sus fotos de
+// evidencia (solo archivos dentro de EVIDENCIAS_DIR). Queda en la auditoría.
+router.delete('/moldes/inspeccion/:id', validarToken, requerirPermisoAlternativo(['metrologia.eliminar_inspecciones', 'metrologia.gestion']), asyncHandler(async (req, res) => {
+  const inspId = parseInt(req.params.id, 10);
+  if (isNaN(inspId)) return res.status(400).json({ error: 'ID inválido' });
+  const borrada = await enTransaccion(() => metroData.eliminarInspeccion(inspId));
+  for (const ruta of borrada.evidencias) {
+    try {
+      const resuelta = path.resolve(ruta);
+      if (estaDentroDe(EVIDENCIAS_DIR, resuelta) && fs.existsSync(resuelta)) fs.unlinkSync(resuelta);
+    } catch (e) { /* si falla la foto, la inspección ya quedó eliminada */ }
+  }
+  await registrarCambio({
+    modulo: 'Metrología', entidad: 'moldes_inspecciones', entidadId: inspId, accion: 'Eliminación',
+    detalle: `Inspección #${inspId} eliminada del historial de "${borrada.codigo_base || borrada.referencia_id}" (${borrada.fecha}, lote ${borrada.lote || '-'}${borrada.maquina ? ', Máquina ' + borrada.maquina : ''}, responsable ${borrada.responsable || '-'}): ${borrada.total_medidas} medida(s) y ${borrada.evidencias.length} foto(s) de evidencia.`,
+    usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre,
+  });
+  res.json({ success: true, id: inspId, referencia: borrada.codigo_base || null });
+}));
+
 router.get('/moldes/inspeccion-detalle/:id', validarToken, requerirPermisoAlternativo(['metrologia.ver', 'metrologia.gestion']), asyncHandler(async (req, res) => {
   const inspId = parseInt(req.params.id, 10);
   if (isNaN(inspId)) return res.status(400).json({ error: 'ID inválido' });
@@ -697,16 +720,17 @@ router.get('/moldes/inspeccion-detalle/:id', validarToken, requerirPermisoAltern
 // 07/12/2026 (pedido por Julio, MIGRACIÓN #87): tablero "Máquinas –
 // Metrología". Solo consulta. "fecha" es la fecha de la inspección (por
 // defecto, hoy).
-// Resumen de las 21 máquinas: cuántas inspecciones tiene cada una ese día,
+// Resumen de las 22 máquinas: cuántas inspecciones tiene cada una ese día,
 // cuántas no conformes y la última referencia revisada.
 router.get('/moldes/maquinas/dia', validarToken, requerirPermisoAlternativo(['metrologia.tablero_maquinas', 'metrologia.gestion']), asyncHandler(async (req, res) => {
   const fecha = fechaConsulta(req.query.fecha);
-  // 07/12/2026: filtro por persona (?personas=A&personas=B): las 21
+  // 07/12/2026: filtro por persona (?personas=A&personas=B): las 22
   // máquinas se siguen mostrando, pero solo cuentan lo de esas personas.
   const filtro = personasConsulta(req.query.personas);
   const todas = await metroData.listarInspeccionesPorMaquinaDelDia(fecha);
   const elegidas = new Set(filtro);
-  const filas = filtro.length ? todas.filter(f => elegidas.has(String(f.responsable || '').trim())) : todas;
+  // 18/12/2026: la persona es el usuario enlazado (ver data/metrologia.js).
+  const filas = filtro.length ? todas.filter(f => elegidas.has(String(f.persona || '').trim())) : todas;
   const maquinas = [];
   for (let n = 1; n <= TOTAL_MAQUINAS; n++) {
     const suyas = filas.filter(f => Number(f.maquina) === n);
@@ -726,7 +750,7 @@ router.get('/moldes/maquinas/dia', validarToken, requerirPermisoAlternativo(['me
   // Personas que inspeccionaron ese día en alguna máquina (sin filtrar),
   // para la lista del filtro.
   const conteo = new Map();
-  todas.forEach(f => { const n = String(f.responsable || '').trim(); if (n) conteo.set(n, (conteo.get(n) || 0) + 1); });
+  todas.forEach(f => { const n = String(f.persona || '').trim(); if (n) conteo.set(n, (conteo.get(n) || 0) + 1); });
   const personas = [...conteo].map(([nombre, total]) => ({ nombre, total }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   res.json({ fecha, hoy: fechaHoyLocal(), maquinas, personas, filtroPersonas: filtro });
@@ -753,7 +777,7 @@ router.get('/moldes/maquinas/seguimiento', validarToken, requerirPermisoAlternat
   const conteo = new Map();
   const porDia = {};
   filas.forEach(f => {
-    const n = String(f.responsable || '').trim();
+    const n = String(f.persona || '').trim();
     if (!n) return;
     conteo.set(n, (conteo.get(n) || 0) + 1);
     if (persona && n === persona) porDia[f.fecha] = (porDia[f.fecha] || 0) + 1;

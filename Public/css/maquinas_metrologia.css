@@ -18,9 +18,9 @@
 .mm-resumen b { color: var(--lt-titulo); font-weight: 600; }
 .mm-resumen .mm-rojo { color: #B00000; }
 
-/* Dos columnas de 11 filas: izquierda 1→11 hacia abajo, derecha 12→21 hacia
-   arriba (la 12 queda al lado de la 11). La casilla libre de arriba a la
-   derecha lleva la leyenda. */
+/* Dos columnas de 11 filas: izquierda 1→11 hacia abajo, derecha 12→22 hacia
+   arriba (la 12 queda al lado de la 11 y la 22 arriba a la derecha). La
+   leyenda va encima de la cuadrícula. */
 .mm-planta {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: repeat(11, auto); gap: 10px 14px;
@@ -56,8 +56,9 @@
 .mm-maq.sin_medidas .mm-est { color: #8A4500; }
 
 .mm-leyenda {
-  display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 8px 14px;
-  border: 1px dashed var(--lt-borde); border-radius: 14px; font-size: 12px; color: var(--lt-muted);
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 14px;
+  padding: 5px 12px; margin: 0 0 10px;
+  border: 1px dashed var(--lt-borde); border-radius: 12px; font-size: 12px; color: var(--lt-muted);
 }
 .mm-leyenda span { display: inline-flex; align-items: center; gap: 6px; }
 .mm-leyenda i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
@@ -105,7 +106,7 @@
   .mm-maq-info { grid-column: 1; grid-row: 2; }
   .mm-maq-cant { grid-column: 2; grid-row: 1 / span 2; min-width: 40px; height: 40px; font-size: 20px; }
   .mm-maq-info .mm-hora-ult { display: none; }
-  .mm-leyenda { padding: 6px 8px; font-size: 11px; }
+  .mm-leyenda { gap: 4px 10px; padding: 4px 8px; margin-bottom: 8px; font-size: 11px; }
   .mm-dia { width: 100%; }
   .mm-dia input[type="date"] { flex: 1 1 140px; }
   .mm-modal { padding: 0; align-items: stretch; }
@@ -118,6 +119,7 @@
   .mm-barra { padding: 8px 14px; margin-bottom: 10px; }
   .mm-barra .lt-btn, .mm-dia input[type="date"] { min-height: 40px; }
   .mm-planta { gap: 6px 14px; }
+  .mm-leyenda { margin-bottom: 6px; }
   .mm-maq { min-height: 48px; padding: 5px 12px; }
   .mm-maq-info { line-height: 1.25; }
   .mm-maq-cant { min-width: 40px; height: 38px; font-size: 20px; }

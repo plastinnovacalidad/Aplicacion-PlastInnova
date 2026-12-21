@@ -1,5 +1,6 @@
 const fs = require('fs');
 const { getDb } = require('../db/connection');
+const { completar: completarIds } = require('../utils/enlaces'); // MIGRACIÓN #111
 const { ahoraISO } = require('../utils/fechas');
 const { RUTAS_CSV_PATH, COTAS_CSV_PATH } = require('../settings/paths');
 const { registrarCambio } = require('./auditoria');
@@ -36,26 +37,14 @@ async function unificarReferenciasDuplicadas() {
   }
 }
 
-// 04/12/2026: true si ya se hizo la carga de cotas desde el Excel
-// (utils/cargaCotasExcel.js, tabla metrologia_cargas de la MIGRACIÓN #82).
-async function hayCargaDesdeExcel() {
-  try {
-    const fila = await getDb().get('SELECT COUNT(*) AS total FROM metrologia_cargas');
-    return !!(fila && fila.total > 0);
-  } catch (e) {
-    return false;
-  }
-}
-
 async function importarCsvMetrologia() {
   const db = getDb();
   try {
     // 04/12/2026 (pedido por Julio): las cotas oficiales ahora vienen del
-    // Excel "Base_de_datos_Planos" (carga única desde Crear Referencia
-    // (Planos)). Después de esa carga ya no se leen los CSV viejos del
-    // escritorio: si no, al arrancar volverían a crear las cotas que el
-    // Excel quitó o cambió de letra.
-    if (await hayCargaDesdeExcel()) return;
+    // Excel "Base_de_datos_Planos". Después de esa carga ya no se leen los
+    // CSV viejos del escritorio. MIGRACIÓN #109: la marca de esa carga
+    // (metrologia_cargas) se borró; basta la regla de abajo (si ya hay
+    // referencias, no se leen los CSV).
     // 07/12/2026 (pedido por Julio): los CSV son la carga INICIAL. Si ya hay
     // referencias, no se vuelven a leer: si no, una referencia borrada o con
     // el código cambiado reaparecería con el nombre viejo al reiniciar.
@@ -395,11 +384,13 @@ function marcarVersionObsoleta(id) {
 }
 
 // 07/12/2026 (MIGRACIÓN #86): con observación opcional de quien inspecciona.
-function crearInspeccion(refId, fecha, responsable, lote, molde, usuarioId, observacion, maquina) {
-  return getDb().run(`
+async function crearInspeccion(refId, fecha, responsable, lote, molde, usuarioId, observacion, maquina) {
+  const r = await getDb().run(`
     INSERT INTO moldes_inspecciones (referencia_id, fecha, responsable, lote, molde, creado_por, created_at, observacion, maquina)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `, [refId, fecha, responsable, lote || '', molde || '', usuarioId, ahoraISO(), observacion || null, maquina || null]);
+  await completarIds('moldes_inspecciones', r.lastID); // MIGRACIÓN #111: responsable_id
+  return r;
 }
 
 // 07/12/2026 (pedido por Julio, MIGRACIÓN #87): tablero "Máquinas –
@@ -408,18 +399,23 @@ function crearInspeccion(refId, fecha, responsable, lote, molde, usuarioId, obse
 // tolerancia. Con "maquina" solo las de esa máquina. Solo lectura.
 // 07/12/2026: con "responsables" (filtro por persona del tablero) solo las
 // que hicieron esas personas.
+// 18/12/2026 (organización de la base, opción A): la persona sale del
+// usuario enlazado (responsable_id); si no hay enlace, del texto guardado.
+// Así una misma persona escrita de dos formas cuenta como una sola.
+const PERSONA = 'COALESCE(u.nombre, i.responsable)';
 function listarInspeccionesPorMaquinaDelDia(fecha, maquina, responsables) {
   const lista = Array.isArray(responsables) ? responsables : [];
   const filtroMaquina = (maquina ? ' AND i.maquina = ?' : ' AND i.maquina IS NOT NULL')
-    + (lista.length ? ` AND i.responsable IN (${lista.map(() => '?').join(', ')})` : '');
+    + (lista.length ? ` AND ${PERSONA} IN (${lista.map(() => '?').join(', ')})` : '');
   const params = [fecha, ...(maquina ? [maquina] : []), ...lista];
   return getDb().all(`
-    SELECT i.id, i.maquina, i.fecha, i.lote, i.responsable, i.created_at, i.observacion,
+    SELECT i.id, i.maquina, i.fecha, i.lote, i.responsable, i.responsable_id, ${PERSONA} AS persona, i.created_at, i.observacion,
            r.codigo_base,
            (SELECT COUNT(*) FROM moldes_medidas_detalle m WHERE m.inspeccion_id = i.id) AS total_cotas,
            (SELECT COUNT(*) FROM moldes_medidas_detalle m WHERE m.inspeccion_id = i.id AND (m.estado IS NULL OR m.estado <> 'CONFORME')) AS fuera
     FROM moldes_inspecciones i
     LEFT JOIN moldes_referencias r ON r.id = i.referencia_id
+    LEFT JOIN usuarios u ON u.id = i.responsable_id
     WHERE i.fecha = ?${filtroMaquina}
     ORDER BY i.id ASC
   `, params);
@@ -570,20 +566,47 @@ function listarMedidasDeReferencia(refId) {
 // máquinas. Inspecciones entre dos fechas (fecha de la inspección, con o
 // sin máquina); con "responsable" solo las de esa persona. Solo lectura.
 function listarInspeccionesPorRango(desde, hasta, responsable) {
-  const filtro = responsable ? ' AND i.responsable = ?' : '';
+  const filtro = responsable ? ` AND ${PERSONA} = ?` : '';
   return getDb().all(`
-    SELECT i.id, i.maquina, i.fecha, i.lote, i.responsable, i.created_at, i.observacion,
+    SELECT i.id, i.maquina, i.fecha, i.lote, i.responsable, i.responsable_id, ${PERSONA} AS persona, i.created_at, i.observacion,
            r.codigo_base,
            (SELECT COUNT(*) FROM moldes_medidas_detalle m WHERE m.inspeccion_id = i.id) AS total_cotas,
            (SELECT COUNT(*) FROM moldes_medidas_detalle m WHERE m.inspeccion_id = i.id AND (m.estado IS NULL OR m.estado <> 'CONFORME')) AS fuera
     FROM moldes_inspecciones i
     LEFT JOIN moldes_referencias r ON r.id = i.referencia_id
+    LEFT JOIN usuarios u ON u.id = i.responsable_id
     WHERE i.fecha >= ? AND i.fecha <= ?${filtro}
     ORDER BY i.id ASC
   `, responsable ? [desde, hasta, responsable] : [desde, hasta]);
 }
 
+// 16/12/2026 (pedido por Julio): borrar una inspección guardada del
+// historial de Metrología. Se borran también sus medidas y el historial de
+// cambios de su observación; devuelve las rutas de fotos de evidencia para
+// que la ruta las quite del disco después de confirmar el borrado.
+async function eliminarInspeccion(inspId) {
+  const db = getDb();
+  const insp = await db.get(`
+    SELECT i.id, i.referencia_id, i.fecha, i.lote, i.maquina, i.responsable, i.imagen_evidencia, r.codigo_base
+    FROM moldes_inspecciones i
+    LEFT JOIN moldes_referencias r ON r.id = i.referencia_id
+    WHERE i.id = ?
+  `, [inspId]);
+  if (!insp) { const e = new Error('Inspección no encontrada'); e.status = 404; throw e; }
+  const medidas = await db.all('SELECT imagen_evidencia FROM moldes_medidas_detalle WHERE inspeccion_id = ?', [inspId]);
+  await db.run('DELETE FROM moldes_medidas_detalle WHERE inspeccion_id = ?', [inspId]);
+  await db.run('DELETE FROM moldes_observaciones_historial WHERE inspeccion_id = ?', [inspId]);
+  await db.run('DELETE FROM moldes_inspecciones WHERE id = ?', [inspId]);
+  const evidencias = [...new Set([insp.imagen_evidencia, ...medidas.map(m => m.imagen_evidencia)].filter(Boolean))];
+  return {
+    id: insp.id, referencia_id: insp.referencia_id, codigo_base: insp.codigo_base,
+    fecha: insp.fecha, lote: insp.lote, maquina: insp.maquina, responsable: insp.responsable,
+    total_medidas: medidas.length, evidencias,
+  };
+}
+
 module.exports = {
+  eliminarInspeccion,
   listarInspeccionesPorRango,
   obtenerObservacionFija,
   listarHistorialObservacionFija,
@@ -591,7 +614,6 @@ module.exports = {
   listarInspeccionesPorMaquinaDelDia,
   unificarReferenciasDuplicadas,
   importarCsvMetrologia,
-  hayCargaDesdeExcel,
   cambiarCodigoReferencia,
   eliminarReferenciaSinInspecciones,
   existeReferenciaPorCodigo,

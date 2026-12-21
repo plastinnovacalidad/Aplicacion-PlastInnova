@@ -303,7 +303,22 @@
     .hist-acciones { display: flex; gap: 6px; flex-wrap: nowrap; }
     .hist-acciones .btn { min-height: 38px; }
     .hist-acciones .btn-wa { width: 40px; padding: 0; }
+    .hist-acciones .btn-borrar { width: 40px; padding: 0; }
     .btn.btn-wa { background: #fff; color: #0B6B35; border: 1px solid #A7D7B9; }
+    .btn.btn-borrar { background: #fff; color: #B42318; border: 1px solid #F3C4C4; }
+    .btn.btn-borrar:hover { background: #FDE8E8; opacity: 1; }
+    /* Tablet en vertical (768 px): la tabla no cabe entera al agregar el boton
+       de eliminar. Se compacta para que quepan las tres acciones y, si aun
+       sobra algo, la columna Acciones queda fija a la derecha mientras se
+       desliza la tabla. */
+    @media (max-width: 900px) and (min-width: 601px) {
+      .hist-tabla th, .hist-tabla td { padding: 10px 2px; font-size: 12px; }
+      .hist-tabla th:last-child, .hist-tabla td:last-child { position: sticky; right: 0; background: #fff; box-shadow: -4px 0 6px rgba(15,23,42,0.06); padding-right: 5px; }
+      .hist-tabla th:last-child { background: #edf2f7; }
+      .hist-acciones { gap: 4px; }
+      .hist-acciones .btn.sm { padding: 6px 7px; }
+      .hist-acciones .btn-wa, .hist-acciones .btn-borrar { width: 36px; padding: 0; }
+    }
     /* Celular: cada inspección es una tarjeta con sus datos uno debajo del otro. */
     @media (max-width: 600px) {
       .hist-tabla { border: none; background: transparent; }
@@ -655,6 +670,21 @@
             </tbody>
           </table>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 16/12/2026 (pedido por Julio): confirmar la eliminación de una
+       inspección del historial (solo con 'metrologia.eliminar_inspecciones'
+       o 'metrologia.gestion'). -->
+  <div id="modalEliminarInspeccion" style="position:fixed; inset:0; background:rgba(0,0,0,0.5); display:none; align-items:center; justify-content:center; z-index:1200;">
+    <div role="dialog" aria-modal="true" aria-labelledby="modalEliminarTitulo" style="background:white; padding:22px; border-radius:16px; width:min(480px, 94vw); box-sizing:border-box; display:flex; flex-direction:column; gap:12px;">
+      <h3 id="modalEliminarTitulo" style="font-size:17px; color:#22272F; margin:0;"><i class="fa-solid fa-triangle-exclamation" style="color:#B42318;"></i> Eliminar inspección</h3>
+      <p id="modalEliminarTexto" style="font-size:14px; color:#4E5666; margin:0; line-height:1.5;"></p>
+      <p style="font-size:13px; color:#B42318; margin:0;">Esta acción no se puede deshacer.</p>
+      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+        <button type="button" class="btn sm" style="background:#edf2f7; color:#22272F; min-height:38px; padding:0 16px;" onclick="cerrarModalEliminarInspeccion()">Cancelar</button>
+        <button type="button" class="btn sm" id="btnConfirmarEliminarInspeccion" style="background:#B42318; color:#fff; min-height:38px; padding:0 16px;" onclick="confirmarEliminarInspeccion()"><i class="fa-solid fa-trash"></i> Eliminar</button>
       </div>
     </div>
   </div>
@@ -1408,11 +1438,11 @@
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
-    // 07/12/2026 (MIGRACIÓN #87): Máquina 1 a Máquina 21.
+    // 07/12/2026 (MIGRACIÓN #87): Máquina 1 a Máquina 22.
     (function llenarMaquinas() {
       const sel = document.getElementById('inspMaquina');
       if (!sel) return;
-      for (let n = 1; n <= 21; n++) sel.add(new Option(`Máquina ${n}`, String(n)));
+      for (let n = 1; n <= 22; n++) sel.add(new Option(`Máquina ${n}`, String(n)));
     })();
 
     async function guardarInspeccion() {
@@ -1490,6 +1520,11 @@
           document.querySelectorAll('#tablaCotasInspeccion tr.fila-fuera').forEach(f => f.classList.remove('fila-fuera'));
           actualizarAvance();
 
+          // La inspección ya quedó guardada: se recarga el historial de esta
+          // referencia para que aparezca de inmediato al abrir la pestaña
+          // Historial, sin tener que volver a seleccionar la referencia.
+          await recargarHistorialReferencia();
+
           // 10/12/2026 (Julio): al guardar solo queda el registro; el reporte
           // (imagen) se manda desde el detalle con "Enviar a mi WhatsApp".
           alert('Inspección guardada. Para mandar el reporte, ábrela en el historial y toca "Enviar a mi WhatsApp".');
@@ -1498,6 +1533,35 @@
         }
       } catch (e) {
         alert('Error de conexión');
+      }
+    }
+
+    // Trae de nuevo solo el historial de la referencia actual (inspecciones y
+    // medidas), sin volver a dibujar el plano ni la tabla de captura. Se usa
+    // al guardar una inspección para que quede visible al instante.
+    async function recargarHistorialReferencia(limpiarFiltros = true) {
+      if (!referenciaActual) return;
+      try {
+        const res = await fetch(`/api/moldes/referencias/${encodeURIComponent(referenciaActual)}`, {
+          headers: { 'Authorization': 'Bearer ' + token }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        listaInspeccionesActuales = data.inspecciones || [];
+        medidasHistorialActual = data.medidasHistorial || [];
+        if (limpiarFiltros) {
+          // Sin filtros activos, para que la inspección recién guardada no quede
+          // oculta por un filtro que se hubiera dejado de otro momento.
+          document.getElementById('filtroHistDesde').value = '';
+          document.getElementById('filtroHistHasta').value = '';
+          document.getElementById('filtroHistResp').value = '';
+          document.getElementById('filtroHistLote').value = '';
+          resultadoHistorial = 'todos';
+          document.querySelectorAll('.hist-res button').forEach(x => x.classList.toggle('activo', x.dataset.res === 'todos'));
+        }
+        filtrarHistorial();
+      } catch (e) {
+        // Si falla solo la recarga, la inspección ya quedó guardada.
       }
     }
 
@@ -1699,6 +1763,13 @@
       return ['metrologia.ver_observacion', 'metrologia.editar_observacion', 'metrologia.gestion'].some(p => tienePermiso(p));
     }
 
+    // 16/12/2026 (pedido por Julio): borrar inspecciones del historial solo
+    // con 'metrologia.eliminar_inspecciones' (o gestión). El servidor aplica
+    // la misma regla en DELETE /api/moldes/inspeccion/:id.
+    function puedeEliminarInspecciones() {
+      return ['metrologia.eliminar_inspecciones', 'metrologia.gestion'].some(p => tienePermiso(p));
+    }
+
     function renderObservacionFija(codigo, obs) {
       const cont = document.getElementById('obsFijaRef');
       const o = obs || {};
@@ -1819,6 +1890,7 @@
       // 09/12/2026 (MIGRACIÓN #89): la columna Observación solo para quien
       // puede ver observaciones (el servidor tampoco envía el texto).
       const verObs = puedeVerObservaciones();
+      const puedeEliminar = puedeEliminarInspecciones();
       document.querySelectorAll('#tabHistorial th.col-obs').forEach(th => { th.style.display = verObs ? '' : 'none'; });
       if (insps.length === 0) {
         tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; color:#a0aec0;">No hay inspecciones que coincidan con los filtros.</td></tr>`;
@@ -1840,6 +1912,7 @@
           <td class="ancho"><div class="hist-acciones">
             <button class="btn sm" onclick="verDetalleInspeccion(${i.id})"><i class="fa-solid fa-magnifying-glass"></i> Ver</button>
             <button class="btn sm btn-wa" onclick="reenviarDesdeHistorial(${i.id})" title="Enviar el reporte a mi WhatsApp" aria-label="Enviar el reporte de la inspección ${i.id} a mi WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
+            ${puedeEliminar ? `<button class="btn sm btn-borrar" onclick="pedirEliminarInspeccion(${i.id})" title="Eliminar inspección" aria-label="Eliminar inspección ${i.id}"><i class="fa-solid fa-trash"></i></button>` : ''}
           </div></td>
         </tr>`;
       }).join('');
@@ -1850,6 +1923,55 @@
     function reenviarDesdeHistorial(id) {
       inspeccionDetalleId = id;
       enviarInspeccionMiWhatsapp();
+    }
+
+    // ========== ELIMINAR INSPECCIÓN DEL HISTORIAL (16/12/2026) ==========
+    let inspeccionPorEliminar = null;
+    function pedirEliminarInspeccion(id) {
+      const i = listaInspeccionesActuales.find(x => Number(x.id) === Number(id));
+      if (!i) return;
+      inspeccionPorEliminar = i;
+      const partes = [`#${i.id}`, fechaCorta(i.fecha), i.lote ? `lote ${escapeHtml(i.lote)}` : null,
+        i.maquina ? `Máquina ${escapeHtml(String(i.maquina))}` : null, i.responsable ? escapeHtml(i.responsable) : null].filter(Boolean);
+      const total = Number(i.total_cotas) || 0;
+      document.getElementById('modalEliminarTexto').innerHTML =
+        `¿Eliminar la inspección <strong>${partes.join(' · ')}</strong>?` +
+        (total ? ` Se borrarán también sus ${total} medida(s) y sus fotos de evidencia.` : '');
+      const btn = document.getElementById('btnConfirmarEliminarInspeccion');
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-trash"></i> Eliminar';
+      document.getElementById('modalEliminarInspeccion').style.display = 'flex';
+    }
+    function cerrarModalEliminarInspeccion() {
+      document.getElementById('modalEliminarInspeccion').style.display = 'none';
+      inspeccionPorEliminar = null;
+    }
+    async function confirmarEliminarInspeccion() {
+      const i = inspeccionPorEliminar;
+      if (!i) return;
+      const btn = document.getElementById('btnConfirmarEliminarInspeccion');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Eliminando...';
+      try {
+        const res = await fetch(`/api/moldes/inspeccion/${i.id}`, {
+          method: 'DELETE', headers: { 'Authorization': 'Bearer ' + token }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || 'No se pudo eliminar la inspección');
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-trash"></i> Eliminar';
+          return;
+        }
+        cerrarModalEliminarInspeccion();
+        // Se conservan los filtros que la persona tenga puestos en el historial.
+        await recargarHistorialReferencia(false);
+      } catch (e) {
+        alert('Error de conexión');
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-trash"></i> Eliminar';
+      }
     }
 
     function renderKpisHistorial(insps) {

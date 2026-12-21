@@ -1,15 +1,16 @@
 // ========================================================================
 // Máquinas – Metrología (07/12/2026, pedido por Julio).
 //
-// Las 21 máquinas con cuántas inspecciones de metrología tienen en el día
+// Las 22 máquinas con cuántas inspecciones de metrología tienen en el día
 // (según la fecha de la inspección) y si fueron conformes:
 //   - verde: todas conformes; rojo: alguna no conforme; ámbar: inspecciones
 //     sin medidas; gris: sin inspecciones ese día.
-//   - Orden: columna izquierda de la 1 a la 11 de arriba hacia abajo;
-//     columna derecha de la 12 a la 21 de abajo hacia arriba.
+//   - Orden (16/12/2026, pedido por Julio): impares en la columna izquierda
+//     y pares en la derecha, de arriba hacia abajo (1 | 2, 3 | 4 … 21 | 22).
+//     Antes: izquierda 1 a 11 hacia abajo y derecha 12 a 22 hacia arriba.
 //   - Tocar una máquina abre sus inspecciones del día con sus medidas.
 //   - Filtro "Personas" (07/12/2026): al marcar una o varias personas el
-//     tablero se ve igual (las 21 máquinas), pero los números, colores,
+//     tablero se ve igual (las 22 máquinas), pero los números, colores,
 //     resumen y la ventana de cada máquina solo cuentan lo que hicieron esas
 //     personas. Empieza siempre sin filtro.
 //   - Pestaña "Seguimiento por persona" (07/12/2026): calendario de la
@@ -31,7 +32,7 @@ let usuarioActual = null;
 
   const PERMISOS_MODULO = ['metrologia.tablero_maquinas', 'metrologia.gestion'];
   const API = '/api/moldes/maquinas/';
-  const TOTAL = 21, FILAS = 11;
+  const TOTAL = 22, FILAS = 11;
   const REFRESCO_MS = 60 * 1000;
   const $ = (id) => document.getElementById(id);
   const esc = (t) => escapeHtml(t == null ? '' : String(t));
@@ -96,9 +97,10 @@ let usuarioActual = null;
   }
 
   // Fila y columna de cada máquina en la cuadrícula de 2 x 11.
+  // 16/12/2026: impares a la izquierda y pares a la derecha, de arriba hacia
+  // abajo (1 y 2 en la fila 1 … 21 y 22 en la fila 11).
   function ubicacion(n) {
-    if (n <= FILAS) return { fila: n, col: 1 };
-    return { fila: FILAS - (n - FILAS) + 1, col: 2 }; // 12 → fila 11 … 21 → fila 2
+    return { fila: Math.ceil(n / 2), col: n % 2 === 1 ? 1 : 2 };
   }
 
   function textoEstado(m) {
@@ -123,13 +125,7 @@ let usuarioActual = null;
         <span class="mm-maq-cant">${m.total}</span>
       </button>`;
     }).join('');
-    const leyenda = `<div class="mm-leyenda" style="grid-row:1;grid-column:2;" aria-hidden="true">
-      <span><i style="background:#009245"></i> Todas conformes</span>
-      <span><i style="background:#DF0000"></i> Alguna no conforme</span>
-      <span><i style="background:#C2620A"></i> Sin medidas</span>
-      <span><i style="background:#B8BFCB"></i> Sin inspecciones</span>
-    </div>`;
-    cont.innerHTML = html + leyenda;
+    cont.innerHTML = html;
   }
 
   function pintarResumen() {

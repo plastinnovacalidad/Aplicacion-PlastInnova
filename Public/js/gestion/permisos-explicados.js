@@ -427,6 +427,7 @@
         { codigo: 'metrologia.inspeccionar', titulo: 'Medir piezas', para: 'quien mide la pieza contra el plano.',
           vera: ['El formulario de medidas'], hace: ['Registrar medidas y enviar el reporte'] },
         { codigo: 'metrologia.historial', titulo: 'Ver el historial de inspecciones', para: 'quien revisa resultados anteriores.', vera: ['El historial de inspecciones'], hace: ['Consultar inspecciones pasadas'] },
+        { codigo: 'metrologia.eliminar_inspecciones', titulo: 'Eliminar inspecciones del historial', para: 'solo quien debe borrar registros de inspección guardados.', vera: ['El botón Eliminar en cada inspección del historial'], hace: ['Borrar una inspección guardada con sus medidas y fotos de evidencia'], nota: 'El permiso es aparte de ver el historial. Pide confirmación; la acción no se puede deshacer y queda en la auditoría.' },
         { codigo: 'metrologia.ver_observacion', titulo: 'Ver la observación', para: 'quien debe enterarse de las novedades de cada referencia antes de medir.',
           vera: ['El aviso "Novedad de esta referencia" (texto, quién y cuándo)', 'La observación de inspecciones anteriores en el historial, el detalle y el tablero de máquinas'], hace: ['Leer la novedad'], nopuede: ['editarla ni ver el historial de cambios'] },
         { codigo: 'metrologia.editar_observacion', titulo: 'Editar la observación y ver los cambios', para: 'quien deja avisos (novedades) sobre una referencia de molde.',
@@ -440,6 +441,7 @@
         { n: 'Referencias y planos', ic: 'fa-ruler-combined', col: 'span 3', h: 104, ve: o => t(o, 'metrologia.ver', 'metrologia.gestion'), por: ['metrologia.ver', 'metrologia.gestion'] },
         { n: 'Registrar medidas', ic: 'fa-pen-ruler', col: 'span 3', h: 104, ve: o => t(o, 'metrologia.inspeccionar', 'metrologia.gestion'), por: ['metrologia.inspeccionar', 'metrologia.gestion'] },
         { n: 'Historial de inspecciones', ic: 'fa-clock-rotate-left', col: '1 / -1', h: 64, ve: o => t(o, 'metrologia.historial', 'metrologia.gestion'), por: ['metrologia.historial', 'metrologia.gestion'] },
+        { n: 'Eliminar inspecciones del historial', ic: 'fa-trash', col: '1 / -1', h: 56, ve: o => t(o, 'metrologia.eliminar_inspecciones', 'metrologia.gestion'), por: ['metrologia.eliminar_inspecciones', 'metrologia.gestion'] },
         { n: 'Ver la observación de la referencia', ic: 'fa-eye', col: '1 / -1', h: 48, ve: o => t(o, 'metrologia.ver_observacion', 'metrologia.editar_observacion', 'metrologia.gestion'), por: ['metrologia.ver_observacion', 'metrologia.editar_observacion', 'metrologia.gestion'] },
         { n: 'Editar la observación y ver sus cambios', ic: 'fa-comment-dots', col: '1 / -1', h: 56, ve: o => t(o, 'metrologia.editar_observacion', 'metrologia.gestion'), por: ['metrologia.editar_observacion', 'metrologia.gestion'] }
       ]
@@ -468,18 +470,18 @@
       ]
     },
     // ------------------------------------------- Máquinas – Metrología
-    // 07/12/2026 (pedido por Julio): tablero de las 21 máquinas.
+    // 07/12/2026 (pedido por Julio): tablero de las 22 máquinas.
     {
       id: 'maqm', area: 'piezas', nombre: 'Máquinas – Metrología', icono: 'fa-solid fa-gears',
       perms: [
         { codigo: 'metrologia.tablero_maquinas', titulo: 'Ver el tablero de máquinas', para: 'supervisores y quien sigue las inspecciones en planta.',
-          vera: ['Máquinas – Metrología en su inicio', 'Las 21 máquinas con cuántas inspecciones tienen en el día y si fueron conformes', 'Las inspecciones y medidas de cada máquina'],
+          vera: ['Máquinas – Metrología en su inicio', 'Las 22 máquinas con cuántas inspecciones tienen en el día y si fueron conformes', 'Las inspecciones y medidas de cada máquina'],
           hace: ['Consultar las inspecciones de hoy o de otro día por máquina'], nopuede: ['registrar ni cambiar inspecciones'] }
       ],
       presets: [['Consulta', ['metrologia.tablero_maquinas']]],
       acceso: o => t(o, 'metrologia.tablero_maquinas', 'metrologia.gestion'),
       bloques: [
-        { n: 'Las 21 máquinas del día', ic: 'fa-gears', col: '1 / -1', h: 96, ve: o => t(o, 'metrologia.tablero_maquinas', 'metrologia.gestion'), por: ['metrologia.tablero_maquinas', 'metrologia.gestion'] },
+        { n: 'Las 22 máquinas del día', ic: 'fa-gears', col: '1 / -1', h: 96, ve: o => t(o, 'metrologia.tablero_maquinas', 'metrologia.gestion'), por: ['metrologia.tablero_maquinas', 'metrologia.gestion'] },
         { n: 'Inspecciones y medidas de cada máquina', ic: 'fa-ruler', col: '1 / -1', h: 56, ve: o => t(o, 'metrologia.tablero_maquinas', 'metrologia.gestion'), por: ['metrologia.tablero_maquinas', 'metrologia.gestion'] }
       ]
     },

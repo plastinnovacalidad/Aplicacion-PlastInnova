@@ -46,6 +46,9 @@ const PERMISOS_DISPONIBLES = [
   { codigo: 'metrologia.crear_referencia',descripcion: 'Crear nuevas referencias de moldes' },
   { codigo: 'metrologia.editar_cotas',    descripcion: 'Agregar o editar cotas y tolerancias' },
   { codigo: 'metrologia.eliminar_cotas',  descripcion: 'Eliminar cotas y tolerancias' },
+  // 16/12/2026 (pedido por Julio): eliminar inspecciones guardadas del
+  // historial de Metrología de planos (con sus medidas y fotos de evidencia).
+  { codigo: 'metrologia.eliminar_inspecciones', descripcion: 'Eliminar inspecciones del historial de metrología (con sus medidas y fotos de evidencia)' },
   // 07/12/2026 (pedido por Julio): corregir la observación de una inspección
   // ya guardada (con motivo; cada cambio queda registrado).
   // 07/12/2026 (MIGRACIÓN #88): también escribe/cambia la observación fija de cada referencia.
@@ -55,7 +58,7 @@ const PERMISOS_DISPONIBLES = [
   // (texto, quién y cuándo), sin historial ni edición.
   { codigo: 'metrologia.ver_observacion', descripcion: 'Ver la observación fija de una referencia (y la de inspecciones anteriores), sin editarla' },
   // 07/12/2026 (pedido por Julio): tablero "Máquinas – Metrología" (cuántas
-  // inspecciones tiene cada una de las 21 máquinas en el día y si fueron
+  // inspecciones tiene cada una de las 22 máquinas en el día y si fueron
   // conformes). Solo consulta.
   { codigo: 'metrologia.tablero_maquinas', descripcion: 'Ver el tablero de máquinas de metrología (inspecciones del día por máquina)' },
   // Antes se usaba en el frontend (Public/metrologia.html) sin estar en este
