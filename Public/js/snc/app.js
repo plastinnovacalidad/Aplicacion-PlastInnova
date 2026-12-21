@@ -1579,7 +1579,12 @@ let usuarioActual = null;
           cantidad_producida: n.cantidad_producida || '',
           cantidad_no_conforme: n.cantidad_no_conforme || '',
           defecto_codigo: n.defecto_codigo || '',
-          defecto_descripcion: n.defecto_descripcion || n.descripcion || '',
+          // 18/12/2026 (Julio): la descripción de la novedad va a "Descripción
+          // del problema" (antes caía en Defecto, cortada a 300 caracteres),
+          // con "Qué se hizo de inmediato" al final si lo tiene. Tope 1.000.
+          defecto_descripcion: n.defecto_descripcion || '',
+          descripcion: [n.descripcion, n.accion_inmediata ? `Qué se hizo de inmediato: ${n.accion_inmediata}` : '']
+            .map((t) => String(t || '').trim()).filter(Boolean).join('\n\n').slice(0, 1000),
           sucio: true,
         });
         return;

@@ -357,7 +357,11 @@ router.post('/snc/:id/desde-novedad/:nid', validarToken, requerirPermiso('snc.re
   const s = await cargar(req, res, true);
   if (!s) return;
   const n = await novedades.buscarNovedad(parseInt(req.params.nid, 10));
-  if (!n) return res.status(404).json({ error: 'Novedad no encontrada' });
+  // MIGRACIÓN #100: solo se puede pasar a SNC una novedad que la persona
+  // pueda ver (las propias, las de su rol o todas con 'ver_todas').
+  if (!novedades.puedeVerNovedad(n, req.usuario, tienePermiso(req.usuario.rol_id, 'novedades.ver_todas'))) {
+    return res.status(404).json({ error: 'Novedad no encontrada' });
+  }
   if (n.snc_id) return res.status(409).json({ error: 'Esa novedad ya está enlazada a otra SNC' });
   const origen = path.join(EVIDENCIAS_DIR, 'novedades');
   const fotos = await novedades.fotosDeNovedad(n.id, 'antes');

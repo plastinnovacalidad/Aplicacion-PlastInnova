@@ -1,4 +1,5 @@
 const { getDb, enTransaccion } = require('../db/connection');
+const { completar: completarIds } = require('../utils/enlaces'); // MIGRACIÓN #111
 
 // ======================== SALIDAS NO CONFORMES (MIGRACIÓN #61) ========================
 // 24/11/2026, pedido por Julio. Un registro SNC-AAAA-NNNN con:
@@ -273,6 +274,7 @@ async function crearSnc({ registro, usuario, fecha, hora }) {
       [consecutivo, anio, numero, fecha, hora, usuario.id, usuario.nombre, ...valores,
        registro.defecto_descripcion || null, ahora, ahora, usuario.nombre]
     );
+    await completarIds('snc', res.lastID, db); // MIGRACIÓN #114: lote_id
     return { id: res.lastID, consecutivo };
   });
 }
@@ -281,6 +283,7 @@ async function actualizarRegistro(id, { registro, usuario }) {
   const sets = CAMPOS_REGISTRO.map(c => `${c} = ?`).join(', ');
   await getDb().run(`UPDATE snc SET ${sets}, actualizado_en = ?, actualizado_por_nombre = ? WHERE id = ? AND eliminado = 0`,
     [...CAMPOS_REGISTRO.map(c => registro[c] == null ? null : registro[c]), ahoraISO(), usuario.nombre, id]);
+  await completarIds('snc', id); // MIGRACIÓN #114: lote_id
 }
 
 function tocar(id, usuario) {
@@ -638,6 +641,7 @@ function marcarPdfGuardado(id) {
 async function agregarIdea(sncId, { rama, texto, usuario }) {
   const r = await getDb().run('INSERT INTO snc_ideas (snc_id, rama, texto, estado, autor_nombre, creado_en) VALUES (?, ?, ?, ?, ?, ?)',
     [sncId, rama, texto, 'Idea', usuario.nombre, ahoraISO()]);
+  await completarIds('snc_ideas', r.lastID);
   return r.lastID;
 }
 
@@ -672,6 +676,7 @@ async function eliminarIdea(sncId, ideaId) {
 async function agregarSolucion(sncId, ideaId, { texto, usuario }) {
   const r = await getDb().run('INSERT INTO snc_soluciones (snc_id, idea_id, texto, autor_nombre, creado_en) VALUES (?, ?, ?, ?, ?)',
     [sncId, ideaId, texto, usuario.nombre, ahoraISO()]);
+  await completarIds('snc_soluciones', r.lastID);
   return r.lastID;
 }
 
@@ -691,6 +696,7 @@ async function pasarSolucionAAccion(sncId, solucion, datos, usuario) {
       [sncId, solucion.texto, datos.tipo, datos.responsable || null, datos.area_nombre || null, datos.fecha_compromiso || null, ahoraISO(), usuario.nombre]
     );
     await db.run('UPDATE snc_soluciones SET accion_id = ? WHERE id = ? AND snc_id = ?', [r.lastID, solucion.id, sncId]);
+    await completarIds('snc_acciones', r.lastID, db);
     return r.lastID;
   });
 }
@@ -702,6 +708,7 @@ async function agregarAccion(sncId, datos, usuario) {
      VALUES (?, ?, ?, ?, ?, ?, 'Pendiente', ?, ?)`,
     [sncId, datos.texto, datos.tipo, datos.responsable || null, datos.area_nombre || null, datos.fecha_compromiso || null, ahoraISO(), usuario.nombre]
   );
+  await completarIds('snc_acciones', r.lastID);
   return r.lastID;
 }
 
@@ -720,6 +727,7 @@ async function actualizarAccion(sncId, accionId, d) {
     [d.texto ?? actual.texto, d.tipo ?? actual.tipo, d.responsable ?? actual.responsable, d.area_nombre ?? actual.area_nombre,
      d.fecha_compromiso ?? actual.fecha_compromiso, estado, d.que_se_hizo ?? actual.que_se_hizo, cerradaEn, accionId, sncId]
   );
+  await completarIds('snc_acciones', accionId);
   return true;
 }
 
