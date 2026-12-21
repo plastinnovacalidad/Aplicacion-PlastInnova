@@ -2527,7 +2527,11 @@ async function iniciarBotWhatsApp(db) {
       console.error('   Es necesario volver a escanear el código QR desde la consola del servidor.');
     });
 
+    // 21/12/2026: cualquier error al atender un mensaje (por ejemplo, SQL Server
+    // rechazando un registro) se atrapa aquí. Antes tumbaba la app completa
+    // (rechazo sin manejar en Node 24); ahora se anota y se le avisa a la persona.
     client.on('message', async msg => {
+     try {
       if (!dbInstance) return;
       const tel = msg.from;
       const txtOrig = msg.body.trim();
@@ -2832,6 +2836,10 @@ async function iniciarBotWhatsApp(db) {
         }
         return;
       }
+     } catch (e) {
+      console.error(`⚠️ Error atendiendo un mensaje de WhatsApp de ${(() => { try { return nombreDe(msg.from); } catch (e2) { return msg.from; } })()}:`, e && e.message ? e.message : e);
+      try { await msg.reply('⚠️ No se pudo procesar tu mensaje (error del sistema). Intenta de nuevo en un momento; si sigue, avísale al administrador.'); } catch (e3) { /* sin conexión */ }
+     }
     });
 
     // client.initialize() devuelve una promesa: si se llama sin "await" (como
