@@ -39,7 +39,13 @@
 //   ítem ya cargado (aceptada <-> rechazada), la pasa también aquí. Sin esta
 //   opción solo se avisa, para no pisar lo que se haya corregido en esta app.
 //
-// Solo funciona con SQLite (MOTOR_BD=sqlite, lo normal hoy).
+// Funciona con los dos motores según el .env (MOTOR_BD):
+//   - sqlite: usa db/base_datos.db, como antes.
+//   - sqlserver: usa la base y el usuario de la app del .env (MSSQL_DATABASE,
+//     MSSQL_APP_USER). Sin --aplicar solo lee; con --aplicar escribe en esa
+//     base, así que con el .env de producción (calidad_produccion) hay que
+//     confirmar que es lo que se quiere. La copia previa es el .bak verificado
+//     de utils/importarGarantiasApp.js.
 //
 // 09/12/2026: la lógica (cómo se arma cada fila, qué se carga y qué no) se
 // movió a utils/importarGarantiasApp.js, que también usa el botón
@@ -70,19 +76,30 @@ function respaldoMasReciente() {
   return archivos[0].ruta;
 }
 
-async function main() {
-  if (String(process.env.MOTOR_BD || 'sqlite').trim().toLowerCase() === 'sqlserver') {
-    throw new Error('Este script solo trabaja con SQLite (MOTOR_BD=sqlserver en el .env).');
+const esMotorSqlServer = () => String(process.env.MOTOR_BD || 'sqlite').trim().toLowerCase() === 'sqlserver';
+
+// Abre la base del motor configurado en el .env: SQLite (como antes) o
+// SQL Server con el mismo adaptador que usa la app.
+async function abrirBase() {
+  if (esMotorSqlServer()) {
+    const { crearAdaptador } = require('../db/sqlserver/adaptador');
+    return crearAdaptador();
   }
+  const db = await open({ filename: DB_PATH, driver: sqlite3.Database, mode: APLICAR ? sqlite3.OPEN_READWRITE : sqlite3.OPEN_READONLY });
+  db.configure('busyTimeout', 15000);
+  return db;
+}
+
+async function main() {
   const archivo = archivoArg ? path.resolve(archivoArg) : respaldoMasReciente();
   const respaldo = imp.leerRespaldoJson(JSON.parse(fs.readFileSync(archivo, 'utf-8')));
   const { info, remisiones } = respaldo;
   console.log(`\nRespaldo: ${archivo}`);
   console.log(`Proyecto ${info.proyecto} · generado ${info.fecha} · ${remisiones.length} remisiones`);
+  console.log(`Motor: ${esMotorSqlServer() ? `SQL Server (${process.env.MSSQL_DATABASE || 'base del .env'})` : 'SQLite'}`);
   console.log(APLICAR ? 'MODO: APLICAR (se escribirá en la base)\n' : 'MODO: SIMULACIÓN (no se cambia nada; para cargar agrega --aplicar)\n');
 
-  const db = await open({ filename: DB_PATH, driver: sqlite3.Database, mode: APLICAR ? sqlite3.OPEN_READWRITE : sqlite3.OPEN_READONLY });
-  db.configure('busyTimeout', 15000);
+  const db = await abrirBase();
 
   try {
     const resultado = await imp.planificar(db, respaldo);
