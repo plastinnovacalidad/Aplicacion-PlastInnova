@@ -525,10 +525,9 @@ Server después del corte no está en SQLite** (habría que copiarlo a mano).
   la tarea y el computador permanece encendido (decisión del 19/12/2026).
 - **RESUELTO el 21/12/2026:** hacer el corte real (se cerró 3001, `.env` a
   SQL Server y se abrió `iniciar_app_sqlserver.cmd`; ver §11).
-- La consola `scripts/importar_garantias_app.js` sigue siendo solo SQLite
-  (se detiene si `MOTOR_BD=sqlserver`); el botón de la app sí funciona en los
-  dos motores. Si se quiere usar la consola contra SQL Server, hay que portar
-  su conexión directa a sqlite3 (fuera de este cambio).
+- **RESUELTO el 21/12/2026:** la consola `scripts/importar_garantias_app.js`
+  ya funciona con los dos motores (ver §13, "Cierre de pendientes menores").
+  El botón de la app ya funcionaba en ambos.
 
 **Importar desde app de Garantías en SQL Server (19/12/2026):**
 
@@ -823,11 +822,12 @@ hacen respaldo previo en SQLite, guardan lo borrado en un JSON en
 - #117: ubicación/numeración (dentro de la #66; su lista se llama
   `TABLAS_MAESTRO_117`); en SQLite sus índices están dentro del `try` de la #54.
 - Migraciones #109-#116 en SQL Server sin transacción (repetibles, no atómicas).
-- `respaldar_diario.cmd` tiene fin de línea LF (sin etiquetas: funciona, pero
-  conviene pasarlo a CRLF).
+- `respaldar_diario.cmd`: **RESUELTO el 21/12/2026**, quedó en CRLF en el
+  disco de trabajo (ver §13).
 - Probar en 3002: arranque con la #116, botón "Actualizar datos" de
   *Consulta de lotes* (primera carga) y `preparar_corte_sqlserver.cmd` contra
-  una base de ensayo antes del corte real.
+  una base de ensayo antes del corte real. (3002 se cerró el 21/12/2026 sin
+  hacer esas pruebas; el corte real sí se hizo.)
 
 ## 11. Corte de producción a SQL Server — 21/12/2026
 
@@ -1001,3 +1001,31 @@ Antes de tocar datos se hizo y verificó un respaldo adicional:
   al corte; ahora indica el uso diario (doble clic o `npm start`) y cómo
   revertir.
 - No se hizo commit; la app 3001 sigue abierta (HTTP 200).
+
+### Cierre de pendientes menores — 21/12/2026
+
+- **Consola de importación de Garantías con SQL Server:**
+  `scripts/importar_garantias_app.js` ya no se detiene con
+  `MOTOR_BD=sqlserver`. Con el `.env` actual usa `db/sqlserver/adaptador.js`
+  y la base/usuario de la app (`MSSQL_DATABASE`, `MSSQL_APP_USER`); con
+  `MOTOR_BD=sqlite` sigue abriendo `db/base_datos.db` como antes. Sin
+  `--aplicar` solo lee; con `--aplicar` escribe en la base del `.env` (en
+  producción, `calidad_produccion`) y antes hace la copia `.bak` verificada
+  de `utils/importarGarantiasApp.js`. `node --check` OK y simulación contra
+  `calidad_produccion`: 40 remisiones, 0 nuevos, 109 ya cargados y 4 sin
+  revisar, igual que el informe de §12. No se corrió `--aplicar` porque no
+  había nada nuevo que cargar.
+- **`respaldar_diario.cmd` en CRLF:** convertido a fin de línea Windows
+  (34 líneas, sin BOM). Como el repo usa `core.autocrlf=true`, Git guarda LF
+  en el índice y el archivo queda CRLF en el disco de trabajo (no genera
+  diff de contenido).
+- **Reinicio diario:** no hay tarea programada de reinicio/inicio (decisión
+  del 21/12/2026: el equipo permanece encendido). La única tarea de la app es
+  `Plast Innova - Respaldo diario` (6:30 a. m.; la de hoy corrió aún con
+  SQLite y la próxima, 22/12/2026, ya usará SQL Server).
+  `reinicio_diario.cmd` quedó corregido para abrir con
+  `iniciar_app_sqlserver.cmd` (antes `iniciar_app.cmd`) si se usa a mano.
+- **Deuda técnica anotada (sin cambio):** las migraciones #109–#116 en SQL
+  Server no van dentro de una transacción; son repetibles (comprueban qué
+  falta y solo actúan sobre lo pendiente), así que si una falla a mitad se
+  completa en el siguiente arranque. No se tocaron.
