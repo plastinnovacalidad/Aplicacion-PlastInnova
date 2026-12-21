@@ -19,6 +19,9 @@
 //   - Solo se vuelve a leer un libro si cambió su fecha de modificación.
 const fs = require('fs');
 const path = require('path');
+// 19/12/2026 (Fase 4): lo leído también se guarda en la tabla de lotes de la
+// base (produccion_lotes). Ver utils/lotesBase.js.
+const lotesBase = require('./lotesBase');
 
 let JSZip;
 try { JSZip = require('jszip'); } catch (e) { JSZip = null; } // viene con exceljs
@@ -202,7 +205,7 @@ async function actualizarOrigen(o) {
     porOrigen.set(o.id, { ...(previo || { filas: [] }), error: 'No se encontró el archivo (¿unidad P: conectada o archivo movido?).', avisoEn: new Date().toISOString() });
     return;
   }
-  if (previo && !previo.error && previo.mtimeMs === st.mtimeMs && previo.size === st.size) return;  // sin cambios
+  if (previo && !previo.error && previo.mtimeMs === st.mtimeMs && previo.size === st.size) return false;  // sin cambios
   let filas = null, error = null;
   for (let intento = 1; intento <= 2 && !filas; intento++) {
     try { filas = await leerLibro(o); } catch (e) {
@@ -212,6 +215,7 @@ async function actualizarOrigen(o) {
   }
   if (filas) {
     porOrigen.set(o.id, { mtimeMs: st.mtimeMs, size: st.size, filas, leidoEn: new Date().toISOString(), error: null });
+    return true;
   } else {
     console.error(`⚠️ Consulta de lotes (directo): no se pudo leer ${o.nombre}:`, error);
     const motivo = /zip|central directory|end of data/i.test(String(error))
@@ -241,8 +245,18 @@ function actualizar() {
   if (actualizando) return actualizando;
   const t = Date.now();
   actualizando = (async () => {
-    for (const o of ORIGENES) await actualizarOrigen(o);
+    const leidos = [];
+    for (const o of ORIGENES) if (await actualizarOrigen(o)) leidos.push({ nombre: o.nombre, filas: porOrigen.get(o.id).filas });
     armarIndice();
+    // Fase 4: los libros que se acaban de leer bien pasan a la tabla de lotes.
+    // Si falla, la consulta sigue funcionando igual (el error queda en el estado).
+    // Si la base nunca se llenó o la última vez falló, se pasan todos los
+    // libros que tengan datos (así el botón reintenta aunque no cambien).
+    const eb = lotesBase.estado();
+    const paraBase = (!eb.guardadoEn || eb.error)
+      ? ORIGENES.filter(o => porOrigen.get(o.id) && porOrigen.get(o.id).filas.length).map(o => ({ nombre: o.nombre, filas: porOrigen.get(o.id).filas }))
+      : leidos;
+    if (paraBase.length) await lotesBase.guardar(paraBase);
     ultimaActualizacion = new Date().toISOString();
     const filas = [...porOrigen.values()].reduce((s, d) => s + d.filas.length, 0);
     console.log(`📄 Consulta de lotes (directo): ${indice.lotes.length} lotes, ${filas} registros en ${Math.round((Date.now() - t) / 100) / 10} s.`);
@@ -261,6 +275,7 @@ function estado() {
     actualizado: ultimaActualizacion,
     actualizando: !!actualizando,
     lotes: indice ? indice.lotes.length : 0,
+    base: lotesBase.estado(),
     origenes: ORIGENES.map((o) => {
       const d = porOrigen.get(o.id) || {};
       return {

@@ -7,6 +7,7 @@
 // centralizado, en vez de quedar silenciado como pasaba en la app original
 // (sus callbacks de sqlite3 no siempre revisaban `err`).
 const { getDb, enTransaccion } = require('../db/connection');
+const { completar: completarIds, completarDefectos } = require('../utils/enlaces'); // MIGRACIÓN #111 y #116
 // MIGRACIÓN #92: las referencias de Muestreo viven en la tabla única.
 const { claveDe: claveReferencia, invalidarCacheBusqueda: invalidarCacheTablaUnica } = require('./maestroItems');
 
@@ -93,8 +94,8 @@ function buscarReferenciasSql(q) {
 // Antes (MIGRACIÓN #58 y tabla única paso 3) esto copiaba la tabla única a
 // iso_referencias. Desde la MIGRACIÓN #92 ya no hay nada que copiar: solo se
 // limpia la copia en memoria cuando la tabla única cambia (carga del CSV del
-// ERP), para que las referencias nuevas salgan de una vez. Los renombres del
-// ERP se pasan a los lotes y revisiones en data/maestroItems.js (aplicar).
+// ERP), para que las referencias nuevas salgan de una vez. (MIGRACIÓN #109:
+// ya no hay carga del CSV del ERP; el nombre de una referencia no se cambia.)
 let versionMaestroSincronizada = null;
 let ultimaRevisionMaestro = 0;
 async function sincronizarMaestroCadaMinuto() {
@@ -224,18 +225,29 @@ function listarDefectosCatalogo() {
   return getDb().all(`SELECT id, codigo, area, descripcion, severidad, estado FROM iso_tipificacion_defectos ORDER BY codigo`);
 }
 
-function crearDefectoCatalogo(codigo, area, descripcion, severidad) {
-  return getDb().run(
+// MIGRACIÓN #116: al crear o editar, se recalculan el prefijo y el área
+// origen del catálogo (ver completarDefectos en utils/enlaces.js). Si eso
+// falla, el defecto igual queda guardado.
+async function recalcularPrefijosDefectos() {
+  try { await completarDefectos(); } catch (e) { console.error('⚠️ No se pudo recalcular el prefijo de los defectos:', e.message); }
+}
+
+async function crearDefectoCatalogo(codigo, area, descripcion, severidad) {
+  const res = await getDb().run(
     `INSERT INTO iso_tipificacion_defectos (codigo, area, descripcion, severidad, estado) VALUES (?, ?, ?, ?, 'Activo')`,
     [codigo, area, descripcion, severidad]
   );
+  await recalcularPrefijosDefectos();
+  return res;
 }
 
-function actualizarDefectoCatalogo(id, codigo, area, descripcion, severidad, estado) {
-  return getDb().run(
+async function actualizarDefectoCatalogo(id, codigo, area, descripcion, severidad, estado) {
+  const res = await getDb().run(
     `UPDATE iso_tipificacion_defectos SET codigo = ?, area = ?, descripcion = ?, severidad = ?, estado = ? WHERE id = ?`,
     [codigo, area, descripcion, severidad, estado, id]
   );
+  await recalcularPrefijosDefectos();
+  return res;
 }
 
 function eliminarDefectoCatalogo(id) {
@@ -249,11 +261,15 @@ function eliminarDefectoCatalogo(id) {
 // Ojo: iso_defectos_encontrados referencia por "codigo", no por "id".
 // 24/11/2026 (MIGRACIÓN #63): ya no se cuentan problemas, reportes ni el
 // catálogo de causas de trazabilidad -- esas tablas se eliminaron.
+// MIGRACIÓN #110: también las garantías, cuya causal (problema_id) apunta a
+// este catálogo.
 async function contarUsosDeDefecto(id, codigo) {
   const db = getDb();
   const filas = await db.all(
-    `SELECT 'muestreos' AS tabla, COUNT(*) AS total FROM iso_defectos_encontrados WHERE codigo_defecto = ?`,
-    [codigo]
+    `SELECT 'muestreos' AS tabla, COUNT(*) AS total FROM iso_defectos_encontrados WHERE codigo_defecto = ?
+     UNION ALL
+     SELECT 'garantías' AS tabla, COUNT(*) AS total FROM garantias WHERE problema_id = ?`,
+    [codigo, id]
   );
   const total = filas.reduce((acc, f) => acc + f.total, 0);
   return { total, detalle: filas.filter(f => f.total > 0) };
@@ -348,7 +364,7 @@ function obtenerPlanActualPorReferencia(referencia) {
 // un lote que ya se había Aceptado o Rechazado. Ahora, un lote nuevo nace
 // 'Pendiente' (por el DEFAULT de la tabla) y uno existente conserva el
 // estado que ya tenía.
-async function upsertLote({ id_lote, referencia, modulo, cantidad_total, metodo_en_proceso, id_revision, proveedor, oc_factura, maquina }) {
+async function upsertLote({ id_lote, referencia, modulo, cantidad_total, metodo_en_proceso, proveedor, oc_factura, maquina }) {
   const db = getDb();
   // MIGRACIÓN #58: el tipo de inspección vive en la referencia; el lote
   // guarda el que tenía la referencia al crearlo.
@@ -365,20 +381,20 @@ async function upsertLote({ id_lote, referencia, modulo, cantidad_total, metodo_
   // la llave foránea obligaba a escribirla exactamente igual).
   referencia = planRef.nombreTabla || referencia;
   await db.run(
-    `INSERT INTO iso_lotes (id_lote, referencia, modulo, cantidad_total, metodo_en_proceso, plan_actual, id_revision, proveedor, oc_factura, maquina)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO iso_lotes (id_lote, referencia, modulo, cantidad_total, metodo_en_proceso, plan_actual, proveedor, oc_factura, maquina)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id_lote) DO UPDATE SET
         referencia=excluded.referencia,
         modulo=excluded.modulo,
         cantidad_total=excluded.cantidad_total,
         metodo_en_proceso=excluded.metodo_en_proceso,
         plan_actual=excluded.plan_actual,
-        id_revision=excluded.id_revision,
         proveedor=excluded.proveedor,
         oc_factura=excluded.oc_factura,
         maquina=excluded.maquina`,
-    [id_lote, referencia, modulo, cantidad_total, metodo_en_proceso || null, plan, id_revision || null, proveedor || null, oc_factura || null, maquina || null]
+    [id_lote, referencia, modulo, cantidad_total, metodo_en_proceso || null, plan, proveedor || null, oc_factura || null, maquina || null]
   );
+  await completarIds('iso_lotes', id_lote, db); // MIGRACIÓN #111: maestro_id
   return { id_lote, plan_actual: plan, referencia };
 }
 
@@ -399,14 +415,13 @@ async function obtenerLotePorId(id) {
   return { ...lote, muestreos };
 }
 
-function listarLotes({ estado, modulo, q, limit, desde, hasta, id_revision } = {}) {
+function listarLotes({ estado, modulo, q, limit, desde, hasta } = {}) {
   // 09/12/2026 (MIGRACIÓN #91): snc_id = reclamo a proveedor (Salidas no
   // conformes) creado desde este lote, si ya hay uno.
   let sql = `SELECT iso_lotes.*, (SELECT MIN(s.id) FROM snc s WHERE s.iso_lote_id = iso_lotes.id_lote AND s.eliminado = 0) AS snc_id FROM iso_lotes WHERE 1=1`;
   const params = [];
   if (estado && estado !== 'Todos') { sql += ` AND estado_final = ?`; params.push(estado); }
   if (modulo) { sql += ` AND modulo = ?`; params.push(modulo); }
-  if (id_revision) { sql += ` AND id_revision = ?`; params.push(id_revision); }
   if (q) { sql += ` AND (id_lote LIKE ? OR referencia LIKE ?)`; params.push(`%${q}%`, `%${q}%`); }
   if (desde) { sql += ` AND date(fecha_creacion) >= ?`; params.push(desde); }
   if (hasta) { sql += ` AND date(fecha_creacion) <= ?`; params.push(hasta); }
@@ -457,15 +472,19 @@ function dashboardTendencias(dias, modulo = 'Recepcion') {
   );
 }
 
+// 18/12/2026 (organización de la base, opción A): se agrupa por el área del
+// catálogo (area_id), así "Inyección 1" e "Inyección 2" suman en Inyección.
+// Si el muestreo no tiene area_id, se usa el texto guardado.
 function dashboardDefectosArea(dias) {
   const d = Number.isFinite(dias) ? dias : 30;
   return getDb().all(
-    `SELECT m.area, COUNT(*) as cantidad, td.severidad
+    `SELECT COALESCE(ar.nombre, m.area) AS area, COUNT(*) as cantidad, td.severidad
      FROM iso_defectos_encontrados de
      JOIN iso_tipificacion_defectos td ON de.codigo_defecto = td.codigo
      JOIN iso_muestreos m ON de.id_muestreo = m.id_muestreo
+     LEFT JOIN iso_areas ar ON ar.id = m.area_id
      WHERE m.fecha_hora >= date('now', ?) AND m.area IS NOT NULL
-     GROUP BY m.area, td.severidad ORDER BY cantidad DESC`,
+     GROUP BY COALESCE(ar.nombre, m.area), td.severidad ORDER BY cantidad DESC`,
     [`-${d} days`]
   );
 }
@@ -576,6 +595,7 @@ async function crearMuestreo({ id_lote, tipo, analista, cantidad_muestreada, dec
         await db.run(`INSERT INTO iso_defectos_encontrados (id_muestreo, codigo_defecto, cantidad) VALUES (?, ?, ?)`, [idMuestreo, d.codigo, d.cantidad || 1]);
       }
     }
+    await completarIds('iso_muestreos', idMuestreo, db); // analista_id y area_id
     return idMuestreo;
   };
   return dbExterno ? ejecutar(dbExterno) : enTransaccion(ejecutar);
@@ -638,7 +658,7 @@ async function cerrarLotesInactivos(dias) {
      LEFT JOIN iso_muestreos m ON m.id_lote = l.id_lote
      WHERE l.estado_final = 'Pendiente'
      GROUP BY l.id_lote
-     HAVING COALESCE(MAX(m.fecha_hora), l.fecha_creacion) <= datetime('now', 'localtime', ?)`,
+     HAVING COALESCE(MAX(m.fecha_hora), MAX(l.fecha_creacion)) <= datetime('now', 'localtime', ?)`,
     [`-${parseInt(dias, 10)} days`]
   );
   for (const { id_lote } of inactivos) {
@@ -708,54 +728,6 @@ function listarMuestreosHistorial(f = {}) {
      LIMIT ?`,
     [...params, lim]
   );
-}
-
-// ======================== REVISIONES ========================
-// Consecutivo con formato INS-MMYY-NNN. Igual que en la app original: se
-// calcula leyendo el máximo existente del mes, sin un contador dedicado —
-// aceptable aquí porque las revisiones se crean una a la vez desde el
-// formulario, nunca en paralelo por la misma persona.
-async function generarConsecutivoRevision() {
-  const db = getDb();
-  const mes = new Date().getMonth() + 1;
-  const anio = new Date().getFullYear().toString().slice(-2);
-  const prefijo = `INS-${String(mes).padStart(2, '0')}${anio}`;
-  const row = await db.get(
-    `SELECT numero_revision FROM iso_revisiones WHERE numero_revision LIKE ? ORDER BY id_revision DESC LIMIT 1`,
-    [`${prefijo}-%`]
-  );
-  let num = 1;
-  if (row) {
-    const partes = row.numero_revision.split('-');
-    num = parseInt(partes[2], 10) + 1;
-  }
-  return `${prefijo}-${String(num).padStart(3, '0')}`;
-}
-
-async function crearRevision({ referencia, cantidad_programada, maquina }) {
-  const db = getDb();
-  const numero = await generarConsecutivoRevision();
-  const result = await db.run(
-    `INSERT INTO iso_revisiones (numero_revision, referencia, cantidad_programada, maquina) VALUES (?, ?, ?, ?)`,
-    [numero, referencia, cantidad_programada, maquina || null]
-  );
-  return { id_revision: result.lastID, numero_revision: numero };
-}
-
-function listarRevisiones() {
-  return getDb().all(`SELECT * FROM iso_revisiones ORDER BY fecha_inicio DESC LIMIT 50`);
-}
-
-async function obtenerRevisionPorId(id) {
-  const db = getDb();
-  const rev = await db.get(`SELECT * FROM iso_revisiones WHERE id_revision = ?`, [id]);
-  if (!rev) return null;
-  const lotes = await db.all(`SELECT * FROM iso_lotes WHERE id_revision = ?`, [id]);
-  const muestreos = await db.all(
-    `SELECT m.*, l.id_lote FROM iso_muestreos m JOIN iso_lotes l ON m.id_lote = l.id_lote WHERE l.id_revision = ? ORDER BY m.fecha_hora`,
-    [id]
-  );
-  return { ...rev, lotes, muestreos };
 }
 
 // ======================== REPORTES ========================
@@ -869,9 +841,6 @@ module.exports = {
   cambiarTratamientoLote,
   cerrarLotesInactivos,
   cambiarPlan,
-  crearRevision,
-  listarRevisiones,
-  obtenerRevisionPorId,
   obtenerMuestreoConLote,
   obtenerDefectosDeMuestreo,
   obtenerLotesPorReferencia,

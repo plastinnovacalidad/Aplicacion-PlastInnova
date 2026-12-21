@@ -64,13 +64,20 @@ let usuarioActual = null;
   }
 
   // ------------------------------------------------------------ estado de los libros
+  // 19/12/2026 (Fase 4): lo leído también se guarda en la tabla de lotes de la base.
+  function baseTexto(b) {
+    if (!b || !b.guardadoEn) return b && b.guardando ? ' · guardando en la base…' : '';
+    return ` · en la base: ${Number(b.lotes || 0).toLocaleString('es-CO')} (${esc(fechaHora(b.guardadoEn))})`;
+  }
   function pintarEstado(e) {
     if (!e) return;
     if (e.actualizando && !e.actualizado) $('ltEstadoTexto').innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Leyendo los libros de producción…';
-    else if (e.actualizado) $('ltEstadoTexto').innerHTML = `<i class="fa-solid fa-database"></i> Datos leídos: <b>${esc(fechaHora(e.actualizado))}</b> · ${e.lotes.toLocaleString('es-CO')} lotes${e.actualizando ? ' · <i class="fa-solid fa-spinner fa-spin"></i> actualizando…' : ''}`;
+    else if (e.actualizado) $('ltEstadoTexto').innerHTML = `<i class="fa-solid fa-database"></i> Datos leídos: <b>${esc(fechaHora(e.actualizado))}</b> · ${e.lotes.toLocaleString('es-CO')} lotes${baseTexto(e.base)}${e.actualizando ? ' · <i class="fa-solid fa-spinner fa-spin"></i> actualizando…' : ''}`;
     const conError = (e.origenes || []).filter(o => o.error);
-    $('ltAviso').hidden = !conError.length;
-    $('ltAviso').innerHTML = conError.map(o => `<div><i class="fa-solid fa-triangle-exclamation"></i> <b>${esc(o.nombre)}:</b> ${esc(o.error)}${o.registros ? ` Se muestran los datos leídos antes (${o.registros.toLocaleString('es-CO')} registros).` : ''}</div>`).join('');
+    const errorBase = e.base && e.base.error;
+    $('ltAviso').hidden = !conError.length && !errorBase;
+    $('ltAviso').innerHTML = conError.map(o => `<div><i class="fa-solid fa-triangle-exclamation"></i> <b>${esc(o.nombre)}:</b> ${esc(o.error)}${o.registros ? ` Se muestran los datos leídos antes (${o.registros.toLocaleString('es-CO')} registros).` : ''}</div>`).join('')
+      + (errorBase ? `<div><i class="fa-solid fa-triangle-exclamation"></i> <b>Tabla de lotes:</b> ${esc(errorBase)} La consulta sigue funcionando; vuelve a tocar "Actualizar datos".</div>` : '');
     $('ltOrigenesLista').innerHTML = `<table class="lt-tabla-or"><thead><tr><th>Origen</th><th>Guardado en la NAS</th><th class="num">Registros</th></tr></thead><tbody>${(e.origenes || []).map(o => `
       <tr><td>${esc(o.nombre)}<span class="archivo">${esc(o.archivo)}</span>${o.error ? `<span class="error">${esc(o.error)}</span>` : ''}</td>
       <td>${o.modificado ? esc(fechaHora(o.modificado)) : '—'}</td><td class="num">${o.registros.toLocaleString('es-CO')}</td></tr>`).join('')}</tbody></table>`;

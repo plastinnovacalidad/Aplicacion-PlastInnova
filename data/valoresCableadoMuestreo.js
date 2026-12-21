@@ -13,6 +13,7 @@ const { ahoraISO } = require('../utils/fechas');
 const { calcularPlan, evaluarDecision } = require('../utils/iso2859');
 const { claveReferenciaSuperficie, referenciaSuperficieSinColor } = require('../utils/produccionDirecto');
 const iso = require('./iso2859');
+const { completar: completarIds } = require('../utils/enlaces'); // MIGRACIÓN #111
 
 const MODULO_LOTE = 'Produccion';
 
@@ -166,10 +167,10 @@ async function registrarMuestreo({
 
     // Lote: si ya existía (por ejemplo, creado desde Muestreos ISO) se
     // actualizan solo los datos que este módulo conoce; no se tocan
-    // proveedor, OC, revisión ni el estado final anterior hasta el final.
+    // proveedor, OC ni el estado final anterior hasta el final.
     await db.run(
-      `INSERT INTO iso_lotes (id_lote, referencia, modulo, cantidad_total, metodo_en_proceso, plan_actual, id_revision, proveedor, oc_factura, maquina)
-       VALUES (?, ?, ?, ?, NULL, ?, NULL, NULL, ?, ?)
+      `INSERT INTO iso_lotes (id_lote, referencia, modulo, cantidad_total, metodo_en_proceso, plan_actual, proveedor, oc_factura, maquina)
+       VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, ?)
        ON CONFLICT(id_lote) DO UPDATE SET
           referencia=excluded.referencia,
           cantidad_total=excluded.cantidad_total,
@@ -195,6 +196,9 @@ async function registrarMuestreo({
       [idLote, referenciaLote, refSuperficie, cantidad, fecha, linea, orden, responsable, fuente,
         analista, ahora, analista, ahora]
     );
+    // MIGRACIÓN #111: maestro_id del lote y creado_por_id / maestro_id de sus datos.
+    await completarIds('iso_lotes', idLote, db);
+    await completarIds('valores_muestreo_lotes', idLote, db);
 
     const id = await iso.crearMuestreo({
       id_lote: idLote,

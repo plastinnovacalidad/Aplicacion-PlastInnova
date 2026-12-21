@@ -301,11 +301,11 @@ router.delete('/iso2859/catalogos/planes/:producto', validarToken, puedeGestiona
 
 // ======================== LOTES ========================
 router.post('/iso2859/lotes', validarToken, puedeCrearLote, asyncHandler(async (req, res) => {
-  const { id_lote, referencia, modulo, cantidad_total, metodo_en_proceso, id_revision, proveedor, oc_factura, maquina } = req.body;
+  const { id_lote, referencia, modulo, cantidad_total, metodo_en_proceso, proveedor, oc_factura, maquina } = req.body;
   if (!id_lote || !referencia || !modulo || !cantidad_total) {
     return res.status(400).json({ error: 'id_lote, referencia, modulo y cantidad_total son obligatorios' });
   }
-  const resultado = await iso.upsertLote({ id_lote, referencia, modulo, cantidad_total, metodo_en_proceso, id_revision, proveedor, oc_factura, maquina });
+  const resultado = await iso.upsertLote({ id_lote, referencia, modulo, cantidad_total, metodo_en_proceso, proveedor, oc_factura, maquina });
   res.json(resultado);
 }));
 
@@ -640,23 +640,6 @@ router.post('/iso2859/muestreos/cambiar-plan', validarToken, puedeCambiarPlan, a
     usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre
   });
   res.json({ ok: true, ...resultado });
-}));
-
-// ======================== REVISIONES ========================
-router.post('/iso2859/revisiones', validarToken, puedeCrearLote, asyncHandler(async (req, res) => {
-  const { referencia, cantidad_programada, maquina } = req.body;
-  if (!referencia) return res.status(400).json({ error: 'referencia es obligatoria' });
-  res.json(await iso.crearRevision({ referencia, cantidad_programada, maquina }));
-}));
-
-router.get('/iso2859/revisiones', validarToken, puedeLeer, asyncHandler(async (req, res) => {
-  res.json(await iso.listarRevisiones());
-}));
-
-router.get('/iso2859/revisiones/:id', validarToken, puedeLeer, asyncHandler(async (req, res) => {
-  const rev = await iso.obtenerRevisionPorId(req.params.id);
-  if (!rev) return res.status(404).json({ error: 'Revisión no encontrada' });
-  res.json(rev);
 }));
 
 // ======================== REPORTES (PDF) ========================
