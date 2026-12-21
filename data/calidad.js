@@ -62,10 +62,15 @@ async function obtenerTendencias(meses) {
   const claves = ultimosMeses(cantidadMeses);
   const db = getDb();
 
-  const garantiasRows = await db.all('SELECT fecha_reporte FROM garantias');
+  const garantiasRows = await db.all('SELECT fecha_reporte, fecha_reporte_iso FROM garantias');
   const conteoGarantias = {};
   for (const g of garantiasRows) {
-    const clave = `${extractYear(g.fecha_reporte)}-${extractMonth(g.fecha_reporte)}`;
+    // FASE 2 (auditoria 17/12/2026): usar la fecha normalizada; si falta, se
+    // conserva el parseo anterior del texto original.
+    const iso = String(g.fecha_reporte_iso || '').trim();
+    const clave = /^\d{4}-\d{2}-\d{2}$/.test(iso)
+      ? iso.slice(0, 7)
+      : `${extractYear(g.fecha_reporte)}-${extractMonth(g.fecha_reporte)}`;
     conteoGarantias[clave] = (conteoGarantias[clave] || 0) + 1;
   }
 
@@ -288,6 +293,17 @@ async function obtenerPicoGarantias(umbral, ventanaDias) {
 // como el reporte aparte de garantías (obtenerGarantiasReportePeriodo, como
 // su propia sección) — para no calcular lo mismo dos veces con SQL
 // ligeramente distinto en cada lado.
+// Límites del periodo según el motor (17/12/2026, migración a SQL Server):
+// en SQLite garantias.fecha_creacion y moldes_inspecciones.created_at están
+// en UTC, por eso el bot manda también desdeUTC/hastaUTC. En SQL Server todas
+// las fechas quedaron en hora de Colombia, así que ahí los "UTC" se
+// reemplazan por los locales (si vienen); con SQLite no cambia nada.
+function limitesSegunMotor(limites = {}) {
+  const enSqlServer = getDb().motor === 'sqlserver';
+  if (!enSqlServer || limites.desdeLocal == null || limites.hastaLocal == null) return limites;
+  return { ...limites, desdeUTC: limites.desdeLocal, hastaUTC: limites.hastaLocal };
+}
+
 async function topReferenciasGarantias(desdeUTC, hastaUTC, limite = 10) {
   const db = getDb();
   return db.all(`
@@ -333,7 +349,8 @@ async function fueraToleranciaDetallePeriodo(desdeUTC, hastaUTC, limite = 10) {
 // garantias/moldes_inspecciones usan `datetime('now')`/`CURRENT_TIMESTAMP`
 // (UTC) — ver whatsapp_bot_service.js, que arma ambos pares de límites a
 // partir de la misma fecha antes de llamar aquí.
-async function obtenerResumenPeriodo({ desdeLocal, hastaLocal, desdeUTC, hastaUTC }) {
+async function obtenerResumenPeriodo(limites) {
+  const { desdeLocal, hastaLocal, desdeUTC, hastaUTC } = limitesSegunMotor(limites);
   const db = getDb();
 
   const primeraPieza = await db.all(`
@@ -410,7 +427,8 @@ async function obtenerResumenPeriodo({ desdeLocal, hastaLocal, desdeUTC, hastaUT
 // aviso de cuántos quedaron afuera si hubo más). El resumen general sigue
 // trayendo su propia sección de garantías (conteo + top 10) sin cambios —
 // este reporte es un complemento, no un reemplazo.
-async function obtenerGarantiasReportePeriodo({ desdeUTC, hastaUTC }) {
+async function obtenerGarantiasReportePeriodo(limites) {
+  const { desdeUTC, hastaUTC } = limitesSegunMotor(limites);
   const db = getDb();
 
   const totales = await db.get(`
@@ -459,7 +477,8 @@ async function obtenerGarantiasReportePeriodo({ desdeUTC, hastaUTC }) {
 // que ya existía en obtenerResumenMetrologia() (histórico completo, sin
 // filtro — la usa el dashboard web), solo que aquí SÍ se filtra por
 // periodo, igual que fueraToleranciaDetallePeriodo ya hace más arriba.
-async function obtenerMetrologiaReportePeriodo({ desdeUTC, hastaUTC }) {
+async function obtenerMetrologiaReportePeriodo(limites) {
+  const { desdeUTC, hastaUTC } = limitesSegunMotor(limites);
   const db = getDb();
 
   const totales = await db.get(`

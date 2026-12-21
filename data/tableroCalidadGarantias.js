@@ -7,7 +7,7 @@ const { getDb } = require('../db/connection');
 // están en utils/tableroCalidad.js (garantias y garantiasInicio).
 function listarAprobadas() {
   return getDb().all(
-    "SELECT fecha_reporte, referencia, cantidad, problema, tipo_solicitud FROM garantias WHERE UPPER(estado) = 'APROBADA'");
+    "SELECT fecha_reporte, fecha_reporte_iso, referencia, cantidad, problema, tipo_solicitud FROM garantias WHERE UPPER(estado) = 'APROBADA'");
 }
 
 module.exports = { listarAprobadas };

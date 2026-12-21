@@ -463,7 +463,11 @@ function filtrarGarantias(lista, f, desde, hasta) {
   let invalidas = 0;
   const G = [];
   for (const g of lista) {
-    const fecha = fechaGarantia(g.fecha_reporte);
+    // FASE 2 (auditoria 17/12/2026): fecha_reporte_iso es la fecha ya
+    // normalizada (AAAA-MM-DD) que mantiene la base; si falta (base vieja o
+    // fecha mal escrita) se usa el texto original como antes.
+    const iso = String(g.fecha_reporte_iso || '').trim();
+    const fecha = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : fechaGarantia(g.fecha_reporte);
     if (!fecha || !fechaValida(fecha, hoy)) { invalidas++; continue; }
     if ((desde && fecha < desde) || (hasta && fecha > hasta)) continue;
     const c = colorDe(g.referencia);

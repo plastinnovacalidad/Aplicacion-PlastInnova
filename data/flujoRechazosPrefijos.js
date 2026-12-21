@@ -1,14 +1,18 @@
 const { getDb, enTransaccion } = require('../db/connection');
 const { ahoraISO } = require('../utils/fechas');
 const { registrarCambio } = require('./auditoria');
+const { completar: completarIds, completarDefectos } = require('../utils/enlaces'); // MIGRACIÓN #111 y #116
 const { PREFIJOS_POR_DEFECTO, UMBRAL_OTROS_POR_DEFECTO, ES_DETECTA } = require('../utils/flujoRechazos');
 
 // ======================== PREFIJOS DEL MAPA DE FLUJO DE RECHAZOS ========================
 // 14/12/2026 (pedido por Julio, MIGRACIÓN #96): tabla editable de prefijos
 // del código del motivo -> área origen (y su color), y el umbral de "Otros"
-// (tablero_calidad_ajustes, clave 'flujo_umbral_otros'). Se edita en el
+// (MIGRACIÓN #110: fila 'flujo_umbral_otros' de tablero_calidad_metas;
+// antes en la tabla tablero_calidad_ajustes, que se borró). Se edita en el
 // Tablero de calidad con 'tablero_calidad.prefijos'; cada cambio queda en la
 // auditoría. Área "=DETECTA" = es del área que lo detectó (mala manipulación).
+
+const CLAVE_UMBRAL = 'flujo_umbral_otros';
 
 async function listar() {
   const db = getDb();
@@ -19,7 +23,7 @@ async function listar() {
     // Si la MIGRACIÓN #96 no alcanzó a correr, se usa la tabla por defecto.
     return { prefijos: PREFIJOS_POR_DEFECTO, umbral: UMBRAL_OTROS_POR_DEFECTO, actualizado: null };
   }
-  const aj = await db.get("SELECT valor, actualizado_en, actualizado_por FROM tablero_calidad_ajustes WHERE clave = 'flujo_umbral_otros'").catch(() => null);
+  const aj = await db.get(`SELECT meta AS valor, actualizado_en, actualizado_por FROM tablero_calidad_metas WHERE clave = '${CLAVE_UMBRAL}'`).catch(() => null);
   const umbral = aj && aj.valor != null && Number.isFinite(Number(aj.valor)) ? Number(aj.valor) : UMBRAL_OTROS_POR_DEFECTO;
   return { prefijos: filas.length ? filas : PREFIJOS_POR_DEFECTO, umbral, actualizado: aj && aj.actualizado_en ? { en: aj.actualizado_en, por: aj.actualizado_por } : null };
 }
@@ -52,11 +56,16 @@ async function guardar(lista, umbral, usuario) {
   await enTransaccion(async (db) => {
     await db.run('DELETE FROM tablero_calidad_prefijos');
     for (const p of nuevos) {
+      // MIGRACIÓN #111: area_id = área del catálogo con ese nombre (si no
+      // existe, queda sin enlace).
       await db.run('INSERT INTO tablero_calidad_prefijos (prefijo, area, color, actualizado_en, actualizado_por) VALUES (?, ?, ?, ?, ?)', [p.prefijo, p.area, p.color, ahora, quien]);
+      await completarIds('tablero_calidad_prefijos', p.prefijo, db);
     }
-    const ya = await db.get("SELECT clave FROM tablero_calidad_ajustes WHERE clave = 'flujo_umbral_otros'");
-    if (ya) await db.run("UPDATE tablero_calidad_ajustes SET valor = ?, actualizado_en = ?, actualizado_por = ? WHERE clave = 'flujo_umbral_otros'", [String(u), ahora, quien]);
-    else await db.run("INSERT INTO tablero_calidad_ajustes (clave, valor, actualizado_en, actualizado_por) VALUES ('flujo_umbral_otros', ?, ?, ?)", [String(u), ahora, quien]);
+    // MIGRACIÓN #116: el catálogo de defectos toma el área de su prefijo.
+    try { await completarDefectos(db); } catch (e) { console.error('⚠️ No se pudo recalcular el área de los defectos:', e.message); }
+    const ya = await db.get('SELECT clave FROM tablero_calidad_metas WHERE clave = ?', [CLAVE_UMBRAL]);
+    if (ya) await db.run('UPDATE tablero_calidad_metas SET meta = ?, actualizado_en = ?, actualizado_por = ? WHERE clave = ?', [u, ahora, quien, CLAVE_UMBRAL]);
+    else await db.run('INSERT INTO tablero_calidad_metas (clave, meta, actualizado_en, actualizado_por) VALUES (?, ?, ?, ?)', [CLAVE_UMBRAL, u, ahora, quien]);
   });
   // Auditoría: qué cambió.
   const txt = (p) => `${p.prefijo}=${p.area === ES_DETECTA ? 'área que detecta' : p.area}`;

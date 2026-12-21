@@ -1,4 +1,4 @@
-const { getDb } = require('../db/connection');
+const { getDb, esSqlServer } = require('../db/connection');
 const { ahoraISO } = require('../utils/fechas');
 
 // ======================== REGISTRO DE CAMBIOS (AUDITORÍA GLOBAL) ========================
@@ -36,8 +36,27 @@ function listarCambios(filtros = {}) {
   if (filtros.entidad) { condiciones.push('rc.entidad = ?'); params.push(filtros.entidad); }
   if (filtros.accion) { condiciones.push('rc.accion = ?'); params.push(filtros.accion); }
   if (filtros.usuario) { condiciones.push('(rc.hecho_por_nombre LIKE ? OR u.nombre LIKE ?)'); params.push(`%${filtros.usuario}%`, `%${filtros.usuario}%`); }
-  if (filtros.desde) { condiciones.push('rc.fecha >= ?'); params.push(filtros.desde); }
-  if (filtros.hasta) { condiciones.push('rc.fecha <= ?'); params.push(filtros.hasta + ' 23:59:59'); }
+  if (filtros.desde) {
+    condiciones.push('rc.fecha >= ?');
+    // FASE 2 (auditoría 17/12/2026): SQLite guarda UTC ISO terminado en Z; el
+    // día local de Colombia (UTC-5) empieza a las 05:00 UTC. SQL Server guarda
+    // hora local de Colombia, así que se compara contra la medianoche local.
+    params.push(esSqlServer() ? `${filtros.desde} 00:00:00` : `${filtros.desde}T05:00:00.000Z`);
+  }
+  if (filtros.hasta) {
+    condiciones.push('rc.fecha <= ?');
+    if (esSqlServer()) {
+      params.push(`${filtros.hasta} 23:59:59`);
+    } else {
+      let limite = `${filtros.hasta} 23:59:59`;
+      const m = String(filtros.hasta).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (m) {
+        const siguiente = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + 1));
+        limite = `${siguiente.toISOString().slice(0, 10)}T04:59:59.999Z`;
+      }
+      params.push(limite);
+    }
+  }
   if (filtros.q) { condiciones.push('(rc.detalle LIKE ? OR rc.entidad_id LIKE ?)'); params.push(`%${filtros.q}%`, `%${filtros.q}%`); }
   const where = condiciones.length ? 'WHERE ' + condiciones.join(' AND ') : '';
   return getDb().all(

@@ -1,6 +1,7 @@
 const { getDb, enTransaccion } = require('../db/connection');
 const { ahoraISO } = require('../utils/fechas');
 const { registrarCambio } = require('./auditoria');
+const { completar: completarIds } = require('../utils/enlaces'); // MIGRACIÓN #111
 
 // ======================== METAS DEL TABLERO DE CALIDAD ========================
 // 09/12/2026 (pedido por Julio, MIGRACIÓN #90): metas fijas de % no conforme,
@@ -14,8 +15,12 @@ function clavesValidas(areas) {
   return ['general', ...areas.filter(a => a.pnc).map(a => a.id)];
 }
 
+// MIGRACIÓN #110: en esta tabla también vive el umbral de "Otros" del flujo
+// de rechazos (clave 'flujo_umbral_otros', ver data/flujoRechazosPrefijos.js);
+// las claves 'flujo_*' no son metas y no se listan aquí.
 async function listarMetas() {
-  const filas = await getDb().all('SELECT clave, meta, actualizado_en, actualizado_por FROM tablero_calidad_metas');
+  const filas = (await getDb().all('SELECT clave, meta, actualizado_en, actualizado_por FROM tablero_calidad_metas'))
+    .filter(f => !String(f.clave).startsWith('flujo_'));
   const metas = {};
   let ultimo = null;
   for (const f of filas) {
@@ -50,6 +55,7 @@ async function guardarMetas(nuevas, areas, usuario) {
       if (antes === v) continue;
       if (actuales.has(k)) await db.run('UPDATE tablero_calidad_metas SET meta = ?, actualizado_en = ?, actualizado_por = ? WHERE clave = ?', [v, ahora, quien, k]);
       else await db.run('INSERT INTO tablero_calidad_metas (clave, meta, actualizado_en, actualizado_por) VALUES (?, ?, ?, ?)', [k, v, ahora, quien]);
+      await completarIds('tablero_calidad_metas', k, db); // MIGRACIÓN #111: area_id de la meta
       lista.push({ k, antes, v });
     }
     return lista;
