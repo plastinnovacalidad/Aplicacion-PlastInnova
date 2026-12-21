@@ -101,6 +101,19 @@ async function inicializarSqlServer() {
     console.error('⚠️ Error quitando url_foto de elec_fotos_cableado en SQL Server (MIGRACIÓN #52):', e.message);
   }
 
+  // 21/12/2026: se quita la relación whatsapp_registros.telefono ->
+  // whatsapp_numeros (venía de 02_relaciones.sql; en SQLite nunca existió).
+  // El bot guarda a veces el identificador interno de WhatsApp (no el número)
+  // y SQL Server rechazaba la entrada, lo que tumbaba la app.
+  try {
+    await db.exec(`
+      IF OBJECT_ID('calidad.FK_whatsapp_registros_telefono', 'F') IS NOT NULL
+        ALTER TABLE calidad.whatsapp_registros DROP CONSTRAINT FK_whatsapp_registros_telefono;
+    `);
+  } catch (e) {
+    console.error('⚠️ Error quitando FK_whatsapp_registros_telefono en SQL Server:', e.message);
+  }
+
   // Índices de Valores y Cableado en SQL Server (17/12/2026, revisión de la
   // migración con Julio): la lista de Valores y Cableado tardaba 25 s porque
   // SQL Server unía las tablas con un método que espera una reserva de

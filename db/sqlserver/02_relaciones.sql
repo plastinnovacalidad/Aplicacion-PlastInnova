@@ -18,10 +18,12 @@
      2. whatsapp_registros.area_id se crea WITH NOCHECK: hay 18 registros
         históricos con áreas 1 y 2 de antes del catálogo real (excepción
         ya documentada). Los registros nuevos sí se validan.
-     3. Dos relaciones nuevas que en SQLite no estaban declaradas y cuyos
+     3. Una relación nueva que en SQLite no estaba declarada y cuyos
         datos coinciden al 100 %:
           Versiones.referencia_id      -> Referencias.id
-          whatsapp_registros.telefono  -> whatsapp_numeros.telefono
+        (21/12/2026: se quitó whatsapp_registros.telefono -> whatsapp_numeros:
+        el bot guarda a veces el identificador interno de WhatsApp en vez del
+        número, y SQL Server rechazaba la entrada y tumbaba la app.)
    ===================================================================== */
 
 SET NOCOUNT ON;
@@ -242,10 +244,6 @@ ALTER TABLE [calidad].[whatsapp_registros] WITH NOCHECK
 ALTER TABLE [calidad].[whatsapp_sesiones_activas] WITH CHECK
     ADD CONSTRAINT [FK_whatsapp_sesiones_activas_area_id] FOREIGN KEY ([area_id])
     REFERENCES [calidad].[iso_areas] ([id]);
--- Nueva: 100 % de coincidencia en los datos actuales
-ALTER TABLE [calidad].[whatsapp_registros] WITH CHECK
-    ADD CONSTRAINT [FK_whatsapp_registros_telefono] FOREIGN KEY ([telefono])
-    REFERENCES [calidad].[whatsapp_numeros] ([telefono]);
 
 COMMIT TRANSACTION;
 
