@@ -1,4 +1,6 @@
 const { getDb } = require('../db/connection');
+const { normalizarFechaReporte } = require('../utils/fechas');
+const { completar: completarIds } = require('../utils/enlaces'); // MIGRACIÓN #111
 
 function buscarClientes(q) {
   return getDb().all(
@@ -14,7 +16,8 @@ function buscarClientes(q) {
 // la referencia completa en su lugar. Regla, en este orden:
 //   1. El tipo que ya tienen otras garantías con la misma referencia (así se
 //      respeta lo que se usaba en el Excel: 1075C/... -> "1075").
-//   2. El tipo de referencias_pt (sin los "#¡VALOR!" que vinieron de Excel).
+//   2. El tipo de circuito de la tabla única de referencias (maestro_items;
+//      antes referencias_pt, MIGRACIÓN #110), sin los "#¡VALOR!" de Excel.
 //      Si es un número con letra (1075C, 1059H) y en las garantías nunca se
 //      usó así pero sí el número solo (1075, 1059), se usa el número solo.
 //      Los que sí se usan con letra (1075B, 1036H) se dejan con letra.
@@ -30,16 +33,20 @@ function buscarClientes(q) {
 // 12:00; las de después se crearon en la app. Para "el tipo que ya usan otras
 // garantías" solo se mira ese historial, así un tipo mal puesto en la app no
 // se copia a las siguientes.
-const FIN_HISTORIAL_EXCEL = '2026-08-06 12:00:03';
+// 17/12/2026: en SQL Server fecha_creacion quedó en hora de Colombia (la
+// copia la convierte de UTC), así que ahí el mismo instante es 5 horas antes.
+const FIN_HISTORIAL_EXCEL = String(process.env.MOTOR_BD || '').trim().toLowerCase() === 'sqlserver'
+  ? '2026-08-06 07:00:03'
+  : '2026-08-06 12:00:03';
 
 const tipoValido = (t) => { const s = String(t || '').trim(); return s && !s.startsWith('#') ? s : ''; };
 
-function resolverTipoCircuito(referencia, { tipoEnGarantias, tipoEnReferenciasPt, tipoUsado }) {
+function resolverTipoCircuito(referencia, { tipoEnGarantias, tipoEnTablaUnica, tipoUsado }) {
   const ref = String(referencia || '').trim().toUpperCase();
   if (!ref) return '';
   const deGarantias = tipoValido(tipoEnGarantias(ref));
   if (deGarantias) return deGarantias;
-  const dePt = tipoValido(tipoEnReferenciasPt(ref));
+  const dePt = tipoValido(tipoEnTablaUnica(ref));
   if (dePt) {
     const m = dePt.toUpperCase().match(/^(\d{4})[A-Z]+$/);
     if (m && !tipoUsado(dePt) && tipoUsado(m[1])) return m[1];
@@ -64,13 +71,13 @@ async function cargarDatosTipoCircuito(db) {
   }
   const usados = new Set((await db.all("SELECT DISTINCT UPPER(tipo_circuito) AS t FROM garantias WHERE tipo_circuito IS NOT NULL AND tipo_circuito <> '' AND fecha_creacion <= ?", [FIN_HISTORIAL_EXCEL])).map(r => r.t));
   const enPt = new Map();
-  for (const r of await db.all("SELECT referencia, tipo_circuito FROM referencias_pt WHERE tipo_circuito IS NOT NULL AND tipo_circuito <> '' AND tipo_circuito NOT LIKE '#%'")) {
-    const k = String(r.referencia || '').trim().toUpperCase();
+  for (const r of await db.all("SELECT clave, tipo_circuito FROM maestro_items WHERE tipo_circuito IS NOT NULL AND tipo_circuito <> '' AND tipo_circuito NOT LIKE '#%'")) {
+    const k = String(r.clave || '').trim().toUpperCase();
     if (k && !enPt.has(k)) enPt.set(k, String(r.tipo_circuito).trim());
   }
   return {
     tipoEnGarantias: (ref) => (enGarantias.get(ref) || {}).tipo,
-    tipoEnReferenciasPt: (ref) => enPt.get(ref),
+    tipoEnTablaUnica: (ref) => enPt.get(ref),
     tipoUsado: (t) => usados.has(String(t).toUpperCase()),
   };
 }
@@ -83,7 +90,7 @@ async function tipoCircuitoDeReferencia(referencia) {
        WHERE UPPER(TRIM(referencia)) = ? AND tipo_circuito IS NOT NULL AND tipo_circuito <> '' AND tipo_circuito NOT LIKE '#%'
          AND fecha_creacion <= ?
        GROUP BY tipo_circuito ORDER BY n DESC LIMIT 1`, [ref, FIN_HISTORIAL_EXCEL]);
-  const pt = hist ? null : await db.get("SELECT tipo_circuito FROM referencias_pt WHERE UPPER(referencia) = ? AND tipo_circuito IS NOT NULL AND tipo_circuito <> '' AND tipo_circuito NOT LIKE '#%' LIMIT 1", [ref]);
+  const pt = hist ? null : await db.get("SELECT tipo_circuito FROM maestro_items WHERE clave = ? AND tipo_circuito IS NOT NULL AND tipo_circuito <> '' AND tipo_circuito NOT LIKE '#%'", [ref]);
   const usados = new Map();
   const tipoUsadoAsync = async (t) => {
     if (!usados.has(t)) usados.set(t, !!(await db.get('SELECT 1 AS si FROM garantias WHERE UPPER(tipo_circuito) = UPPER(?) AND fecha_creacion <= ? LIMIT 1', [t, FIN_HISTORIAL_EXCEL])));
@@ -98,7 +105,7 @@ async function tipoCircuitoDeReferencia(referencia) {
   }
   return resolverTipoCircuito(ref, {
     tipoEnGarantias: () => (hist ? hist.tipo : ''),
-    tipoEnReferenciasPt: () => (pt ? pt.tipo_circuito : ''),
+    tipoEnTablaUnica: () => (pt ? pt.tipo_circuito : ''),
     tipoUsado: (t) => !!usados.get(String(t).toUpperCase()),
   });
 }
@@ -147,7 +154,7 @@ async function referenciaDelMaestro(referencia) {
 }
 
 // Sugerencias del formulario: ahora salen de la tabla única (las del ERP y
-// las pendientes), no de referencias_pt.
+// las pendientes).
 function buscarReferenciasPtSql(q) {
   const texto = claveRefGarantia(q);
   return getDb().all(
@@ -217,17 +224,23 @@ async function buscarReferenciasPt(q) {
 }
 
 async function obtenerSiguienteNumeroGarantia() {
+  // B-2 (auditoría 18/12/2026): antes se calculaba desde la última fila por
+  // id; si esa fila no traía número (hay miles de garantías viejas sin
+  // no_garantia) o traía uno menor ya usado por otra remisión importada,
+  // el siguiente número podía repetirse o ir hacia atrás. Ahora es el
+  // máximo número G realmente usado en toda la tabla, más uno. Las filas
+  // de una misma remisión comparten número a propósito (varios ítems con
+  // el mismo G), por eso se toma el máximo y no se busca unicidad por fila.
+  // Quien llama (POST /garantias) ya envuelve esto en transacción.
   const db = getDb();
-  const ultima = await db.get('SELECT no_garantia FROM garantias ORDER BY id DESC LIMIT 1');
-  let siguienteNum = 1250;
-  if (ultima && ultima.no_garantia) {
-    const match = ultima.no_garantia.match(/\d+/);
-    if (match) {
-      const num = parseInt(match[0], 10);
-      siguienteNum = Math.max(1250, num + 1);
-    }
+  const filas = await db.all(
+    "SELECT no_garantia FROM garantias WHERE no_garantia IS NOT NULL AND TRIM(no_garantia) <> ''");
+  let maximo = 1249;
+  for (const f of filas) {
+    const m = String(f.no_garantia || '').trim().match(/^G?(\d+)$/i);
+    if (m) maximo = Math.max(maximo, parseInt(m[1], 10));
   }
-  return `G${siguienteNum}`;
+  return `G${Math.max(1250, maximo + 1)}`;
 }
 
 function listarGarantias() {
@@ -237,43 +250,52 @@ function listarGarantias() {
 async function crearGarantia(numGarantia, fechaRep, responsable, vendedorDistribuidor, cliente, nitCliente, ciudad, remision, item, tipoSolicitud, observacionesGeneral, fechaRev, estado, quienApruebaRechazo) {
   const { referencia, maestroId } = await referenciaDelMaestro(item.referencia);
   const tipoCircuito = await tipoCircuitoDeReferencia(referencia);
-  return getDb().run(`
+  const problemaId = await problemaIdDeTexto(item.problema);
+  // FASE 2 (auditoria 17/12/2026): fecha de reporte normalizada AAAA-MM-DD
+  // (NULL si el texto no es una fecha valida; el original sigue en fecha_reporte).
+  const fechaReporteIso = normalizarFechaReporte(fechaRep) || null;
+  const resultado = await getDb().run(`
     INSERT INTO garantias (
-      no_garantia, fecha_reporte, responsable, vendedor_distribuidor, memorando,
+      no_garantia, fecha_reporte, fecha_reporte_iso, responsable, vendedor_distribuidor, memorando,
       op_pedido, cliente, nit_cliente, ciudad, remision, referencia, cantidad,
       tipo_solicitud, observaciones, fecha_revision, estado, lote_fecha,
-      problema, quien_aprobo_rechazo, observacion_calidad, tipo_circuito, maestro_id, fecha_creacion
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      problema, problema_id, quien_aprobo_rechazo, observacion_calidad, tipo_circuito, maestro_id, fecha_creacion
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
   `, [
-    numGarantia, fechaRep,
+    numGarantia, fechaRep, fechaReporteIso,
     responsable || '', vendedorDistribuidor || '', '', '',
     cliente || '', nitCliente, ciudad || '', remision || '',
     referencia, item.cantidad || 1,
     item.tipo_solicitud || tipoSolicitud || 'GARANTIA', item.observaciones || observacionesGeneral || '',
     fechaRev, estado || 'Pendiente', item.lote_fecha || '',
-    item.problema || '', quienApruebaRechazo, '', tipoCircuito, maestroId
+    item.problema || '', problemaId, quienApruebaRechazo, '', tipoCircuito, maestroId
   ]);
+  await completarIds('garantias', resultado.lastID); // MIGRACIÓN #111: aprobado_por_id
+  return resultado;
 }
 
 async function actualizarGarantia(id, estado, tipoSolicitud, cantidad, referenciaEscrita, loteFecha, problema, observaciones, remision, quienApruebaRechazo) {
   const { referencia, maestroId } = await referenciaDelMaestro(referenciaEscrita);
   // El tipo de circuito se vuelve a buscar solo si cambió la referencia o si
   // estaba vacío; así no se borra el tipo de las garantías viejas cuya
-  // referencia no está en referencias_pt.
+  // referencia no está en la tabla de referencias.
   const tipoCircuito = await tipoCircuitoDeReferencia(referencia);
-  return getDb().run(`
+  const problemaId = await problemaIdDeTexto(problema);
+  const resultado = await getDb().run(`
     UPDATE garantias SET
       tipo_circuito = CASE WHEN COALESCE(referencia, '') <> ? OR COALESCE(tipo_circuito, '') = '' THEN ? ELSE tipo_circuito END,
       estado = ?, tipo_solicitud = ?, cantidad = ?, referencia = ?,
-      lote_fecha = ?, problema = ?, observaciones = ?, remision = ?,
+      lote_fecha = ?, problema = ?, problema_id = ?, observaciones = ?, remision = ?,
       quien_aprobo_rechazo = ?, maestro_id = ?
     WHERE id = ?
   `, [
     referencia || '', tipoCircuito,
     estado || 'Pendiente', tipoSolicitud || 'GARANTIA', cantidad || 1, referencia || '',
-    loteFecha || '', problema || '', observaciones || '', remision || '',
+    loteFecha || '', problema || '', problemaId, observaciones || '', remision || '',
     quienApruebaRechazo || '', maestroId, id
   ]);
+  await completarIds('garantias', id); // MIGRACIÓN #111: aprobado_por_id
+  return resultado;
 }
 
 function eliminarGarantia(id) {
@@ -286,53 +308,38 @@ function buscarGarantiaPorId(id) {
   return getDb().get('SELECT id, no_garantia, cliente, referencia FROM garantias WHERE id = ?', [id]);
 }
 
-// ======================== CATÁLOGO DE CAUSALES (TIPIFICACIÓN) ========================
-// Ver migración #7 en db/init.js. Solo se muestran los códigos "Activo" al
-// autocompletar (los "Inactivo" quedan guardados, para no romper el
-// historial de garantías viejas que ya los usan, pero dejan de ofrecerse
-// como opción nueva).
-function buscarProblemasCatalogo(q) {
+// ======================== CAUSALES DE GARANTÍA ========================
+// MIGRACIÓN #110 (18/12/2026, pedido por Julio): un solo catálogo de
+// defectos. Las causales de garantía son los defectos del área GARANTIA de
+// iso_tipificacion_defectos (se editan en Gestión -> Catálogos -> Defectos);
+// la tabla aparte garantias_tipificacion_problemas se borró. Solo se ofrecen
+// los activos. La descripción se devuelve sin el código adelante ("G12 -
+// NO PRENDE" -> "NO PRENDE"), porque la pantalla arma "código - descripción".
+const AREAS_GARANTIA = ['GARANTIA', 'GARANTIAS', 'GARANTÍA', 'GARANTÍAS'];
+const condicionGarantia = `UPPER(TRIM(area)) IN (${AREAS_GARANTIA.map(() => '?').join(', ')})`;
+const sinCodigo = (codigo, descripcion) => {
+  const d = String(descripcion || '').trim();
+  const c = String(codigo || '').trim();
+  return c && d.toUpperCase().startsWith(c.toUpperCase()) ? d.slice(c.length).replace(/^\s*-\s*/, '').trim() : d;
+};
+async function buscarProblemasCatalogo(q) {
   const db = getDb();
-  if (q) {
-    return db.all(
-      `SELECT id, codigo, descripcion, estado FROM garantias_tipificacion_problemas
-       WHERE estado = 'Activo' AND (codigo LIKE ? OR descripcion LIKE ?) ORDER BY codigo LIMIT 20`,
-      [`%${q}%`, `%${q}%`]
-    );
-  }
-  return db.all(
-    `SELECT id, codigo, descripcion, estado FROM garantias_tipificacion_problemas WHERE estado = 'Activo' ORDER BY codigo LIMIT 50`
-  );
+  const filtroTexto = q ? ' AND (codigo LIKE ? OR descripcion LIKE ?)' : '';
+  const params = q ? [...AREAS_GARANTIA, `%${q}%`, `%${q}%`] : [...AREAS_GARANTIA];
+  const filas = await db.all(
+    `SELECT id, codigo, descripcion, estado FROM iso_tipificacion_defectos
+     WHERE ${condicionGarantia} AND (estado IS NULL OR estado <> 'Inactivo')${filtroTexto}
+     ORDER BY LENGTH(codigo), codigo LIMIT ${q ? 20 : 50}`, params);
+  return filas.map(f => ({ ...f, descripcion: sinCodigo(f.codigo, f.descripcion) }));
 }
 
-function listarProblemasCatalogo() {
-  return getDb().all('SELECT id, codigo, descripcion, estado FROM garantias_tipificacion_problemas ORDER BY codigo');
-}
-
-function crearProblemaCatalogo(codigo, descripcion) {
-  return getDb().run(
-    'INSERT INTO garantias_tipificacion_problemas (codigo, descripcion) VALUES (?, ?)',
-    [codigo, descripcion]
-  );
-}
-
-function actualizarProblemaCatalogo(id, codigo, descripcion, estado) {
-  return getDb().run(
-    'UPDATE garantias_tipificacion_problemas SET codigo = ?, descripcion = ?, estado = ? WHERE id = ?',
-    [codigo, descripcion, estado, id]
-  );
-}
-
-function eliminarProblemaCatalogo(id) {
-  return getDb().run('DELETE FROM garantias_tipificacion_problemas WHERE id = ?', [id]);
-}
-
-// FASE 6 (09/09, pedido por Julio): con la FK real de garantias.problema_id
-// (Fase 3) y PRAGMA foreign_keys activado, borrar una causal ya usada en
-// alguna garantía haría fallar el DELETE con un error de SQLite. Se cuenta
-// antes de intentar borrar, para avisar en vez de tirar un error crudo.
-function contarGarantiasDeProblema(problemaId) {
-  return getDb().get('SELECT COUNT(*) AS total FROM garantias WHERE problema_id = ?', [problemaId]);
+// id del defecto a partir del texto de la causal ("G12 - NO PRENDE" -> id
+// de G12). Si el texto no empieza por un código del catálogo, null.
+async function problemaIdDeTexto(texto, db = getDb()) {
+  const m = String(texto || '').trim().match(/^([A-Za-z]+\d+)\b/);
+  if (!m) return null;
+  const f = await db.get('SELECT id FROM iso_tipificacion_defectos WHERE UPPER(codigo) = ?', [m[1].toUpperCase()]);
+  return f ? f.id : null;
 }
 
 // ======================== MODO CONSULTA — CONSULTAS DE GARANTÍAS ========================
@@ -442,11 +449,9 @@ module.exports = {
   eliminarGarantia,
   buscarGarantiaPorId,
   buscarProblemasCatalogo,
-  listarProblemasCatalogo,
-  crearProblemaCatalogo,
-  actualizarProblemaCatalogo,
-  eliminarProblemaCatalogo,
-  contarGarantiasDeProblema,
+  problemaIdDeTexto,
+  sinCodigo,
+  AREAS_GARANTIA,
   consultarUltimosGarantiasPorReferencia,
   consultarPorcentajeCausalPorReferencia,
   consultarUltimasGarantiasIngresadas,

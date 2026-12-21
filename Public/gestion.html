@@ -124,7 +124,8 @@
         </p>
         <div class="tabs" style="margin-bottom:15px;">
           <button class="tab-btn active" id="navCatDefectos" onclick="switchCatalogo('defectos')"><i class="fa-solid fa-flask"></i> Defectos ISO 2859-1</button>
-          <button class="tab-btn" id="navCatProblemas" onclick="switchCatalogo('problemas')"><i class="fa-solid fa-clipboard-list"></i> Causales de Garantías</button>
+          <!-- "Causales de Garantías" se quitó con la MIGRACIÓN #110 (un solo catálogo):
+               las causales G son defectos del área GARANTIA en "Defectos". -->
           <button class="tab-btn" id="navCatAreas" onclick="switchCatalogo('areas')"><i class="fa-solid fa-location-dot"></i> Áreas de Inspección</button>
           <button class="tab-btn" id="navCatPlanes" onclick="switchCatalogo('planes')"><i class="fa-solid fa-ruler-combined"></i> Planes de Muestreo</button>
           <!-- "Referencias ISO" se quitó con la MIGRACIÓN #92 (una sola tabla de
@@ -563,7 +564,6 @@
     // rolesCache/usuariosCache arriba.
     const CATALOGO_ENDPOINTS = {
       defectos:  { listar: '/api/iso2859/catalogos/defectos/todos', crear: '/api/iso2859/catalogos/defectos', item: id => '/api/iso2859/catalogos/defectos/' + id },
-      problemas: { listar: '/api/garantias/problemas',              crear: '/api/garantias/problemas',       item: id => '/api/garantias/problemas/' + id },
       areas:     { listar: '/api/iso2859/catalogos/areas/todas',     crear: '/api/iso2859/catalogos/areas',   item: id => '/api/iso2859/catalogos/areas/' + id },
       planes:    { listar: '/api/iso2859/catalogos/planes/admin/todos', crear: '/api/iso2859/catalogos/planes', item: producto => '/api/iso2859/catalogos/planes/' + encodeURIComponent(producto) }
     };
@@ -571,10 +571,9 @@
     function switchCatalogo(tipo) {
       catalogoActual = tipo;
       document.querySelectorAll('#secCatalogos > .tabs .tab-btn').forEach(n => n.classList.remove('active'));
-      const navMap = { defectos: 'navCatDefectos', problemas: 'navCatProblemas', areas: 'navCatAreas', planes: 'navCatPlanes' };
+      const navMap = { defectos: 'navCatDefectos', areas: 'navCatAreas', planes: 'navCatPlanes' };
       document.getElementById(navMap[tipo]).classList.add('active');
       if (tipo === 'defectos') cargarCatDefectos();
-      else if (tipo === 'problemas') cargarCatProblemas();
       else if (tipo === 'areas') cargarCatAreas();
       else if (tipo === 'planes') cargarCatPlanes();
     }
@@ -624,7 +623,7 @@
       document.getElementById('modalTitle').textContent = d ? 'Editar Defecto' : 'Agregar Defecto';
       const body = `
         <div class="modal-field"><label>Código</label><input type="text" id="defCodigo" value="${d ? escapeHtml(d.codigo) : ''}" placeholder="Ej: A1"></div>
-        <div class="modal-field"><label>Área</label><input type="text" id="defArea" value="${d ? escapeHtml(d.area || '') : ''}" placeholder="Ej: Apariencia"></div>
+        <div class="modal-field"><label>Área</label><input type="text" id="defArea" value="${d ? escapeHtml(d.area || '') : ''}" placeholder="Ej: Apariencia (causales de garantía: GARANTIA)"></div>
         <div class="modal-field"><label>Descripción</label><input type="text" id="defDescripcion" value="${d ? escapeHtml(d.descripcion || '') : ''}" placeholder="Ej: Rayado"></div>
         <div class="modal-field"><label>Severidad</label>
           <select id="defSeveridad">
@@ -668,76 +667,6 @@
       try {
         const res = await fetch(CATALOGO_ENDPOINTS.defectos.item(id), { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + token } });
         if (res.ok) await cargarCatDefectos();
-        else { const err = await res.json().catch(() => ({})); alert('Error: ' + (err.error || 'No se pudo eliminar')); }
-      } catch (e) { alert('Error de conexión'); }
-    }
-
-    async function cargarCatProblemas() {
-      const cont = document.getElementById('catalogoContainer');
-      cont.innerHTML = '<div class="rec-empty">Cargando...</div>';
-      try {
-        const res = await fetch(CATALOGO_ENDPOINTS.problemas.listar, { headers: { 'Authorization': 'Bearer ' + token } });
-        const data = await res.json();
-        catalogoCache = Array.isArray(data) ? data : [];
-        let html = '<button class="btn-create" onclick="abrirModalProblema()">+ Agregar causal</button>';
-        html += '<table class="admin-table"><thead><tr><th>Código</th><th>Descripción</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>';
-        catalogoCache.forEach(p => {
-          html += `<tr>
-            <td><strong>${escapeHtml(p.codigo)}</strong></td>
-            <td>${escapeHtml(p.descripcion || '')}</td>
-            <td>${badgeEstado(p.estado)}</td>
-            <td>
-              <button class="btn-small btn-edit" onclick="abrirModalProblema(${p.id})">Editar</button>
-              <button class="btn-small btn-delete" onclick="eliminarProblema(${p.id}, '${escapeHtml(p.codigo)}')">Eliminar</button>
-            </td>
-          </tr>`;
-        });
-        html += '</tbody></table>';
-        cont.innerHTML = html;
-      } catch (e) {
-        cont.innerHTML = '<div class="rec-empty" style="color:red;">Error cargando causales: ' + escapeHtml(e.message) + '</div>';
-      }
-    }
-
-    async function abrirModalProblema(id) {
-      const p = id ? catalogoCache.find(x => x.id === id) : null;
-      document.getElementById('modalTitle').textContent = p ? 'Editar Causal' : 'Agregar Causal';
-      const body = `
-        <div class="modal-field"><label>Código</label><input type="text" id="probCodigo" value="${p ? escapeHtml(p.codigo) : ''}" placeholder="Ej: G25"></div>
-        <div class="modal-field"><label>Descripción</label><input type="text" id="probDescripcion" value="${p ? escapeHtml(p.descripcion || '') : ''}" placeholder="Ej: NO ENCIENDE"></div>
-        ${p ? `<div class="modal-field"><label>Estado</label>
-          <select id="probEstado">
-            <option value="Activo" ${p.estado !== 'Inactivo' ? 'selected' : ''}>Activo</option>
-            <option value="Inactivo" ${p.estado === 'Inactivo' ? 'selected' : ''}>Inactivo</option>
-          </select>
-        </div>` : ''}
-      `;
-      document.getElementById('modalBody').innerHTML = body;
-      document.getElementById('modalConfirm').onclick = () => guardarProblema(id);
-      document.getElementById('modalOverlay').classList.add('active');
-    }
-
-    async function guardarProblema(id) {
-      const codigo = document.getElementById('probCodigo').value.trim();
-      const descripcion = document.getElementById('probDescripcion').value.trim();
-      if (!codigo || !descripcion) return alert('Código y descripción son obligatorios');
-      const payload = { codigo, descripcion };
-      const estadoSel = document.getElementById('probEstado');
-      if (estadoSel) payload.estado = estadoSel.value;
-      const url = id ? CATALOGO_ENDPOINTS.problemas.item(id) : CATALOGO_ENDPOINTS.problemas.crear;
-      const method = id ? 'PUT' : 'POST';
-      try {
-        const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify(payload) });
-        if (res.ok) { closeModal(); await cargarCatProblemas(); }
-        else { const err = await res.json().catch(() => ({})); alert('Error: ' + (err.error || 'No se pudo guardar')); }
-      } catch (e) { alert('Error de conexión: ' + e.message); }
-    }
-
-    async function eliminarProblema(id, codigo) {
-      if (!confirm(`¿Seguro que quieres eliminar la causal "${codigo}"? Si ya se usó en garantías anteriores, es más seguro marcarla "Inactivo" editándola en vez de eliminarla.`)) return;
-      try {
-        const res = await fetch(CATALOGO_ENDPOINTS.problemas.item(id), { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + token } });
-        if (res.ok) await cargarCatProblemas();
         else { const err = await res.json().catch(() => ({})); alert('Error: ' + (err.error || 'No se pudo eliminar')); }
       } catch (e) { alert('Error de conexión'); }
     }

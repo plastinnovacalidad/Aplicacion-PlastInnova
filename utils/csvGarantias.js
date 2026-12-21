@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { normalizarFechaReporte } = require('./fechas');
 
 // ======================== CSV DE GARANTÍAS PARA EXCEL ========================
 // Pedido por Julio (17/11/2026): un archivo CSV con todas las garantías en
@@ -51,15 +52,7 @@ const COLUMNAS = [
 
 // Acepta AAAA-MM-DD y D/M/AAAA (las dos formas que hay en la tabla).
 function fechaIso(s) {
-  const t = String(s || '').trim();
-  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  let a, mes, d;
-  if (m) { [, a, mes, d] = m; }
-  else if ((m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) { [, d, mes, a] = m; }
-  else return '';
-  const f = new Date(Date.UTC(+a, +mes - 1, +d));
-  if (isNaN(f) || f.getUTCFullYear() < 2020 || f.getUTCMonth() !== +mes - 1) return '';
-  return f.toISOString().slice(0, 10);
+  return normalizarFechaReporte(s);
 }
 const sinTildes = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const limpiarMayus = (s) => String(s || '').trim().replace(/\s+/g, ' ').toUpperCase();
@@ -79,7 +72,7 @@ function campoCsv(v) {
 function generarCsv(garantias) {
   const lineas = [COLUMNAS.map(c => c[0]).join(';')];
   for (const g of garantias) {
-    g._fecha = fechaIso(g.fecha_reporte);
+    g._fecha = fechaIso(g.fecha_reporte_iso) || fechaIso(g.fecha_reporte);
     lineas.push(COLUMNAS.map(([, f]) => campoCsv(f(g))).join(';'));
   }
   return '\uFEFF' + lineas.join('\r\n') + '\r\n';

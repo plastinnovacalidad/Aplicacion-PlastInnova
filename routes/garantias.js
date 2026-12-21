@@ -7,7 +7,7 @@ const { registrarCambio } = require('../data/auditoria');
 const { escribirCsvGarantias } = require('../utils/csvGarantias');
 const multer = require('multer');
 const { DB_PATH } = require('../settings/paths');
-const { getDb, esSqlServer } = require('../db/connection');
+const { getDb } = require('../db/connection');
 const importarApp = require('../utils/importarGarantiasApp');
 // 09/12/2026: "Reporte Garantias.xlsx" en Estadísticas se actualiza solo
 // después de crear, editar, eliminar o importar garantías.
@@ -35,78 +35,16 @@ router.get('/siguiente-garantia', validarToken, requerirPermisoAlternativo(['gar
   res.json({ siguiente });
 }));
 
-// ======================== CATÁLOGO DE CAUSALES (TIPIFICACIÓN) ========================
+// ======================== CAUSALES (catálogo de defectos, área GARANTIA) ========================
 router.get('/garantias/problemas/buscar', validarToken, requerirPermisoAlternativo(['garantias.ver', 'garantias.crear', 'garantias.editar']), asyncHandler(async (req, res) => {
   const q = (req.query.q || '').trim();
   res.json(await garData.buscarProblemasCatalogo(q));
 }));
 
-// Listado completo (incluye inactivos) y edición: para la pestaña de
-// administración de catálogos, no para el autocompletar al registrar una
-// garantía (ese usa /garantias/problemas/buscar, que solo trae 'Activo').
-router.get('/garantias/problemas', validarToken, requerirPermiso('catalogos.gestionar'), asyncHandler(async (req, res) => {
-  res.json(await garData.listarProblemasCatalogo());
-}));
-
-router.post('/garantias/problemas', validarToken, requerirPermiso('catalogos.gestionar'), asyncHandler(async (req, res) => {
-  const codigo = (req.body.codigo || '').trim();
-  const descripcion = (req.body.descripcion || '').trim();
-  if (!codigo || !descripcion) return res.status(400).json({ error: 'Código y descripción son obligatorios' });
-  try {
-    const result = await garData.crearProblemaCatalogo(codigo, descripcion);
-    await registrarCambio({
-      modulo: 'Catálogos', entidad: 'causales_garantias', entidadId: result.lastID, accion: 'Creación',
-      detalle: `Causal "${codigo}" (${descripcion}) creada.`,
-      usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre
-    });
-    res.json({ success: true, id: result.lastID });
-  } catch (e) {
-    if (String(e.message).includes('UNIQUE')) return res.status(400).json({ error: `El código "${codigo}" ya existe en el catálogo` });
-    throw e;
-  }
-}));
-
-router.put('/garantias/problemas/:id', validarToken, requerirPermiso('catalogos.gestionar'), asyncHandler(async (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  if (isNaN(id)) return res.status(400).json({ error: 'ID inválido' });
-  const codigo = (req.body.codigo || '').trim();
-  const descripcion = (req.body.descripcion || '').trim();
-  const estado = req.body.estado === 'Inactivo' ? 'Inactivo' : 'Activo';
-  if (!codigo || !descripcion) return res.status(400).json({ error: 'Código y descripción son obligatorios' });
-  try {
-    await garData.actualizarProblemaCatalogo(id, codigo, descripcion, estado);
-    await registrarCambio({
-      modulo: 'Catálogos', entidad: 'causales_garantias', entidadId: id, accion: 'Edición',
-      detalle: `Causal "${codigo}" (${descripcion}) editada. Estado: ${estado}.`,
-      usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre
-    });
-    res.json({ success: true });
-  } catch (e) {
-    if (String(e.message).includes('UNIQUE')) return res.status(400).json({ error: `El código "${codigo}" ya existe en el catálogo` });
-    throw e;
-  }
-}));
-
-router.delete('/garantias/problemas/:id', validarToken, requerirPermiso('catalogos.gestionar'), asyncHandler(async (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  if (isNaN(id)) return res.status(400).json({ error: 'ID inválido' });
-  const problema = await garData.listarProblemasCatalogo().then(lista => lista.find(p => p.id === id));
-
-  const uso = await garData.contarGarantiasDeProblema(id);
-  if (uso.total > 0) {
-    return res.status(409).json({
-      error: `No se puede eliminar: hay ${uso.total} garantía(s) con esta causal. Desactívala en vez de eliminarla, para no perder esa relación en el historial.`
-    });
-  }
-
-  await garData.eliminarProblemaCatalogo(id);
-  await registrarCambio({
-    modulo: 'Catálogos', entidad: 'causales_garantias', entidadId: id, accion: 'Eliminación',
-    detalle: `Causal "${problema ? problema.codigo : id}" eliminada.`,
-    usuarioId: req.usuario.id, usuarioNombre: req.usuario.nombre
-  });
-  res.json({ success: true });
-}));
+// MIGRACIÓN #110 (18/12/2026): las causales se administran en Gestión ->
+// Catálogos -> Defectos (área GARANTIA). Se quitaron las rutas de la
+// pestaña aparte "Causales de Garantías" (GET/POST/PUT/DELETE
+// /garantias/problemas).
 
 // 'garantias.dashboard' también da acceso a esta lista: sin esto, alguien
 // con permiso solo para ver el tablero analítico (sin 'garantias.ver')
@@ -231,6 +169,8 @@ router.delete('/garantias/:id', validarToken, requerirPermiso('garantias.elimina
 // en memoria, no se guarda). Primero /simular (no cambia nada) y después
 // /aplicar (copia de la base + carga). Solo con 'garantias.importar'.
 // La lógica es la misma de la consola: utils/importarGarantiasApp.js.
+// 19/12/2026: ya funciona con los dos motores (SQLite y SQL Server); la copia
+// previa la elige importarGarantiasApp.copiaDeSeguridad según el motor.
 const subirRespaldo = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 1 } });
 function recibirRespaldo(req, res, next) {
   subirRespaldo.single('archivo')(req, res, (err) => {
@@ -243,7 +183,6 @@ function recibirRespaldo(req, res, next) {
 }
 // Lee y valida el archivo subido. Devuelve { respaldo } o { error }.
 function leerRespaldoSubido(req) {
-  if (esSqlServer()) return { error: 'La importación solo funciona con la base SQLite.' };
   if (!req.file || !req.file.buffer || !req.file.buffer.length) return { error: 'Elige el archivo de respaldo (.json) de la app de Garantías.' };
   let json;
   try { json = JSON.parse(req.file.buffer.toString('utf-8')); } catch (e) { return { error: 'El archivo no es un JSON válido.' }; }
@@ -295,6 +234,7 @@ router.post('/garantias/importar-app/aplicar', validarToken, requerirPermiso('ga
   try {
     copia = await importarApp.copiaDeSeguridad(db, DB_PATH);
   } catch (e) {
+    console.error('No se pudo hacer la copia de seguridad antes de importar garantías:', e.message);
     return res.status(500).json({ error: 'No se pudo hacer la copia de seguridad de la base; no se cargó nada.' });
   }
   // El plan se vuelve a armar dentro de la transacción: si alguien cargó

@@ -377,13 +377,17 @@
                     if (firma === firmaDatos) return; // sin cambios: no se toca nada
                     firmaDatos = firma;
                     rawData = dbGarantias.map(g => {
-                        const fechaRep = g.fecha_reporte || '2026-01-01';
+                        const fechaOriginal = g.fecha_reporte || '2026-01-01';
+                        // FASE 2 (auditoría 17/12/2026): agrupar por año/mes con la
+                        // fecha normalizada; se conserva el texto original para mostrar.
+                        const fechaRep = /^\d{4}-\d{2}-\d{2}$/.test(String(g.fecha_reporte_iso || ''))
+                            ? g.fecha_reporte_iso : fechaOriginal;
                         const anio = extractYear(fechaRep);
                         const mesNum = extractMonth(fechaRep);
                         const mesKey = `${anio}-${mesNum}`;
                         const ref = g.referencia || '';
                         // Tipo de circuito guardado en la garantía (se llena solo
-                        // desde referencias_pt, ver MIGRACIÓN #55). Si falta, se
+                        // desde la tabla de referencias, ver MIGRACIÓN #55 y #110). Si falta, se
                         // agrupa por el número de modelo de la referencia (1053C/AmAm/24
                         // → 1053, V1055 → 1055) y no por la referencia completa
                         // (pedido por Julio, 17/11/2026).
@@ -393,7 +397,7 @@
                             Responsable: g.responsable || 'Sistema',
                             Vendedor: g.vendedor_distribuidor || 'No especificado',
                             Memorando: g.memorando || '',
-                            Fecha_Reporte: fechaRep,
+                            Fecha_Reporte: fechaOriginal,
                             Mes: mesKey,
                             Anio: anio,
                             OP_Pedido: g.op_pedido || '',

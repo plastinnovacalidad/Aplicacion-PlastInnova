@@ -31,8 +31,22 @@
 //   problema               "Fallos electrónicos" -> G12; "Filtración de agua" -> G1;
 //                          vacío u otro motivo -> vacío (pedido por Julio)
 //
-// Solo trabaja con SQLite (MOTOR_BD=sqlite, lo normal hoy).
+// Funciona con los dos motores (según MOTOR_BD):
+//   - SQLite: lee columnas con PRAGMA table_info y la copia previa es
+//     VACUUM INTO (db/respaldos/base_datos_antes_importar_garantias_*.db).
+//   - SQL Server (adaptador db/sqlserver/adaptador.js): lee columnas en
+//     sys.columns y la copia previa es BACKUP DATABASE ... WITH COPY_ONLY,
+//     INIT, CHECKSUM con el login MSSQL_USER (db_owner; calidadj no tiene
+//     permiso de respaldo), verificada con RESTORE VERIFYONLY ... WITH
+//     CHECKSUM por sqlcmd con la sesión de Windows, igual que
+//     scripts/respaldar_base.js. Queda en
+//     db/respaldos/diario_sqlserver/sqlserver_<base>_antes_importar_garantias_*.bak.
+//     Si no hay copia (o no pasa la verificación), no se carga nada.
+//   - El resto (planificar / aplicarPlan) usa db.get/all/run/exec igual en
+//     ambos motores; la transacción la maneja quien llama (enTransaccion).
 const path = require('path');
+const { normalizarFechaReporte } = require('./fechas');
+const { completar: completarIds } = require('./enlaces'); // MIGRACIÓN #111
 
 const PROYECTO_APP = 'garantias-a5829';
 const NOMBRE_IMPORTACION = 'Importación app Garantías';
@@ -47,6 +61,8 @@ const CAUSAL_POR_MOTIVO = {
 const TIPOS = { garantia: 'GARANTIA', cambio: 'CAMBIO', devolucion: 'DEVOLUCION', 'devolución': 'DEVOLUCION' };
 
 // ------------------------------------------------------------ utilidades
+// El adaptador SQL Server expone motor='sqlserver'; la conexión SQLite no.
+const esSqlServerDb = (db) => !!(db && db.motor === 'sqlserver');
 const diaLocal = (ms) => (ms ? new Date(ms).toLocaleDateString('sv-SE') : '');
 const primerNombre = (s) => String(s || '').trim().split(/\s+/)[0] || '';
 const texto = (v) => (v == null ? '' : String(v).trim());
@@ -113,7 +129,9 @@ async function planificar(db, respaldo) {
   const { remisiones } = respaldo;
   // Columna origen_app_id (MIGRACIÓN #54 en db/init.js). Si la app todavía
   // no se ha reiniciado con esa migración, aplicarPlan() la crea.
-  const cols = (await db.all('PRAGMA table_info(garantias)')).map(c => c.name);
+  const cols = esSqlServerDb(db)
+    ? (await db.all("SELECT c.name AS name FROM sys.columns c WHERE c.object_id = OBJECT_ID('calidad.garantias')")).map(c => c.name)
+    : (await db.all('PRAGMA table_info(garantias)')).map(c => c.name);
   const tieneOrigen = cols.includes('origen_app_id');
 
   // Lo que ya se cargó antes (por ítem) y el número G de cada remisión.
@@ -127,11 +145,18 @@ async function planificar(db, respaldo) {
     }
   }
 
-  // Causales del catálogo ("G12 - NO PRENDE"), tal como las guarda la app.
-  const catalogo = new Map((await db.all('SELECT codigo, descripcion FROM garantias_tipificacion_problemas')).map(c => [c.codigo, `${c.codigo} - ${c.descripcion}`]));
   // Tipo de circuito con la misma regla que al crear una garantía en la app
   // (ver resolverTipoCircuito en data/garantias.js).
-  const { resolverTipoCircuito, cargarDatosTipoCircuito, resolverReferenciaMaestro, cargarMaestroGarantias } = require('../data/garantias');
+  const { resolverTipoCircuito, cargarDatosTipoCircuito, resolverReferenciaMaestro, cargarMaestroGarantias, AREAS_GARANTIA, sinCodigo } = require('../data/garantias');
+  // Causales del catálogo ("G12 - NO PRENDE"), tal como las guarda la app.
+  // MIGRACIÓN #110: salen del catálogo de defectos (área GARANTIA) y se
+  // guarda también su id (problema_id).
+  const catalogo = new Map(), idCausal = new Map();
+  for (const c of await db.all(`SELECT id, codigo, descripcion FROM iso_tipificacion_defectos WHERE UPPER(TRIM(area)) IN (${AREAS_GARANTIA.map(() => '?').join(', ')})`, AREAS_GARANTIA)) {
+    const k = String(c.codigo).toUpperCase();
+    catalogo.set(k, `${c.codigo} - ${sinCodigo(c.codigo, c.descripcion)}`);
+    idCausal.set(k, c.id);
+  }
   const datosTipo = await cargarDatosTipoCircuito(db);
   const tipoCircuito = async (ref) => resolverTipoCircuito(ref, datosTipo);
   // 30/11/2026 (tabla única de referencias): la referencia se guarda como
@@ -198,7 +223,8 @@ async function planificar(db, respaldo) {
         fecha_revision: diaLocal(rev && rev.en) || diaLocal(r.recepcion && r.recepcion.en) || diaLocal(r.creadoEn),
         estado,
         lote_fecha: d.sinLote ? '' : texto(d.lote).toUpperCase(),
-        problema: codigoCausal ? (catalogo.get(codigoCausal) || codigoCausal) : '',
+        problema: codigoCausal ? (catalogo.get(String(codigoCausal).toUpperCase()) || codigoCausal) : '',
+        problema_id: codigoCausal ? (idCausal.get(String(codigoCausal).toUpperCase()) || null) : null,
         quien_aprobo_rechazo: texto(rev && rev.quien) || NOMBRE_IMPORTACION,
         observacion_calidad: obsCalidad,
       });
@@ -226,8 +252,13 @@ async function aplicarPlan(db, resultado, opciones = {}) {
   const cargadas = [];
   let estadosActualizados = 0;
   if (!tieneOrigen) {
-    await db.exec('ALTER TABLE garantias ADD COLUMN origen_app_id TEXT');
-    await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_garantias_origen_app ON garantias(origen_app_id)');
+    if (esSqlServerDb(db)) {
+      await db.exec("IF COL_LENGTH('calidad.garantias', 'origen_app_id') IS NULL ALTER TABLE calidad.garantias ADD origen_app_id NVARCHAR(100) NULL;");
+      await db.exec("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'idx_garantias_origen_app' AND object_id = OBJECT_ID('calidad.garantias')) CREATE UNIQUE INDEX idx_garantias_origen_app ON calidad.garantias(origen_app_id) WHERE origen_app_id IS NOT NULL;");
+    } else {
+      await db.exec('ALTER TABLE garantias ADD COLUMN origen_app_id TEXT');
+      await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_garantias_origen_app ON garantias(origen_app_id)');
+    }
   }
   // 09/12/2026: el siguiente número G se calcula UNA vez, antes de insertar.
   // Antes se calculaba en cada remisión con la última fila guardada; si una
@@ -240,17 +271,18 @@ async function aplicarPlan(db, resultado, opciones = {}) {
     let g = p.noGarantia;
     if (!g) g = `G${siguiente++}`;
     for (const f of p.nuevos) {
-      await db.run(`
+      const insertada = await db.run(`
         INSERT INTO garantias (
-          no_garantia, fecha_reporte, responsable, vendedor_distribuidor, memorando,
+          no_garantia, fecha_reporte, fecha_reporte_iso, responsable, vendedor_distribuidor, memorando,
           op_pedido, cliente, nit_cliente, ciudad, remision, referencia, cantidad,
           tipo_solicitud, observaciones, fecha_revision, estado, lote_fecha,
-          problema, quien_aprobo_rechazo, observacion_calidad, tipo_circuito, fecha_creacion, origen_app_id${conMaestro ? ', maestro_id' : ''}
-        ) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?${conMaestro ? ', ?' : ''})`,
-        [g, f.fecha_reporte, f.responsable, f.vendedor_distribuidor, f.op_pedido, f.cliente, f.nit_cliente, f.ciudad,
+          problema, problema_id, quien_aprobo_rechazo, observacion_calidad, tipo_circuito, fecha_creacion, origen_app_id${conMaestro ? ', maestro_id' : ''}
+        ) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?${conMaestro ? ', ?' : ''})`,
+        [g, f.fecha_reporte, normalizarFechaReporte(f.fecha_reporte) || null, f.responsable, f.vendedor_distribuidor, f.op_pedido, f.cliente, f.nit_cliente, f.ciudad,
          f.remision, f.referencia, f.cantidad, f.tipo_solicitud, f.observaciones, f.fecha_revision, f.estado,
-         f.lote_fecha, f.problema, f.quien_aprobo_rechazo, f.observacion_calidad, f.tipo_circuito, f.origen,
+         f.lote_fecha, f.problema, f.problema_id || null, f.quien_aprobo_rechazo, f.observacion_calidad, f.tipo_circuito, f.origen,
          ...(conMaestro ? [f.maestro_id] : [])]);
+      await completarIds('garantias', insertada.lastID, db); // MIGRACIÓN #111: aprobado_por_id
     }
     await db.run(
       `INSERT INTO registro_cambios (modulo, entidad, entidad_id, accion, detalle, hecho_por, hecho_por_nombre, fecha)
@@ -264,6 +296,7 @@ async function aplicarPlan(db, resultado, opciones = {}) {
       const rev = revisionDe(c.d);
       await db.run('UPDATE garantias SET estado = ?, fecha_revision = ?, quien_aprobo_rechazo = ? WHERE id = ?',
         [c.a, diaLocal(rev && rev.en) || ahora.slice(0, 10), texto(rev && rev.quien) || NOMBRE_IMPORTACION, c.id]);
+      await completarIds('garantias', c.id, db); // MIGRACIÓN #111: aprobado_por_id
       await db.run(
         `INSERT INTO registro_cambios (modulo, entidad, entidad_id, accion, detalle, hecho_por, hecho_por_nombre, fecha)
          VALUES ('Garantías', 'garantias', ?, 'Edición', ?, ?, ?, ?)`,
@@ -274,9 +307,77 @@ async function aplicarPlan(db, resultado, opciones = {}) {
   return { cargadas, estadosActualizados };
 }
 
+// Copia completa con BACKUP DATABASE en SQL Server (misma mecánica que
+// scripts/respaldar_base.js). El BACKUP lo hace MSSQL_USER (db_owner; calidadj
+// no tiene permiso de respaldo) y la verificación usa sqlcmd con la sesión de
+// Windows (sysadmin local), porque RESTORE VERIFYONLY exige CREATE DATABASE.
+async function copiaDeSeguridadSqlServer(dbPath) {
+  const fs = require('fs');
+  const { execFile } = require('child_process');
+  const { promisify } = require('util');
+  const mssql = require('mssql');
+  const servidor = process.env.MSSQL_SERVER || 'localhost';
+  const puerto = Number(process.env.MSSQL_PORT || 1433);
+  const base = process.env.MSSQL_DATABASE;
+  const usuario = process.env.MSSQL_USER;
+  const clave = process.env.MSSQL_PASSWORD;
+  const faltan = [['MSSQL_DATABASE', base], ['MSSQL_USER', usuario], ['MSSQL_PASSWORD', clave]]
+    .filter(([, v]) => !v).map(([k]) => k);
+  if (faltan.length) throw new Error(`Falta configurar en el .env: ${faltan.join(', ')}`);
+
+  const escaparSql = (s) => String(s).replace(/'/g, "''");
+  const escaparIdentificador = (s) => `[${String(s).replace(/\]/g, ']]')}]`;
+  const sello = new Date().toLocaleString('sv-SE').replace(/[-: ]/g, '').replace(/^(\d{8})(\d{6})$/, '$1_$2');
+  const carpeta = path.join(path.dirname(dbPath), 'respaldos', 'diario_sqlserver');
+  fs.mkdirSync(carpeta, { recursive: true });
+  const baseSegura = base.replace(/[^A-Za-z0-9_-]/g, '_');
+  const destino = path.join(carpeta, `sqlserver_${baseSegura}_antes_importar_garantias_${sello}.bak`);
+  if (fs.existsSync(destino)) fs.unlinkSync(destino);
+
+  const pool = new mssql.ConnectionPool({
+    server: servidor,
+    port: puerto,
+    database: base,
+    user: usuario,
+    password: clave,
+    options: {
+      encrypt: true,
+      trustServerCertificate: String(process.env.MSSQL_TRUST_CERT || '').toLowerCase() === 'true',
+    },
+    requestTimeout: 0,
+  });
+  await pool.connect();
+  try {
+    await pool.request().query(
+      `BACKUP DATABASE ${escaparIdentificador(base)} TO DISK = N'${escaparSql(destino)}' WITH COPY_ONLY, INIT, CHECKSUM`
+    );
+  } catch (e) {
+    const msg = String(e.message || '');
+    if (/operating system error 5|access is denied|acceso denegado/i.test(msg)) {
+      throw new Error(`${msg} (la cuenta del servicio SQL Server necesita permiso de escritura en ${carpeta})`);
+    }
+    throw e;
+  } finally {
+    await pool.close();
+  }
+
+  const consulta = `SET NOCOUNT ON; RESTORE VERIFYONLY FROM DISK = N'${escaparSql(destino)}' WITH CHECKSUM;`;
+  try {
+    await promisify(execFile)('sqlcmd', ['-S', `${servidor},${puerto}`, '-E', '-C', '-b', '-Q', consulta], {
+      encoding: 'utf8',
+      maxBuffer: 10 * 1024 * 1024,
+    });
+  } catch (e) {
+    const detalle = `${e.stdout || ''} ${e.stderr || ''}`.trim() || e.message;
+    throw new Error(`El respaldo se creó pero no pasó RESTORE VERIFYONLY WITH CHECKSUM: ${detalle}`);
+  }
+  return destino;
+}
+
 // Copia completa de la base antes de cargar (en db/respaldos). Debe correr
-// FUERA de una transacción (VACUUM no se puede dentro de una).
+// FUERA de una transacción (VACUUM no se puede dentro de una; BACKUP tampoco).
 async function copiaDeSeguridad(db, dbPath) {
+  if (esSqlServerDb(db)) return copiaDeSeguridadSqlServer(dbPath);
   const fs = require('fs');
   const sello = new Date().toLocaleString('sv-SE').replace(/[-: ]/g, '').replace(/^(\d{8})(\d{6})$/, '$1_$2');
   const carpetaResp = path.join(path.dirname(dbPath), 'respaldos');

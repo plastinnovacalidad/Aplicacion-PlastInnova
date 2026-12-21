@@ -54,7 +54,9 @@ function armarFilas(garantias) {
   const filas = [];
   for (const g of garantias) {
     if (!esGarantia(g)) continue;
-    let fecha = fechaDe(g.fecha_reporte);
+    // FASE 2 (auditoria 17/12/2026): primero la fecha normalizada; el texto
+    // original queda como respaldo para bases que aun no tengan la columna.
+    let fecha = fechaDe(g.fecha_reporte_iso) || fechaDe(g.fecha_reporte);
     let corregida = false;
     if (!fecha) { fecha = fechaDe(g.fecha_creacion); corregida = true; }
     const cantidad = Number(g.cantidad);
@@ -136,6 +138,13 @@ function firmaDe(filas) {
 // Escribe el reporte si cambió (o si forzar). Nunca lanza error: lo deja en
 // consola y en estado(), y programa un reintento si el archivo estaba abierto.
 function actualizar({ forzar = false } = {}) {
+  // 17/12/2026 (Julio): la copia de prueba (iniciar_prueba_sqlserver.cmd,
+  // SIN_TAREAS_AUTOMATICAS=1) nunca escribe el Excel real de P:, porque lo
+  // llenaba con los datos de la base de ensayo al guardar una garantía.
+  if (process.env.SIN_TAREAS_AUTOMATICAS === '1') {
+    ultimo = { ...ultimo, error: 'Copia de prueba: el reporte de Excel no se escribe.' };
+    return Promise.resolve(ultimo);
+  }
   if (enCurso) return enCurso;
   enCurso = (async () => {
     try {
