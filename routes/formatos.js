@@ -8,6 +8,7 @@ const { upload } = require('../utils/upload');
 const { moverArchivoAsync } = require('../utils/archivos');
 const { registrarCambio } = require('../data/auditoria');
 const fm = require('../data/formatos');
+const { expandirObjeto } = require('../utils/formatosBase64');
 const whatsappUsuario = require('../utils/whatsappUsuario');
 
 const router = express.Router();
@@ -78,7 +79,9 @@ function errorPublico(mensaje, status) {
 }
 
 // Fila de la base -> registro con la misma forma que usaba la app original.
-function aRegistro(fila, usuario, conData) {
+// M-2 (18/12/2026): las imágenes extraídas a archivos (marca en data_json)
+// se vuelven a poner como data URL para la tablet; asíncrona por eso.
+async function aRegistro(fila, usuario, conData) {
   const r = {
     id: fila.id,
     formType: fila.form_type,
@@ -102,7 +105,7 @@ function aRegistro(fila, usuario, conData) {
     puedeEliminar: puedeEliminar(fila, usuario),
   };
   if (conData) {
-    try { r.data = fila.data_json ? JSON.parse(fila.data_json) : null; } catch (e) { r.data = null; }
+    try { r.data = fila.data_json ? await expandirObjeto(JSON.parse(fila.data_json)) : null; } catch (e) { r.data = null; }
   }
   return r;
 }
@@ -228,7 +231,7 @@ async function moverAEliminados(dir, nombre) {
 // ---------------------------------------------------------------- historial
 router.get('/formatos/historial', validarToken, puedeEntrar, asyncHandler(async (req, res) => {
   const filas = await fm.listarRegistros(veTodo(req.usuario) ? {} : { soloDe: req.usuario.id });
-  res.json(filas.map(f => aRegistro(f, req.usuario, false)));
+  res.json(await Promise.all(filas.map(f => aRegistro(f, req.usuario, false))));
 }));
 
 router.get('/formatos/historial/:id', validarToken, puedeEntrar, asyncHandler(async (req, res) => {
@@ -237,7 +240,7 @@ router.get('/formatos/historial/:id', validarToken, puedeEntrar, asyncHandler(as
   const fila = await fm.buscarRegistro(id);
   if (!fila || fila.eliminado || !fm.TIPOS_FORMATO.includes(fila.form_type)) return res.status(404).json({ error: 'Formulario no encontrado' });
   if (!puedeVer(fila, req.usuario)) return res.status(403).json({ error: 'No tienes permiso para ver este formulario' });
-  res.json(aRegistro(fila, req.usuario, true));
+  res.json(await aRegistro(fila, req.usuario, true));
 }));
 
 router.put('/formatos/historial/:id', validarToken, requerirPermisoAlternativo(['formatos.registrar', 'formatos.gestion']),
@@ -263,7 +266,7 @@ router.put('/formatos/historial/:id', validarToken, requerirPermisoAlternativo([
         });
       }
       const nueva = await fm.buscarRegistro(id);
-      res.json(aRegistro(nueva, req.usuario, false));
+      res.json(await aRegistro(nueva, req.usuario, false));
     } catch (e) {
       responderError(req, res, e);
     }

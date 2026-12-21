@@ -1,4 +1,6 @@
 const { getDb } = require('../db/connection');
+const { completar: completarIds } = require('../utils/enlaces'); // MIGRACIÓN #111
+const { extraerDeDataJson } = require('../utils/formatosBase64');
 
 // ======================== FORMULARIOS DIGITALES ========================
 // MIGRACIÓN #73 (01/12/2026, pedido por Julio): formularios traídos de la
@@ -42,25 +44,31 @@ function buscarRegistro(id) {
 
 async function crearRegistro(r, usuario) {
   const ahora = ahoraISO();
+  // M-2 (18/12/2026): las imágenes/firmas grandes del data_json se guardan
+  // como archivos (utils/formatosBase64.js); en la base queda la marca.
+  const guardado = await extraerDeDataJson(r.dataJson);
   await getDb().run(
     `INSERT INTO formatos_registros (id, form_type, status, referencia, area, fecha, estado, tipo, data_json,
        pdf_nombre, pdf_carpeta, creado_por, creado_por_nombre, creado_en, actualizado_en, actualizado_por, actualizado_por_nombre, eliminado)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-    [r.id, r.formType, r.status, r.referencia, r.area, r.fecha, r.estado, r.tipo, r.dataJson,
+    [r.id, r.formType, r.status, r.referencia, r.area, r.fecha, r.estado, r.tipo, guardado.texto,
       r.pdfNombre || null, r.pdfCarpeta || null, usuario.id, usuario.nombre, ahora, ahora, usuario.id, usuario.nombre]
   );
+  await completarIds('formatos_registros', r.id);
 }
 
 // El PDF no se cambia aquí (solo lo cambia guardarPdf), para que la tablet
 // no pueda apuntar un registro a otro archivo de la carpeta.
 async function actualizarRegistro(r, usuario) {
+  const guardado = await extraerDeDataJson(r.dataJson); // M-2: ver crearRegistro
   await getDb().run(
     `UPDATE formatos_registros SET form_type = ?, status = ?, referencia = ?, area = ?, fecha = ?, estado = ?, tipo = ?,
        data_json = ?, actualizado_en = ?, actualizado_por = ?, actualizado_por_nombre = ?
      WHERE id = ? AND eliminado = 0`,
-    [r.formType, r.status, r.referencia, r.area, r.fecha, r.estado, r.tipo, r.dataJson,
-      ahoraISO(), usuario.id, usuario.nombre, r.id]
+    [r.formType, r.status, r.referencia, r.area, r.fecha, r.estado, r.tipo,
+      guardado.texto, ahoraISO(), usuario.id, usuario.nombre, r.id]
   );
+  await completarIds('formatos_registros', r.id);
 }
 
 async function guardarPdf(id, pdfNombre, pdfCarpeta, usuario) {
