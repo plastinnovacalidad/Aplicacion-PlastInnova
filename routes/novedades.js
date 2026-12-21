@@ -19,15 +19,13 @@ const router = express.Router();
 
 // ======================== NOVEDADES DE PLANTA (MIGRACIÓN #68) ========================
 // Permisos (pedido por Julio, 30/11/2026):
-//   novedades.reportar -> entrar, ver todas, reportar, compartir y marcar
-//                         como corregida. Editar o cambiar fotos de las que
-//                         reportó él mismo mientras sigan abiertas.
-//   novedades.gestion  -> además verificar (cerrar), reabrir, editar
-//                         cualquiera y eliminar.
-//   novedades.ver_todas -> (10/12/2026, MIGRACIÓN #93) ver las novedades de
-//                         todos. Sin él (y sin gestion), la lista, el Análisis
-//                         y el detalle muestran solo las que la persona
-//                         reportó; una ajena responde "no encontrada".
+//   novedades.reportar -> entrar, reportar, compartir; editar o cambiar
+//                         fotos de las que reportó él mismo.
+//   novedades.gestion  -> además editar cualquiera que pueda ver y eliminar.
+//   novedades.ver_todas -> ver las novedades de todos los roles. Sin él, la
+//                         lista, el Análisis y el detalle muestran las que
+//                         reportó la persona y las de quienes comparten su rol
+//                         (MIGRACIÓN #100); una ajena responde "no encontrada".
 // El seguimiento es solo en la app: WhatsApp solo se usa para compartir el
 // mensaje desde el celular de quien reporta (no por el bot).
 const PERMISOS_MODULO = ['novedades.reportar', 'novedades.gestion'];
@@ -100,9 +98,12 @@ async function imagenAEliminados(nombre) {
 
 const esGestion = (u) => tienePermiso(u.rol_id, 'novedades.gestion');
 const esQuienReporto = (n, u) => Number(n.reportado_por) === Number(u.id);
-// MIGRACIÓN #93: quién ve todas; los demás, solo las que reportaron.
-const veTodas = (u) => esGestion(u) || tienePermiso(u.rol_id, 'novedades.ver_todas');
-const soloDe = (u) => (veTodas(u) ? null : Number(u.id));
+// MIGRACIÓN #100: la visibilidad es por rol. Quien tiene 'ver_todas' ve
+// todas; los demás ven las propias y las de su mismo rol. El alcance que
+// se pasa a las consultas es { rolId, usuarioId } o null (sin filtro).
+const veTodas = (u) => tienePermiso(u.rol_id, 'novedades.ver_todas');
+const alcanceDe = (u) => (veTodas(u) ? null : { rolId: u.rol_id == null ? null : Number(u.rol_id), usuarioId: Number(u.id) });
+const puedeVer = (n, u) => nov.puedeVerNovedad(n, u, veTodas(u));
 // 01/12/2026 (pedido por Julio): Novedades queda como REGISTRO. Se quitaron
 // corregir / verificar / reabrir; quien la reportó puede editarla siempre y
 // Gestión edita cualquiera y elimina. El seguimiento va por "Pasar a SNC".
@@ -119,8 +120,8 @@ async function cargar(req, res) {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id)) { res.status(400).json({ error: 'Id inválido' }); return null; }
   const n = await nov.buscarNovedad(id);
-  // MIGRACIÓN #93: una novedad ajena, sin 'Ver todas', es como si no existiera.
-  if (!n || (!veTodas(req.usuario) && !esQuienReporto(n, req.usuario))) { res.status(404).json({ error: 'Novedad no encontrada' }); return null; }
+  // MIGRACIÓN #100: una novedad de otro rol, sin 'Ver todas', es como si no existiera.
+  if (!puedeVer(n, req.usuario)) { res.status(404).json({ error: 'Novedad no encontrada' }); return null; }
   return n;
 }
 
@@ -194,7 +195,7 @@ router.get('/novedades/catalogos', validarToken, puedeEntrar, asyncHandler(async
     usuario: { id: req.usuario.id, nombre: req.usuario.nombre },
     diasRepeticion: nov.DIAS_REPETICION,
     puedePasarSnc: tienePermiso(req.usuario.rol_id, 'snc.registrar'),
-    soloLasSuyas: !veTodas(req.usuario),
+    soloDeMiRol: !veTodas(req.usuario),
   });
 }));
 
@@ -215,7 +216,7 @@ router.get('/novedades', validarToken, puedeEntrar, asyncHandler(async (req, res
     referencia: String(req.query.referencia || '').trim().slice(0, 100) || null,
     defectoCodigo: String(req.query.defecto_codigo || '').trim().slice(0, 60) || null,
     defectoTexto: String(req.query.defecto_texto || '').trim().slice(0, 300) || null,
-    reportadoPor: soloDe(req.usuario),
+    alcance: alcanceDe(req.usuario),
   });
   res.json({ novedades: lista });
 }));
@@ -230,14 +231,14 @@ router.get('/novedades/estadisticas', validarToken, puedeEntrar, asyncHandler(as
     hasta: fv(req.query.hasta),
     tipo: nov.TIPOS.includes(req.query.tipo) ? req.query.tipo : null,
     areaId: Number.isInteger(areaId) ? areaId : null,
-    reportadoPor: soloDe(req.usuario),
+    alcance: alcanceDe(req.usuario),
   }));
 }));
 
 router.get('/novedades/:id', validarToken, puedeEntrar, asyncHandler(async (req, res) => {
   const n = await cargar(req, res);
   if (!n) return;
-  const completa = await nov.obtenerCompleta(n.id);
+  const completa = await nov.obtenerCompleta(n.id, alcanceDe(req.usuario));
   res.json({ ...completa, ...acciones(completa, req.usuario) });
 }));
 

@@ -1,4 +1,5 @@
 const { getDb, enTransaccion } = require('../db/connection');
+const { completar: completarIds } = require('../utils/enlaces'); // MIGRACIÓN #114: lote_id
 
 // ======================== NOVEDADES DE PLANTA (MIGRACIÓN #68) ========================
 // Hallazgos de la ronda diaria de Calidad (pedido por Julio, 30/11/2026):
@@ -53,10 +54,11 @@ async function crearNovedad(datos, usuario) {
     const { fecha, hora } = fechaHoraLocal();
     const r = await db.run(
       `INSERT INTO novedades (fecha, hora, ${CAMPOS.join(', ')},
-         estado, reportado_por, reportado_por_nombre, creado_en, actualizado_en, eliminado)
-       VALUES (?, ?, ${CAMPOS.map(() => '?').join(', ')}, 'Abierta', ?, ?, ?, ?, 0)`,
-      [fecha, hora, ...valoresDe(datos), usuario.id, usuario.nombre, ahora(), ahora()]
+         estado, reportado_por, reportado_por_nombre, reportado_por_rol, creado_en, actualizado_en, eliminado)
+       VALUES (?, ?, ${CAMPOS.map(() => '?').join(', ')}, 'Abierta', ?, ?, ?, ?, ?, 0)`,
+      [fecha, hora, ...valoresDe(datos), usuario.id, usuario.nombre, usuario.rol_id == null ? null : Number(usuario.rol_id), ahora(), ahora()]
     );
+    await completarIds('novedades', r.lastID, db);
     await registrarEvento(db, r.lastID, 'Reportada', null, usuario);
     return r.lastID;
   });
@@ -68,6 +70,7 @@ async function actualizarNovedad(id, datos, usuario) {
       `UPDATE novedades SET ${CAMPOS.map(c => `${c} = ?`).join(', ')}, actualizado_en = ? WHERE id = ? AND eliminado = 0`,
       [...valoresDe(datos), ahora(), id]
     );
+    await completarIds('novedades', id, db);
     await registrarEvento(db, id, 'Editada', datos.cambios || null, usuario);
   });
 }
@@ -120,7 +123,7 @@ function buscarNovedad(id) {
   return getDb().get('SELECT * FROM novedades WHERE id = ? AND eliminado = 0', [id]);
 }
 
-async function obtenerCompleta(id) {
+async function obtenerCompleta(id, alcance) {
   const db = getDb();
   const n = await db.get('SELECT * FROM novedades WHERE id = ? AND eliminado = 0', [id]);
   if (!n) return null;
@@ -129,7 +132,7 @@ async function obtenerCompleta(id) {
     [id]
   );
   n.eventos = await db.all('SELECT accion, detalle, usuario_nombre, fecha FROM novedades_eventos WHERE novedad_id = ? ORDER BY id', [id]);
-  n.repeticion = (await calcularRepeticiones([n])).get(n.id) || 0;
+  n.repeticion = (await calcularRepeticiones([n], alcance)).get(n.id) || 0;
   if (n.snc_id) {
     const s = await db.get('SELECT id, consecutivo FROM snc WHERE id = ? AND eliminado = 0', [n.snc_id]);
     n.snc_consecutivo = s ? s.consecutivo : null;
@@ -148,15 +151,18 @@ function restarDias(fecha, dias) {
   const f = new Date(a, m - 1, d - dias);
   return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
 }
-async function calcularRepeticiones(filas) {
+async function calcularRepeticiones(filas, alcance) {
   const res = new Map();
   const conRef = filas.filter(n => n.referencia);
   if (!conRef.length) return res;
   const refs = [...new Set(conRef.map(n => n.referencia))];
   const desde = restarDias(conRef.map(n => n.fecha).sort()[0], DIAS_REPETICION);
+  const cond = ['eliminado = 0', 'fecha >= ?', `referencia IN (${refs.map(() => '?').join(',')})`];
+  const p = [desde, ...refs];
+  agregarAlcance(cond, p, alcance, '');
   const otras = await getDb().all(
     `SELECT id, fecha, referencia, defecto_codigo, defecto_descripcion FROM novedades
-     WHERE eliminado = 0 AND fecha >= ? AND referencia IN (${refs.map(() => '?').join(',')})`, [desde, ...refs]);
+     WHERE ${cond.join(' AND ')}`, p);
   for (const n of conRef) {
     const limite = restarDias(n.fecha, DIAS_REPETICION);
     const k = claveDefecto(n);
@@ -179,11 +185,37 @@ function fotosDeNovedad(id, momento) {
   return getDb().all('SELECT id, archivo, nombre_original FROM novedades_fotos WHERE novedad_id = ? AND momento = ? AND eliminado = 0 ORDER BY id', [id, momento]);
 }
 
+// MIGRACIÓN #100 (16/12/2026, pedido por Julio): Novedades de planta se ven
+// por rol. Cada persona ve las que reportó y las de quienes comparten su rol
+// (reportado_por_rol se guarda al crear, con el rol de quien reporta). El
+// permiso 'novedades.ver_todas' sigue mostrando todas. El alcance que llega
+// desde las rutas es { rolId, usuarioId } o null (ve todas).
+function agregarAlcance(cond, p, alcance, alias) {
+  if (!alcance) return;
+  const pre = alias ? `${alias}.` : '';
+  if (alcance.rolId == null) {
+    // Sin rol no se juntan con otros: solo las propias.
+    cond.push(`${pre}reportado_por = ?`);
+    p.push(alcance.usuarioId);
+    return;
+  }
+  cond.push(`(${pre}reportado_por_rol = ? OR ${pre}reportado_por = ?)`);
+  p.push(alcance.rolId, alcance.usuarioId);
+}
+
+function puedeVerNovedad(n, u, verTodas) {
+  if (!n) return false;
+  if (verTodas) return true;
+  if (!u) return false;
+  if (Number(n.reportado_por) === Number(u.id)) return true;
+  return u.rol_id != null && n.reportado_por_rol != null && Number(n.reportado_por_rol) === Number(u.rol_id);
+}
+
 async function listarNovedades(f = {}) {
   const cond = ['n.eliminado = 0'];
   const p = [];
-  // MIGRACIÓN #93: sin 'Ver todas', solo las que reportó la persona.
-  if (f.reportadoPor) { cond.push('n.reportado_por = ?'); p.push(f.reportadoPor); }
+  // MIGRACIÓN #100: sin 'Ver todas', las propias y las de su mismo rol.
+  agregarAlcance(cond, p, f.alcance, 'n');
   if (f.estado) { cond.push('n.estado = ?'); p.push(f.estado); }
   if (f.areaId) { cond.push('n.area_id = ?'); p.push(f.areaId); }
   if (f.tipo) { cond.push('n.tipo = ?'); p.push(f.tipo); }
@@ -220,7 +252,7 @@ async function listarNovedades(f = {}) {
     x[f.momento] = { id: f.foto_id, total: Number(f.total) };
     mapa.set(f.novedad_id, x);
   });
-  const repeticiones = await calcularRepeticiones(filas);
+  const repeticiones = await calcularRepeticiones(filas, f.alcance);
   return filas.map(n => ({ ...n, fotos: mapa.get(n.id) || {}, repeticion: repeticiones.get(n.id) || 0 }));
 }
 
@@ -237,8 +269,8 @@ function claveTexto(t) {
 async function estadisticas(f = {}) {
   const cond = ['eliminado = 0'];
   const p = [];
-  // MIGRACIÓN #93: sin 'Ver todas', solo las que reportó la persona.
-  if (f.reportadoPor) { cond.push('reportado_por = ?'); p.push(f.reportadoPor); }
+  // MIGRACIÓN #100: sin 'Ver todas', las propias y las de su mismo rol.
+  agregarAlcance(cond, p, f.alcance, '');
   if (f.desde) { cond.push('fecha >= ?'); p.push(f.desde); }
   if (f.hasta) { cond.push('fecha <= ?'); p.push(f.hasta); }
   if (f.tipo) { cond.push('tipo = ?'); p.push(f.tipo); }
@@ -332,7 +364,7 @@ module.exports = {
   TIPOS, PRIORIDADES, ESTADOS, MOMENTOS_FOTO, estadisticas,
   listarAreasActivas, buscarArea,
   crearNovedad, actualizarNovedad, cambiarEstado, eliminarNovedad,
-  buscarNovedad, obtenerCompleta, listarNovedades, contarPorEstado,
+  buscarNovedad, obtenerCompleta, listarNovedades, contarPorEstado, puedeVerNovedad,
   agregarFoto, buscarFoto, contarFotos, eliminarFoto,
   vincularSnc, fotosDeNovedad, DIAS_REPETICION, guardarImagen,
 };

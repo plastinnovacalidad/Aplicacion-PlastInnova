@@ -237,8 +237,8 @@ let usuarioActual = null;
       const data = await api('/api/novedades?' + p.toString());
       lista = data.novedades || [];
       $('nvTotal').textContent = lista.length === 1 ? '1 novedad' : `${lista.length >= 500 ? 'Últimas 500' : lista.length} novedades`;
-      // 10/12/2026 (MIGRACIÓN #93): sin 'Ver todas', el servidor solo manda las que reportó.
-      if (cat && cat.soloLasSuyas) $('nvTotal').textContent += ' reportadas por ti';
+      // 16/12/2026 (MIGRACIÓN #100): sin 'Ver todas', el servidor manda las propias y las de su mismo rol.
+      if (cat && cat.soloDeMiRol) $('nvTotal').textContent += ' de tu rol';
       pintarLista();
     } catch (e) {
       $('nvLista').innerHTML = `<div class="nv-vacio"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(e.message)}</div>`;
@@ -320,7 +320,7 @@ let usuarioActual = null;
     const rs = d.resumen;
     const tarjeta = (icono, valor, texto) => `<div class="nv-card nv-an-dato"><i class="fa-solid ${icono}"></i><b>${valor}</b><span>${texto}</span></div>`;
     $('anResumen').innerHTML =
-      tarjeta('fa-clipboard-list', numeroCo(rs.total), (rs.total === 1 ? 'novedad' : 'novedades') + (cat && cat.soloLasSuyas ? ' reportadas por ti' : ''))
+      tarjeta('fa-clipboard-list', numeroCo(rs.total), (rs.total === 1 ? 'novedad' : 'novedades') + (cat && cat.soloDeMiRol ? ' de tu rol' : ''))
       + tarjeta('fa-cubes', numeroCo(rs.piezas), 'piezas no conformes')
       + tarjeta('fa-circle-exclamation', numeroCo(rs.Abierta), rs.Abierta === 1 ? 'abierta' : 'abiertas')
       + tarjeta('fa-circle-check', numeroCo(rs.Verificada), rs.Verificada === 1 ? 'verificada' : 'verificadas');
