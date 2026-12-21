@@ -897,14 +897,65 @@ async function recargarNumerosWhatsApp() {
   try {
     const numeros = await whatsappAlertas.listarNumerosActivos();
     numerosCache = new Map(numeros.map(n => [n.telefono, { nombre: n.nombre, es_admin: !!n.es_admin, permisos: n.permisos || new Set() }]));
+    // 16/12/2026: índice por celular (ver reconocerRemitente más abajo).
+    numerosPorCelular = new Map();
+    for (const clave of numerosCache.keys()) {
+      const cel = celularDe(clave);
+      if (cel) numerosPorCelular.set(cel, clave);
+    }
+    aliasRemitentes.clear();
     console.log(`📇 Números de WhatsApp recargados en memoria (${numerosCache.size} activo(s)).`);
   } catch (e) {
     console.error('⚠️ Error recargando números de WhatsApp:', e.message);
   }
 }
 
-function numeroAutorizado(telefono) { return numerosCache.has(telefono); }
-function esAdmin(telefono) { return !!numerosCache.get(telefono)?.es_admin; }
+// 16/12/2026 (pedido por Julio): reconocer a una persona aunque WhatsApp
+// la identifique distinto a como se guardó su número. En "Números
+// autorizados" ahora se guarda el celular ("573001234567@c.us"), pero
+// WhatsApp está pasando cuentas a un identificador nuevo ("…@lid") que no
+// es el celular; antes había que copiar ese "@lid" de la consola. Ahora,
+// si llega un mensaje de un identificador que no está guardado, se le
+// pregunta a WhatsApp el celular de esa cuenta (getContactLidAndPhone) y,
+// si ese celular está registrado, se usa su nombre y sus permisos. Se
+// recuerda en memoria mientras la app esté abierta (se borra al recargar
+// los números). Los que no estén registrados se vuelven a revisar a los
+// 10 minutos, para no preguntarle a WhatsApp en cada mensaje.
+let numerosPorCelular = new Map(); // '573001234567' -> clave guardada en whatsapp_numeros
+const aliasRemitentes = new Map(); // msg.from -> { clave (o null), cuando }
+const ALIAS_NO_REGISTRADO_MS = 10 * 60 * 1000;
+
+function celularDe(id) {
+  const m = String(id || '').trim().match(/^(\d+)(?:@c\.us)?$/);
+  return m ? m[1] : null;
+}
+
+function claveNumero(telefono) {
+  if (numerosCache.has(telefono)) return telefono;
+  const a = aliasRemitentes.get(telefono);
+  return a && a.clave && numerosCache.has(a.clave) ? a.clave : telefono;
+}
+
+async function reconocerRemitente(telefono) {
+  if (!telefono || numerosCache.has(telefono)) return;
+  const previo = aliasRemitentes.get(telefono);
+  if (previo && (previo.clave || Date.now() - previo.cuando < ALIAS_NO_REGISTRADO_MS)) return;
+  let celular = celularDe(telefono);
+  if (!celular && telefono.endsWith('@lid') && client) {
+    try {
+      const r = await conTiempo(client.getContactLidAndPhone([telefono]), 15000);
+      celular = celularDe(r && r[0] && r[0].pn);
+    } catch (e) {
+      console.log('⚠️ No se pudo consultar el celular de una cuenta de WhatsApp (LID):', e.message);
+    }
+  }
+  const clave = celular ? (numerosPorCelular.get(celular) || null) : null;
+  aliasRemitentes.set(telefono, { clave, cuando: Date.now() });
+  if (clave) console.log(`🔗 ${nombreDe(clave)} se reconoció por su celular (WhatsApp lo identifica distinto a como está guardado).`);
+}
+
+function numeroAutorizado(telefono) { return numerosCache.has(claveNumero(telefono)); }
+function esAdmin(telefono) { return !!numerosCache.get(claveNumero(telefono))?.es_admin; }
 function numerosAdmin() { return [...numerosCache.entries()].filter(([, v]) => v.es_admin).map(([tel]) => tel); }
 // Qué puede pedirle este número al bot (ver settings/permisosBot.js) —
 // independiente de es_admin, que solo decide quién RECIBE los avisos
@@ -912,12 +963,12 @@ function numerosAdmin() { return [...numerosCache.entries()].filter(([, v]) => v
 // maestro, para no obligar a marcar las 7 casillas una por una si de
 // verdad se quiere que alguien tenga acceso completo.
 function tienePermisoBot(telefono, codigo) {
-  const n = numerosCache.get(telefono);
+  const n = numerosCache.get(claveNumero(telefono));
   if (!n) return false;
   return n.es_admin || n.permisos.has(codigo);
 }
 
-function nombreDe(telefono) { return numerosCache.get(telefono)?.nombre || telefono; }
+function nombreDe(telefono) { return numerosCache.get(claveNumero(telefono))?.nombre || telefono; }
 function horaStr(fecha) {
   return fecha.toLocaleString('es-419', {
     year: 'numeric', month: '2-digit', day: '2-digit',
@@ -952,12 +1003,40 @@ async function obtenerAreasActivas() {
   return todas.filter(a => a.estado === 'Activo');
 }
 
-async function msgBienvenida() {
+// 16/12/2026 (pedido por Julio): antes se mostraba el código interno de
+// cada área en el catálogo (salían saltados: 3, 7, 12...). Ahora las áreas
+// activas se numeran 1, 2, 3... en orden alfabético. Se guarda en memoria
+// la lista que se le mostró a cada número, y el número que responda se
+// busca en ESA lista: si alguien cambia el catálogo mientras tanto, no se
+// marca un área equivocada. Si no hay lista guardada (por ejemplo, después
+// de reiniciar la app), se usa la lista actual con el mismo orden. Los
+// registros siguen guardando el código interno del área (area_id).
+const listaAreasMostrada = new Map(); // telefono -> [{ id, nombre }] en el orden mostrado
+
+async function areasNumeradas() {
   const areas = await obtenerAreasActivas();
+  return areas
+    .map(a => ({ id: a.id, nombre: a.nombre }))
+    .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es', { numeric: true, sensitivity: 'base' }));
+}
+
+async function msgBienvenida(telefono) {
+  const areas = await areasNumeradas();
+  if (telefono) listaAreasMostrada.set(telefono, areas);
   let t = '📋 *Sistema de Registro de Áreas*\n\nSelecciona un área para registrar tu *ENTRADA*:\n\n';
-  areas.forEach(a => t += `  ${a.id}. ${a.nombre}\n`);
+  areas.forEach((a, i) => t += `  ${i + 1}. ${a.nombre}\n`);
   t += '\n💡 Escribe el *número* del área.';
   return t;
+}
+
+// Área elegida con el número que escribió la persona (ver arriba). Devuelve
+// null si el número no está en la lista o el área ya no está activa.
+async function areaElegida(telefono, numero) {
+  const lista = listaAreasMostrada.get(telefono) || await areasNumeradas();
+  const elegida = lista[numero - 1];
+  if (!elegida) return null;
+  const activas = await obtenerAreasActivas();
+  return activas.find(a => a.id === elegida.id) || null;
 }
 function msgEntrada(area, h) {
   return `✅ *ENTRADA registrada*\n\n📍 Área: *${area.nombre}*\n🕐 Hora: *${h}*\n\nCuando termines, escribe *"salir"*.`;
@@ -1855,7 +1934,7 @@ const LINEAS_COMANDOS = [
 async function construirMenuPara(telefono, incluirComandos = true) {
   const partes = [];
   const tieneRegistro = tienePermisoBot(telefono, 'registro_entrada');
-  if (tieneRegistro) partes.push(await msgBienvenida());
+  if (tieneRegistro) partes.push(await msgBienvenida(telefono));
 
   const lineasPermitidas = LINEAS_COMANDOS.filter(c => tienePermisoBot(telefono, c.permiso)).map(c => c.linea);
   if (incluirComandos && lineasPermitidas.length > 0) {
@@ -1956,6 +2035,229 @@ function resetDiario() {
   }
 }
 
+// 16/12/2026 (pedido por Julio): recordatorio "¿Aún sigues en el área?"
+// cada 30 minutos contados desde la entrada de cada persona, mientras tenga
+// una sesión abierta. Es solo un aviso: no cierra nada ni hay que
+// responderlo. Horario: lunes a viernes 6:00 a. m. a 5:00 p. m. y sábados
+// 6:00 a. m. a 12:00 m (hora de Bogotá); domingos y fuera de horario no se
+// manda nada, y al volver el horario sigue en el siguiente múltiplo de 30
+// minutos. Las sesiones viven en la base (whatsapp_sesiones_activas), así
+// que un reinicio no pierde la hora de entrada; lo único en memoria es
+// hasta qué tramo de 30 minutos ya se avisó. La primera vez que se ve una
+// sesión (recién abierta o después de reiniciar la app) solo se anota el
+// tramo actual, para no mandar avisos atrasados de golpe.
+const RECORDATORIO_SESION_MS = 30 * 60 * 1000;
+const avisosSesion = new Map(); // `${telefono}|${entrada_raw}` -> último tramo de 30 min ya pasado
+
+// 21/12/2026 (pedido por Julio): al terminar el turno se cierran solas las
+// sesiones que quedaron abiertas: lunes a viernes a las 5:00 p.m. y sábados a
+// las 12:00 m. (domingo nada). La salida queda a la hora del cierre, no a la
+// hora en que el bot lo hizo: si el bot estaba caído a esa hora, al volver
+// cierra las pendientes con esa misma hora. Solo se cierran las sesiones
+// abiertas ANTES del último cierre (por ahora nadie trabaja después). Quedan
+// marcadas como cerradas por el sistema (cerrado_por_admin = 1) y a cada
+// persona le llega un aviso. Colombia es siempre UTC-5 (sin horario de verano).
+// 21/12/2026 (pedido por Julio): también a la 1:00 p.m. de lunes a viernes,
+// por la media hora de almuerzo (1:00 a 1:30 p.m.); el sábado no hay almuerzo.
+const ALMUERZO = { desde: 13 * 60, hasta: 13 * 60 + 30 }; // minutos del día, lunes a viernes
+const CIERRES_DEL_DIA = [
+  { hora: 13, motivo: 'almuerzo' },
+  { hora: 17, motivo: 'fin' },
+];
+const CIERRES_TURNO = {
+  Mon: CIERRES_DEL_DIA, Tue: CIERRES_DEL_DIA, Wed: CIERRES_DEL_DIA, Thu: CIERRES_DEL_DIA, Fri: CIERRES_DEL_DIA,
+  Sat: [{ hora: 12, motivo: 'fin' }],
+};
+function ultimoCierreTurno(ahora) {
+  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: TIMEZONE, weekday: 'short', year: 'numeric', month: 'numeric', day: 'numeric' });
+  for (let atras = 0; atras <= 7; atras++) {
+    const dia = new Date(ahora.getTime() - atras * 24 * 3600 * 1000);
+    const p = Object.fromEntries(fmt.formatToParts(dia).map(x => [x.type, x.value]));
+    const cierres = CIERRES_TURNO[p.weekday];
+    if (!cierres) continue;
+    for (const c of [...cierres].reverse()) {
+      const fecha = new Date(Date.UTC(+p.year, +p.month - 1, +p.day, c.hora + 5, 0, 0));
+      if (fecha <= ahora) return { fecha, motivo: c.motivo };
+    }
+  }
+  return null;
+}
+
+async function cerrarSesionesFinTurno() {
+  if (!dbInstance) return;
+  try {
+    const ultimo = ultimoCierreTurno(new Date());
+    if (!ultimo) return;
+    const cierre = ultimo.fecha;
+    const porAlmuerzo = ultimo.motivo === 'almuerzo';
+    const sesiones = await dbInstance.all('SELECT * FROM whatsapp_sesiones_activas');
+    let cerradas = 0;
+    for (const s of sesiones) {
+      const inicio = new Date(s.entrada_raw);
+      if (isNaN(inicio.getTime()) || inicio >= cierre) continue;
+      const salida = horaStr(cierre);
+      const dur = duracion(inicio, cierre);
+      await dbInstance.run(`
+        INSERT INTO whatsapp_registros (telefono, tipo, area_id, area_nombre, entrada, salida, duracion, timestamp_salida, cerrado_por_admin)
+        VALUES (?, 'SALIDA', ?, ?, ?, ?, ?, ?, 1)
+      `, [s.telefono, s.area_id, s.area_nombre, s.entrada, salida, dur, cierre.toISOString()]);
+      // Solo esa sesión (por si la persona abrió otra justo ahora).
+      await dbInstance.run('DELETE FROM whatsapp_sesiones_activas WHERE telefono = ? AND entrada_raw = ?', [s.telefono, s.entrada_raw]);
+      cerradas++;
+      if (client) {
+        try {
+          await conTiempo(client.sendMessage(s.telefono,
+            (porAlmuerzo
+              ? `🍽️ Tu sesión en *${s.area_nombre}* se cerró automáticamente por la hora de almuerzo.`
+              : `🔴 Tu sesión en *${s.area_nombre}* se cerró automáticamente al terminar el turno.`) +
+            `\n🕐 Entrada: ${s.entrada}\n🕐 Salida: ${salida}\n⏱️ ${dur}` +
+            (porAlmuerzo ? '\n\nAl volver del almuerzo escribe *areas* para abrir la sesión otra vez.' : '')), 30000);
+        } catch (e) {
+          console.log(`⚠️ No se pudo avisar el cierre de turno a ${nombreDe(s.telefono)}: ${e.message}`);
+        }
+      }
+    }
+    if (cerradas) console.log(`🔒 ${porAlmuerzo ? 'Almuerzo' : 'Fin de turno'}: ${cerradas} sesión(es) cerrada(s) con salida ${horaStr(cierre)}.`);
+  } catch (e) {
+    console.error('⚠️ Error cerrando las sesiones al fin del turno:', e.message);
+  }
+}
+
+function enHorarioRecordatorioSesion(fecha) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: TIMEZONE, weekday: 'short', hour: 'numeric', minute: 'numeric', hour12: false,
+  }).formatToParts(fecha).map(x => [x.type, x.value]));
+  const minutos = (parseInt(p.hour, 10) % 24) * 60 + parseInt(p.minute, 10);
+  if (p.weekday === 'Sun') return false;
+  if (p.weekday === 'Sat') return minutos >= 6 * 60 && minutos <= 12 * 60;
+  // 21/12/2026: sin avisos durante el almuerzo (1:00 a 1:30 p.m.).
+  if (minutos >= ALMUERZO.desde && minutos < ALMUERZO.hasta) return false;
+  return minutos >= 6 * 60 && minutos <= 17 * 60;
+}
+
+function textoRecordatorioSesion(s, inicio, ahora) {
+  const total = Math.floor((ahora - inicio) / 60000);
+  const h = Math.floor(total / 60), m = total % 60;
+  const lleva = h > 0 ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
+  const hora = inicio.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit', timeZone: TIMEZONE });
+  return `⏰ *¿Aún sigues en ${s.area_nombre}?*\n\nEntraste a las ${hora} (llevas ${lleva}).\n\nSi ya saliste, escribe *"salir"*.`;
+}
+
+async function revisarRecordatoriosSesion() {
+  if (!dbInstance || !client) return;
+  try {
+    const ahora = new Date();
+    const sesiones = await dbInstance.all('SELECT telefono, area_nombre, entrada_raw FROM whatsapp_sesiones_activas');
+    const vigentes = new Set();
+    let enviados = 0;
+    for (const s of sesiones) {
+      const inicio = new Date(s.entrada_raw);
+      if (isNaN(inicio.getTime())) continue;
+      const clave = `${s.telefono}|${s.entrada_raw}`;
+      vigentes.add(clave);
+      const tramo = Math.floor((ahora - inicio) / RECORDATORIO_SESION_MS);
+      if (!avisosSesion.has(clave)) { avisosSesion.set(clave, tramo); continue; }
+      if (tramo <= avisosSesion.get(clave)) continue;
+      avisosSesion.set(clave, tramo);
+      // Solo si se está justo al cumplir los 30 minutos (margen de 2 min):
+      // si el bot estuvo desconectado un rato, no se manda un aviso atrasado.
+      if ((ahora - inicio) % RECORDATORIO_SESION_MS >= 2 * 60 * 1000) continue;
+      if (!enHorarioRecordatorioSesion(ahora)) continue;
+      try {
+        await conTiempo(client.sendMessage(s.telefono, textoRecordatorioSesion(s, inicio, ahora)), 30000);
+        enviados++;
+      } catch (e) {
+        console.log(`⚠️ No se pudo mandar el recordatorio de sesión a ${nombreDe(s.telefono)}: ${e.message}`);
+      }
+    }
+    for (const k of [...avisosSesion.keys()]) if (!vigentes.has(k)) avisosSesion.delete(k);
+    if (enviados) console.log(`🔔 Recordatorio "¿Aún sigues en el área?" → ${enviados} persona(s)`);
+  } catch (e) {
+    console.error('⚠️ Error revisando los recordatorios de sesión:', e.message);
+  }
+}
+
+// 17/12/2026 (pedido por Julio): aviso cada 15 minutos a quien NO tenga una
+// sesión abierta en ningún área, para que no se le olvide registrar la
+// entrada. Solo a los números con la casilla "registro_entrada" marcada en
+// Permisos (no basta con ser administrador). Los 15 minutos se cuentan desde
+// su última salida del día; si no ha salido hoy, desde que empieza el
+// horario (6:00). Mismo horario que el aviso de 30 minutos (ver
+// enHorarioRecordatorioSesion). Sin avisos atrasados después de un
+// reinicio o una desconexión (margen de 2 minutos). Las sesiones y salidas
+// se guardan con el identificador con que la persona escribió (puede ser
+// "@lid"), así que se pasan a su número guardado con reconocerRemitente().
+const RECORDATORIO_SIN_SESION_MS = 15 * 60 * 1000;
+const avisosSinSesion = new Map(); // clave guardada -> último `${base}|${tramo}` avisado
+
+function fechaBogota(fecha) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(fecha);
+}
+
+// Identificador con el que la persona escribió por última vez (si se
+// conoce); si no, el que le da WhatsApp para su número guardado.
+async function destinoDe(clave) {
+  let alias = null;
+  for (const [id, a] of aliasRemitentes) if (a && a.clave === clave) alias = id;
+  if (alias) return alias;
+  return clave.includes('@') && !clave.endsWith('@c.us') ? clave : resolverIdWhatsapp(clave);
+}
+
+async function revisarAvisosSinSesion() {
+  if (!dbInstance || !client) return;
+  try {
+    const ahora = new Date();
+    if (!enHorarioRecordatorioSesion(ahora)) return;
+    const conPermiso = [...numerosCache.entries()].filter(([, v]) => v.permisos && v.permisos.has('registro_entrada')).map(([clave]) => clave);
+    if (!conPermiso.length) return;
+
+    const dentro = new Set();
+    for (const s of await dbInstance.all('SELECT telefono FROM whatsapp_sesiones_activas')) {
+      await reconocerRemitente(s.telefono);
+      dentro.add(claveNumero(s.telefono));
+    }
+    const hoy = fechaBogota(ahora);
+    const inicioDia = new Date(`${hoy}T00:00:00-05:00`).toISOString();
+    const inicioHorario = new Date(`${hoy}T06:00:00-05:00`).getTime();
+    const finAlmuerzoHoy = new Date(`${hoy}T13:30:00-05:00`).getTime();
+    const diaSemana = new Intl.DateTimeFormat('en-US', { timeZone: TIMEZONE, weekday: 'short' }).format(ahora);
+    const finAlmuerzo = (diaSemana !== 'Sat' && diaSemana !== 'Sun' && ahora.getTime() >= finAlmuerzoHoy) ? finAlmuerzoHoy : 0;
+    const ultimaSalida = new Map();
+    const salidas = await dbInstance.all(
+      "SELECT telefono, MAX(timestamp_salida) AS ultima FROM whatsapp_registros WHERE tipo = 'SALIDA' AND timestamp_salida >= ? GROUP BY telefono", [inicioDia]);
+    for (const r of salidas) {
+      await reconocerRemitente(r.telefono);
+      const clave = claveNumero(r.telefono);
+      const t = new Date(r.ultima).getTime();
+      if (!isNaN(t) && t > (ultimaSalida.get(clave) || 0)) ultimaSalida.set(clave, t);
+    }
+
+    let enviados = 0;
+    for (const clave of conPermiso) {
+      if (dentro.has(clave)) { avisosSinSesion.delete(clave); continue; }
+      // 21/12/2026: después del almuerzo los 15 minutos se cuentan desde la
+      // 1:30 p.m. (primer aviso a la 1:45), no desde el cierre de la 1:00.
+      const base = Math.max(inicioHorario, ultimaSalida.get(clave) || 0, finAlmuerzo);
+      const pasado = ahora.getTime() - base;
+      if (pasado < RECORDATORIO_SIN_SESION_MS) continue;
+      if (pasado % RECORDATORIO_SIN_SESION_MS >= 2 * 60 * 1000) continue;
+      const marca = `${base}|${Math.floor(pasado / RECORDATORIO_SIN_SESION_MS)}`;
+      if (avisosSinSesion.get(clave) === marca) continue;
+      avisosSinSesion.set(clave, marca);
+      try {
+        const destino = await destinoDe(clave);
+        await conTiempo(client.sendMessage(destino, '🔔 *No tienes una entrada abierta.*\n\nSi ya estás en un área, escribe *areas* y elige el número.'), 30000);
+        enviados++;
+      } catch (e) {
+        console.log(`⚠️ No se pudo mandar el aviso de entrada a ${nombreDe(clave)}: ${e.message}`);
+      }
+    }
+    if (enviados) console.log(`🔔 Aviso "No tienes una entrada abierta" → ${enviados} persona(s)`);
+  } catch (e) {
+    console.error('⚠️ Error revisando los avisos de entrada:', e.message);
+  }
+}
+
 async function revisarCron() {
   const ahora = new Date();
   const hora = parseInt(ahora.toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: TIMEZONE }));
@@ -1977,6 +2279,10 @@ async function revisarCron() {
       }
     }
   }
+
+  await cerrarSesionesFinTurno();
+  await revisarRecordatoriosSesion();
+  await revisarAvisosSinSesion();
 
   const rk = `${RESUMEN_HORA}:${RESUMEN_MINUTO}`;
   if (hora === RESUMEN_HORA && min === RESUMEN_MINUTO && seg < 10 && !enviadosHoy.has(rk) && !flagResumenEnviadoHoy) {
@@ -2233,6 +2539,7 @@ async function iniciarBotWhatsApp(db) {
       if (tel.endsWith('@g.us')) return;
       if (readyTime && (msg.timestamp * 1000 < (readyTime - IGNORE_OLD_MESSAGES_SECONDS * 1000))) return;
 
+      await reconocerRemitente(tel);
       const ok = numeroAutorizado(tel);
       console.log(`[WhatsApp ${h}] ${ok ? '✅' : '❌'} ${nombreDe(tel)} (${tel}) → "${txtOrig}"`);
       if (!ok) return;
@@ -2405,10 +2712,9 @@ async function iniciarBotWhatsApp(db) {
         return;
       }
 
-      const areaId = parseInt(txt);
-      if (!isNaN(areaId)) {
-        const areasActivas = await obtenerAreasActivas();
-        const area = areasActivas.find(a => a.id === areaId);
+      const numeroArea = parseInt(txt);
+      if (!isNaN(numeroArea)) {
+        const area = await areaElegida(tel, numeroArea);
         if (!area) {
           await msg.reply('❌ Área no válida. Escribe *"areas"*.');
           return;

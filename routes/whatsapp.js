@@ -16,6 +16,24 @@ const whatsappConfig = require('../settings/config_whatsapp');
 
 const router = express.Router();
 
+// 16/12/2026 (pedido por Julio): en "Números autorizados" basta con escribir
+// el celular de Colombia (3001234567, 573001234567, +57 300 123 4567...):
+// se guarda como "573001234567@c.us", que es como lo identifica WhatsApp.
+// Lo que ya traiga "@" (un identificador "@c.us" o "@lid" copiado de la
+// consola) se guarda tal cual, como antes. Si la cuenta usa el
+// identificador nuevo ("@lid"), el bot la reconoce por su celular (ver
+// reconocerRemitente en whatsapp_bot_service.js).
+function normalizarTelefonoBot(texto) {
+  const t = String(texto || '').trim();
+  if (t.includes('@')) return { telefono: t };
+  let d = t.replace(/\D/g, '');
+  if (d.length === 10 && d.startsWith('3')) d = '57' + d;
+  if (d.length === 12 && d.startsWith('573')) return { telefono: d + '@c.us' };
+  const falta = d.length === 11 && d.startsWith('57');
+  return { error: (d ? `El número tiene ${d.length} dígitos${falta ? ': parece que le falta uno' : ''}. ` : '')
+    + 'Escribe un celular de Colombia: 10 dígitos (ej: 3001234567) o con el 57 (ej: 573001234567).' };
+}
+
 router.get('/whatsapp/sesiones', validarToken, requerirPermiso('whatsapp.bot.ver'), asyncHandler(async (req, res) => {
   const sesiones = await whatsappData.listarSesionesActivas();
   const resultado = sesiones.map(s => ({
@@ -81,8 +99,10 @@ router.post('/whatsapp/numeros', validarToken, requerirPermiso('whatsapp.bot.ges
   // en msg.from (termina en @c.us o @lid, no es un número de celular tal
   // cual) — se guarda tal cual lo escriban, sin intentar validarlo como
   // teléfono, para no rechazar formatos válidos que no se ven como uno.
+  const normal = normalizarTelefonoBot(telefono);
+  if (normal.error) return res.status(400).json({ error: normal.error });
   try {
-    const result = await whatsappAlertas.crearNumero({ telefono: telefono.trim(), nombre: nombre.trim(), es_admin });
+    const result = await whatsappAlertas.crearNumero({ telefono: normal.telefono, nombre: nombre.trim(), es_admin });
     await registrarCambio({
       modulo: 'WhatsApp Bot', entidad: 'whatsapp_numeros', entidadId: result.lastID, accion: 'Creación',
       detalle: `Número "${nombre.trim()}" agregado${es_admin ? ' como administrador' : ''}.`,
